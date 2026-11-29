@@ -1,0 +1,61 @@
+{% extends "secretariat/base.html" %}
+{% load jalali_tags %}
+
+{% block title %}اعلان‌های دبیرخانه | سامانه ابلاغ{% endblock %}
+{% block breadcrumb %}اعلان‌های دبیرخانه{% endblock %}
+
+{% block content %}
+<section class="page-heading d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <div class="eyebrow"><span class="eyebrow-dot"></span> مرکز اطلاع‌رسانی دبیرخانه</div>
+        <h1 class="page-title">اعلان‌های دبیرخانه</h1>
+        <p class="page-subtitle mb-0">ثبت درخواست جدید و دریافت پاسخ رفع نقص را از اینجا پیگیری کنید.</p>
+    </div>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        {% if unread_count %}
+            <form method="post" action="{% url 'secretariat:online_request_notifications_mark_all_read' %}">
+                {% csrf_token %}
+                <button class="btn btn-outline-primary" type="submit">خواندن همه اعلان‌ها</button>
+            </form>
+        {% endif %}
+        <a class="btn btn-outline-secondary" href="{% url 'secretariat:online_request_list' %}">فهرست درخواست‌ها</a>
+    </div>
+</section>
+
+<div class="secretariat-notifications-summary mb-3">
+    <span class="secretariat-notifications-summary-icon" aria-hidden="true">◉</span>
+    <span><strong>{{ unread_count }}</strong> اعلان خوانده‌نشده</span>
+</div>
+
+<section class="secretariat-notifications-list">
+    {% for notification in page_obj %}
+        <a class="secretariat-notification-card {% if not notification.is_read %}is-unread{% endif %}"
+           href="{% url 'secretariat:online_request_notification_open' notification.pk %}">
+            <span class="secretariat-notification-icon" aria-hidden="true">
+                {% if notification.kind == 'correction_submitted' %}↩{% else %}✉{% endif %}
+            </span>
+            <span class="secretariat-notification-copy">
+                <strong>{{ notification.title }}</strong>
+                {% if notification.message %}<span>{{ notification.message }}</span>{% endif %}
+                <small>{{ notification.created_at|jalali_datetime }}</small>
+            </span>
+            {% if not notification.is_read %}<span class="secretariat-notification-dot" aria-label="خوانده‌نشده"></span>{% endif %}
+            <span class="secretariat-notification-arrow" aria-hidden="true">←</span>
+        </a>
+    {% empty %}
+        <div class="secretariat-notifications-empty">
+            <span aria-hidden="true">♧</span>
+            <strong>فعلاً اعلانی ندارید</strong>
+            <p>با ارسال درخواست جدید یا پاسخ رفع نقص توسط وکیل، اعلان مربوط در این صفحه ظاهر می‌شود.</p>
+        </div>
+    {% endfor %}
+</section>
+
+{% if page_obj.has_other_pages %}
+    <nav class="secretariat-notifications-pagination" aria-label="صفحه‌بندی اعلان‌ها">
+        {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}">قبلی</a>{% endif %}
+        <span>صفحه {{ page_obj.number }} از {{ page_obj.paginator.num_pages }}</span>
+        {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}">بعدی</a>{% endif %}
+    </nav>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,127 @@
+{% extends "accounts/staff_management_base.html" %}
+{% block title %}تنظیم مراحل گردش کار | سامانه ابلاغ کانون{% endblock %}
+{% block extra_css %}
+<style>
+    .stage-card {
+        border: 1px solid #e6ebf1;
+        border-radius: 14px;
+        padding: 16px;
+        background: #fff;
+    }
+    .workflow-action-options {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 14px;
+        width: 100%;
+    }
+    .workflow-action-option {
+        display: inline-flex;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: 8px;
+        max-width: 100%;
+        margin: 0;
+        padding: 8px 12px;
+        border: 1px solid #e1e8ef;
+        border-radius: 10px;
+        background: #f8fafc;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+    .workflow-action-option input[type="checkbox"] {
+        flex: 0 0 auto;
+        width: 16px;
+        height: 16px;
+        margin: 0;
+    }
+    .workflow-action-option span {
+        display: inline-block;
+        white-space: nowrap;
+        line-height: 1.6;
+    }
+    .workflow-action-option:has(input:checked) {
+        border-color: #9bb9d2;
+        background: #edf5fb;
+    }
+    @media (max-width: 575.98px) {
+        .workflow-action-options { gap: 8px; }
+        .workflow-action-option { padding: 7px 9px; }
+    }
+</style>
+{% endblock %}
+{% block content %}
+<div class="mb-4">
+    <a class="text-decoration-none" href="{% url 'secretariat:workflow_detail' definition.pk %}">← بازگشت به جزئیات گردش کار</a>
+    <h1 class="h4 fw-bold mt-3 mb-1">ویرایش مراحل · نسخه {{ version.version_number }}</h1>
+    <p class="text-muted mb-0">{{ definition.name }} · {{ definition.association.name }}</p>
+</div>
+<div class="alert alert-info">مرحله ۱، اولین مقصد نامه پس از ورود به کارتابل دبیرخانه است. خود ثبت و ورود اولیه در دبیرخانه در ساختار فعلی سامانه باقی می‌ماند.</div>
+<div class="alert alert-warning">این نسخه هنوز پیش‌نویس است. با انتشار آن، مراحل قفل می‌شوند؛ برای هر تغییر بعدی باید نسخه جدید بسازید.</div>
+<div class="surface p-3 p-lg-4">
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {{ formset.management_form }}
+        {% if formset.non_form_errors %}<div class="alert alert-danger">{{ formset.non_form_errors }}</div>{% endif %}
+        <div class="row g-3">
+            {% for form in formset %}
+                <div class="col-12">
+                    <div class="stage-card">
+                        {{ form.id }}
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h2 class="h6 fw-bold mb-0">مرحله {{ forloop.counter }}</h2>
+                            {% if form.instance.pk %}<label class="small text-danger">{{ form.DELETE }} حذف این مرحله</label>{% endif %}
+                        </div>
+                        {% if form.non_field_errors %}<div class="alert alert-danger py-2">{{ form.non_field_errors }}</div>{% endif %}
+                        <div class="row g-3">
+                            <div class="col-12 col-sm-2">
+                                <label class="form-label" for="{{ form.position.id_for_label }}">{{ form.position.label }}</label>
+                                {{ form.position }}
+                                {% if form.position.help_text %}<div class="form-text">{{ form.position.help_text }}</div>{% endif %}
+                                {% for error in form.position.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                            </div>
+                            <div class="col-12 col-sm-5">
+                                <label class="form-label" for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>
+                                {{ form.name }}
+                                {% for error in form.name.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                            </div>
+                            <div class="col-12 col-sm-5">
+                                <label class="form-label" for="{{ form.assignee_role.id_for_label }}">{{ form.assignee_role.label }}</label>
+                                {{ form.assignee_role }}
+                                {% for error in form.assignee_role.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                            </div>
+                            <div class="col-12 col-lg-6">
+                                <label class="form-label" for="{{ form.target_unit.id_for_label }}">{{ form.target_unit.label }}</label>
+                                {{ form.target_unit }}
+                                {% for error in form.target_unit.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                                <div class="form-text">برای رئیس کانون و مدیر داخلی، این فیلد باید خالی بماند.</div>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label d-block">{{ form.allowed_actions.label }}</label>
+                                <div class="workflow-action-options" role="group" aria-label="اقدام‌های مجاز مرحله">
+                                    {% for action in form.allowed_actions %}
+                                        <label class="workflow-action-option" for="{{ action.id_for_label }}">
+                                            {{ action.tag }}
+                                            <span>{{ action.choice_label }}</span>
+                                        </label>
+                                    {% endfor %}
+                                </div>
+                                {% for error in form.allowed_actions.errors %}<div class="text-danger small mt-2">{{ error }}</div>{% endfor %}
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label" for="{{ form.instructions.id_for_label }}">{{ form.instructions.label }}</label>
+                                {{ form.instructions }}
+                                {% for error in form.instructions.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+        <div class="d-flex flex-wrap gap-2 mt-4">
+            <button class="btn btn-primary" type="submit">ذخیره مراحل پیش‌نویس</button>
+            <a class="btn btn-outline-secondary" href="{% url 'secretariat:workflow_detail' definition.pk %}">انصراف</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

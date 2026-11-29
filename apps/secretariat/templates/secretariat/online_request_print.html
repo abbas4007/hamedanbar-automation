@@ -1,0 +1,72 @@
+{% load jalali_tags %}
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>درخواست {{ online_request.reference_code }}</title>
+  <style>
+    @page { size: A4; margin: 18mm 17mm 20mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #eef1f5; color: #172337; font-family: Tahoma, "Segoe UI", sans-serif; font-size: 12pt; line-height: 2; }
+    .toolbar { max-width: 210mm; margin: 18px auto; display: flex; gap: 8px; justify-content: flex-end; }
+    .toolbar button, .toolbar a { border: 0; padding: 10px 16px; border-radius: 8px; font: inherit; font-size: 10pt; text-decoration: none; cursor: pointer; }
+    .toolbar button { background: #14243b; color: white; }
+    .toolbar a { background: white; color: #14243b; }
+    .paper { width: 210mm; min-height: 297mm; margin: 0 auto 24px; padding: 18mm 17mm 20mm; background: #fff; box-shadow: 0 8px 35px rgba(16,24,40,.12); display: flex; flex-direction: column; }
+    .letterhead { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; border-bottom: 3px double #b38a45; padding-bottom: 12px; }
+    .organization { font-size: 16pt; font-weight: 800; color: #14243b; }
+    .organization-subtitle { font-size: 9pt; color: #68758a; }
+    .document-mark { border: 1px solid #d8c69f; color: #82632f; background: #fffaf0; border-radius: 8px; padding: 7px 11px; text-align: center; font-size: 8pt; font-weight: 700; line-height: 1.5; }
+    .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 18px; padding: 13px 0; border-bottom: 1px solid #dfe4eb; font-size: 10pt; }
+    .subject { margin: 22px 0 12px; font-weight: 800; font-size: 13pt; }
+    .body { min-height: 100px; overflow-wrap: anywhere; text-align: justify; line-height: 2.15; }
+    .closing { margin-top: 24px; }
+    .signature-block { margin-top: auto; padding-top: 24px; display: flex; justify-content: flex-start; break-inside: avoid; }
+    .signature-inner { min-width: 180px; text-align: center; }
+    .signature-inner img { display: block; width: 220px; height: 145px; object-fit: contain; margin: 2px auto 0; }
+    .signature-caption { font-size: 9pt; color: #5b6678; border-top: 1px solid #ccd3dd; padding-top: 4px; }
+    .footer { margin-top: 18px; padding-top: 8px; border-top: 1px solid #dfe4eb; color: #778194; font-size: 8pt; display: flex; justify-content: space-between; gap: 10px; }
+    .no-signature { color: #a12c32; font-size: 9pt; }
+    @media screen and (max-width: 800px) { .paper { width: 100%; min-height: 100vh; padding: 18px; } .toolbar { padding: 0 12px; } }
+    @media print { body { background: #fff; } .toolbar { display: none !important; } .paper { width: auto; min-height: 257mm; margin: 0; padding: 0; box-shadow: none; } }
+  </style>
+</head>
+<body>
+  <div class="toolbar no-print"><a href="{% url 'secretariat:online_request_detail' online_request.pk %}">بازگشت به درخواست</a><button type="button" onclick="window.print()">چاپ / ذخیره PDF</button></div>
+  <main class="paper">
+    <header class="letterhead">
+      <div>
+        <div class="organization">{{ online_request.association.name|default:"کانون وکلای دادگستری" }}</div>
+        <div class="organization-subtitle">سامانه خدمات الکترونیکی اعضا · درخواست رسمی وکیل</div>
+      </div>
+      <div class="document-mark">نسخه<br>الکترونیکی</div>
+    </header>
+
+    <section class="meta">
+      <div><strong>کد پیگیری:</strong> {{ online_request.reference_code }}</div>
+      <div><strong>تاریخ ثبت:</strong> {{ online_request.submitted_at|jalali_datetime }}</div>
+      <div><strong>نام متقاضی:</strong> {% if online_request.member_profile.first_name or online_request.member_profile.last_name %}{{ online_request.member_profile.first_name }} {{ online_request.member_profile.last_name }}{% else %}{{ online_request.member_profile.user.username|default:"—" }}{% endif %}</div>
+      <div><strong>شماره پرونده/پروانه:</strong> {{ online_request.member_profile.license_number|default:"—" }}</div>
+      <div><strong>شماره همراه:</strong> {{ online_request.member_profile.user.mobile|default:"—" }}</div>
+      <div><strong>نوع درخواست:</strong> {{ online_request.request_type_display }}</div>
+    </section>
+
+    <div class="subject">موضوع: {{ online_request.subject }}</div>
+    <section class="body">{{ clean_body|safe }}</section>
+    <div class="closing">با احترام<br>{% if online_request.member_profile.first_name or online_request.member_profile.last_name %}{{ online_request.member_profile.first_name }} {{ online_request.member_profile.last_name }}{% else %}{{ online_request.member_profile.user.username|default:"—" }}{% endif %}</div>
+
+    <section class="signature-block">
+      <div class="signature-inner">
+        {% if signature_data_uri %}
+          <img src="{{ signature_data_uri }}" alt="امضای ترسیم‌شده وکیل">
+          <div class="signature-caption">امضای متقاضی</div>
+        {% else %}
+          <div class="no-signature">برای این درخواست تصویر امضا ثبت نشده است.</div>
+        {% endif %}
+      </div>
+    </section>
+    <footer class="footer"><span>این نسخه از سامانه خدمات الکترونیکی کانون تولید شده است.</span><span>کد پیگیری: {{ online_request.reference_code }}</span></footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,7 @@
+{% extends 'accounts/base_lawyer.html' %}
+{% load jalali_tags %}
+{% block title %}ابلاغیه‌های من | سامانه ابلاغ{% endblock %}
+{% block lawyer_content %}
+<div class="lawyer-welcome-row"><div><div class="lawyer-muted-label">کارتابل شخصی</div><h1>ابلاغیه‌های من</h1><p>فهرست ابلاغیه‌های اختصاص‌یافته به شما</p></div></div>
+<div class="lawyer-letter-list">{% for item in letters %}<a class="lawyer-letter-card" href="{{ item.get_absolute_url }}"><span class="lawyer-letter-symbol"><i class="bi bi-file-earmark-text"></i></span><span class="lawyer-letter-main"><b>{{ item.title }}</b><small>شماره {{ item.number }} · {{ item.created_at|jalali_format:'Y/m/d' }}</small></span><span class="lawyer-letter-status {% if item.is_read %}read{% else %}unread{% endif %}">{% if item.is_read %}مشاهده‌شده{% else %}جدید{% endif %}</span><i class="bi bi-chevron-left lawyer-chevron"></i></a>{% empty %}<div class="lawyer-detail-card text-center py-5"><i class="bi bi-inbox fs-1 text-warning"></i><h2 class="mt-3">ابلاغیه‌ای وجود ندارد</h2><p class="text-secondary small mb-0">در حال حاضر ابلاغیه‌ای برای شما ثبت نشده است.</p></div>{% endfor %}</div>
+{% endblock %}

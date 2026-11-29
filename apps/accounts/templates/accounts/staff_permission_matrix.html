@@ -1,0 +1,93 @@
+{% extends 'accounts/staff_management_base.html' %}
+{% block title %}ماتریس دسترسی‌ها | سامانه ابلاغ کانون{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-1">ماتریس دسترسی‌های سازمانی</h1>
+        <p class="text-secondary small mb-0">تخصیص مجوزهای استاندارد Django به گروه‌های وکلا، کارکنان و مدیران</p>
+    </div>
+    <a class="btn btn-outline-secondary" href="{% url 'accounts:staff_users' %}">بازگشت به مدیریت کارکنان</a>
+</div>
+
+<div class="alert alert-warning border-0 rounded-4">
+    <strong>دسترسی حفاظت‌شده:</strong>
+    این صفحه فقط برای ابرمدیر قابل استفاده است. مجوزهای مدیریتی Django و مجوزهای اپ accounts در این ماتریس نمایش داده نمی‌شوند.
+    اعضای هر گروه مجوزهای آن گروه را به ارث می‌برند.
+</div>
+
+{% if not groups %}
+    <div class="alert alert-danger">گروه‌های اصلی پیدا نشدند. ابتدا دستور <code>python manage.py setup_account_groups</code> را اجرا کن.</div>
+{% elif not has_project_apps %}
+    <div class="alert alert-info">هیچ اپ محلی با پیشوند <code>apps.</code> برای نمایش مجوزها پیدا نشد.</div>
+{% else %}
+<section class="surface p-3 p-lg-4 mb-4">
+    <form method="get" class="row g-3 align-items-end">
+        <div class="col-12 col-md-4">
+            <label for="groupSelect" class="form-label">گروه سازمانی</label>
+            <select id="groupSelect" name="group" class="form-select" onchange="this.form.submit()">
+                {% for item in groups %}
+                    <option value="{{ item.name }}" {% if selected_group.pk == item.pk %}selected{% endif %}>
+{% if item.name == members_group_name %}اعضای کانون{% elif item.name == employees_group_name %}کارکنان{% elif item.name == managers_group_name %}مدیران{% else %}{{ item.name }}{% endif %}                    </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-12 col-md-6">
+            <label for="permissionSearch" class="form-label">جستجوی مجوز</label>
+            <input id="permissionSearch" type="search" name="q" value="{{ search }}" class="form-control" placeholder="نام عملیات، مدل یا کد مجوز">
+        </div>
+        <div class="col-12 col-md-2 d-grid">
+            <button class="btn btn-outline-primary" type="submit">جستجو</button>
+        </div>
+    </form>
+</section>
+
+<section class="surface p-3 p-lg-4">
+    <form method="post" action="{% url 'accounts:staff_permissions' %}">
+        {% csrf_token %}
+        <input type="hidden" name="group" value="{{ selected_group.name }}">
+        {% if search %}<input type="hidden" name="q" value="{{ search }}">{% endif %}
+
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <h2 class="h5 fw-bold mb-1">مجوزهای گروه {{ selected_group_label }}</h2>
+                <small class="text-secondary">{{ selected_count }} مجوز انتخاب‌شده از {{ permission_count }} مجوز قابل نمایش</small>
+            </div>
+            <button type="submit" class="btn btn-primary px-4">ذخیره تغییرات</button>
+        </div>
+
+        {% for section in sections %}
+            <div class="border rounded-4 p-3 mb-3">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                    <div>
+                        <span class="small text-secondary">{{ section.app_title }} / {{ section.app_label }}</span>
+                        <h3 class="h6 fw-bold mb-0">{{ section.model_title }}</h3>
+                    </div>
+                    <span class="badge text-bg-light">{{ section.permissions|length }} مجوز</span>
+                </div>
+                <div class="row g-2">
+                    {% for permission in section.permissions %}
+                        <div class="col-12 col-md-6 col-xl-4">
+                            <label class="d-flex align-items-start gap-2 rounded-3 border p-2 h-100" for="permission-{{ permission.id }}">
+                                <input class="form-check-input mt-1" type="checkbox" name="permissions"
+                                       value="{{ permission.id }}" id="permission-{{ permission.id }}"
+                                       {% if permission.selected %}checked{% endif %}>
+                                <span class="flex-grow-1">
+                                    <span class="d-block fw-semibold small">{{ permission.name }}</span>
+                                    <code class="small text-secondary">{{ permission.codename }}</code>
+                                </span>
+                            </label>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        {% empty %}
+            <div class="text-center text-secondary py-5">مجوزی برای این جستجو پیدا نشد.</div>
+        {% endfor %}
+
+        <div class="d-flex justify-content-end mt-3">
+            <button type="submit" class="btn btn-primary px-4">ذخیره مجوزهای گروه</button>
+        </div>
+    </form>
+</section>
+{% endif %}
+{% endblock %}

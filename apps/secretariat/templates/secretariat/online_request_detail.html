@@ -1,0 +1,61 @@
+{% extends "secretariat/base.html" %}
+{% load jalali_tags rich_text_tags %}
+{% block title %}بررسی درخواست آنلاین | دبیرخانه{% endblock %}
+{% block extra_head %}{% load static %}<link rel="stylesheet" href="{% static 'secretariat/css/rich-text-display.css' %}">{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div><h1 class="h4 mb-1">بررسی درخواست آنلاین</h1><div class="small text-muted">کد پیگیری: {{ online_request.reference_code }}</div></div>
+    <div class="d-flex flex-wrap gap-2"><a href="{% url 'secretariat:online_request_list' %}" class="btn btn-outline-secondary">بازگشت به فهرست</a><a href="{% url 'secretariat:online_request_print' online_request.pk %}" class="btn btn-primary">چاپ / بایگانی PDF</a>{% if online_request.attachments.all %}<form method="post" action="{% url 'secretariat:online_request_attachment_archive' online_request.pk %}" class="d-inline">{% csrf_token %}<button type="submit" class="btn btn-outline-primary">دانلود همه پیوست‌ها (ZIP)</button></form>{% endif %}</div>
+</div>
+<div class="card mb-3"><div class="card-body">
+    <div class="row g-3 mb-3">
+        <div class="col-md-4"><div class="small text-muted">وکیل درخواست‌دهنده</div><strong>{% if online_request.member_profile.first_name or online_request.member_profile.last_name %}{{ online_request.member_profile.first_name }} {{ online_request.member_profile.last_name }}{% else %}{{ online_request.member_profile.user.username }}{% endif %}</strong><div class="small text-muted">{{ online_request.member_profile.user.mobile }}</div></div>
+        <div class="col-md-4"><div class="small text-muted">موضوع</div><strong>{{ online_request.subject }}</strong></div><div class="col-md-4"><div class="small text-muted">نوع درخواست</div><strong>{{ online_request.request_type_display }}</strong></div>
+        <div class="col-md-4"><div class="small text-muted">زمان ارسال</div>{{ online_request.submitted_at|jalali_datetime }}</div>
+        <div class="col-md-4"><div class="small text-muted">وضعیت</div><span class="badge {% if online_request.status == 'registered' %}bg-success{% elif online_request.status == 'rejected' %}bg-danger{% elif online_request.status == 'in_review' or online_request.status == 'returned' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">{{ online_request.get_status_display }}</span></div>
+        {% if online_request.reviewed_by %}<div class="col-md-4"><div class="small text-muted">بررسی‌کننده</div>{{ online_request.reviewed_by.get_full_name|default:online_request.reviewed_by.username }}</div>{% endif %}
+        {% if online_request.registered_letter %}<div class="col-md-4"><div class="small text-muted">شماره ثبت دبیرخانه</div><strong>{{ online_request.registered_letter.registration_number }}</strong></div>{% endif %}
+    </div>
+    <hr><h2 class="h6">متن درخواست</h2><div class="rich-document border rounded p-3" style="line-height:2; overflow-wrap:anywhere;">{{ online_request.body_html|sanitize_rich_html }}</div>
+    {% if online_request.decision_note %}<div class="alert {% if online_request.status == 'rejected' %}alert-danger{% elif online_request.status == 'registered' %}alert-success{% elif online_request.status == 'returned' %}alert-warning{% else %}alert-info{% endif %} mt-3 mb-0">{{ online_request.decision_note|linebreaksbr }}</div>{% endif %}
+</div></div>
+
+<div class="card mb-3" id="lawyer-request-attachments">
+    <div class="card-header">پیوست‌های وکیل</div>
+    <div class="list-group list-group-flush">
+        {% for attachment in online_request.attachments.all %}
+            {% if attachment.original_name != "امضای وکیل.png" %}
+                <div class="list-group-item d-flex justify-content-between align-items-center gap-2">
+                    <div>
+                        <strong>{{ attachment.original_name }}</strong>
+                        <div class="small text-muted">{{ attachment.size|filesizeformat }}</div>
+                    </div>
+                    <form method="post" action="{% url 'secretariat:online_request_attachment_download' online_request.pk attachment.pk %}">
+                        {% csrf_token %}
+                        <button class="btn btn-sm btn-outline-primary" type="submit">دانلود فایل</button>
+                    </form>
+                </div>
+            {% endif %}
+        {% empty %}
+            <div class="list-group-item text-muted">برای این درخواست پیوست مستقلی ثبت نشده است.</div>
+        {% endfor %}
+    </div>
+    <div class="card-footer small text-muted">
+        تصویر امضای وکیل در متن نامه و نسخه چاپی نمایش داده می‌شود و به‌صورت فایل مستقل در این بخش ارائه نمی‌شود.
+    </div>
+</div>
+
+{% if can_review %}
+<div class="card mb-3"><div class="card-header">عملیات دبیرخانه</div><div class="card-body">
+    {% if online_request.status == 'submitted' %}<form method="post" action="{% url 'secretariat:online_request_start_review' online_request.pk %}" class="mb-4">{% csrf_token %}<button class="btn btn-primary">شروع بررسی درخواست</button></form>{% endif %}
+    {% if online_request.status == 'in_review' %}
+    <div class="row g-4">
+        <div class="col-lg-4"><h3 class="h6">تأیید و ثبت در دبیرخانه</h3><p class="small text-muted">با ثبت شماره رسمی، یک نامه وارده ساخته می‌شود و پیوست‌ها به نامه منتقل می‌شوند.</p><form method="post" action="{% url 'secretariat:online_request_register' online_request.pk %}">{% csrf_token %}<div class="mb-3"><label class="form-label" for="id_registration_number">{{ register_form.registration_number.label }}</label>{{ register_form.registration_number }}{% for error in register_form.registration_number.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div><button class="btn btn-success">تأیید و ثبت نامه وارده</button></form></div>
+        <div class="col-lg-4"><h3 class="h6">رد درخواست</h3><form method="post" action="{% url 'secretariat:online_request_reject' online_request.pk %}">{% csrf_token %}<div class="mb-3"><label class="form-label" for="id_reason">{{ reject_form.reason.label }}</label>{{ reject_form.reason }}{% for error in reject_form.reason.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div><button class="btn btn-outline-danger">ثبت رد درخواست</button></form></div><div class="col-lg-4"><h3 class="h6">عودت برای رفع نقص</h3><p class="small text-muted">درخواست رد نمی‌شود؛ با درج توضیح، برای تکمیل مدارک یا اصلاح متن به وکیل برمی‌گردد.</p><form method="post" action="{% url 'secretariat:online_request_return' online_request.pk %}">{% csrf_token %}<div class="mb-3"><label class="form-label" for="id_return_reason">توضیح موارد نقص</label><textarea class="form-control" id="id_return_reason" name="reason" rows="3" minlength="10" maxlength="500" required></textarea><div class="form-text">حداقل ۱۰ و حداکثر ۵۰۰ نویسه</div></div><button class="btn btn-warning">بازگرداندن برای رفع نقص</button></form></div>
+    </div>
+    {% endif %}
+</div></div>
+{% endif %}
+
+<div class="card"><div class="card-header">تاریخچه اقدامات</div><div class="list-group list-group-flush">{% for event in events %}<div class="list-group-item"><div class="d-flex flex-wrap justify-content-between gap-2"><strong>{{ event.get_event_type_display }}</strong><small class="text-muted">{{ event.occurred_at|jalali_datetime }}</small></div><div>{{ event.description }}</div><small class="text-muted">{{ event.actor.get_full_name|default:event.actor.username|default:'سامانه' }}</small></div>{% empty %}<div class="list-group-item text-muted">رویدادی ثبت نشده است.</div>{% endfor %}</div></div>
+{% endblock %}

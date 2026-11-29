@@ -1,0 +1,831 @@
+{% extends 'secretariat/base.html' %}
+{% load jalali_tags %}
+
+{% block title %}داشبورد مدیریتی گردش ابلاغیه‌ها | سامانه ابلاغ{% endblock %}
+{% block breadcrumb %}گزارش مدیریتی{% endblock %}
+
+{% block content %}
+    <style>
+        .management-report {
+            --report-navy: #174a6e;
+            --report-gold: #c59b45;
+            --report-teal: #367d83;
+            --report-muted: #718096;
+            --report-border: #e8edf2;
+        }
+
+        .management-report .report-heading {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .management-report .report-eyebrow {
+            display: inline-flex;
+            align-items: center;
+            gap: .5rem;
+            color: var(--report-muted);
+            font-size: .82rem;
+            font-weight: 600;
+            margin-bottom: .45rem;
+        }
+
+        .management-report .report-eyebrow::before {
+            content: "";
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--report-gold);
+        }
+
+        .management-report .report-title {
+            margin: 0;
+            color: #19364d;
+            font-size: clamp(1.35rem, 2vw, 1.8rem);
+            font-weight: 800;
+        }
+
+        .management-report .report-subtitle {
+            color: var(--report-muted);
+            margin: .55rem 0 0;
+            font-size: .92rem;
+        }
+
+        .management-report .report-scope {
+            display: inline-flex;
+            align-items: center;
+            gap: .4rem;
+            margin-top: .8rem;
+            padding: .4rem .7rem;
+            color: #31536c;
+            background: #f1f6fa;
+            border: 1px solid #e2ebf2;
+            border-radius: 999px;
+            font-size: .78rem;
+        }
+
+        .management-report .report-panel {
+            height: 100%;
+            background: #fff;
+            border: 1px solid var(--report-border);
+            border-radius: 16px;
+            box-shadow: 0 5px 18px rgba(28, 53, 76, .045);
+        }
+
+        .management-report .report-panel-body {
+            padding: 1.15rem;
+        }
+
+        .management-report .report-panel-title {
+            color: #203d54;
+            font-size: 1rem;
+            font-weight: 750;
+            margin: 0;
+        }
+
+        .management-report .report-panel-description {
+            color: var(--report-muted);
+            font-size: .8rem;
+            margin: .35rem 0 0;
+            line-height: 1.8;
+        }
+
+        .management-report .report-filter {
+            margin-bottom: 1.35rem;
+        }
+
+        .management-report .report-filter .form-control {
+            min-height: 44px;
+            border-color: #dfe6ec;
+            border-radius: 10px;
+        }
+
+        .management-report .report-filter .btn {
+            min-height: 44px;
+            border-radius: 10px;
+            font-weight: 650;
+        }
+
+        .management-report .report-stat-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: .9rem;
+            margin-bottom: 1.4rem;
+        }
+
+        .management-report .report-stat-card {
+            position: relative;
+            min-height: 130px;
+            overflow: hidden;
+            padding: 1rem 1.1rem;
+            background: #fff;
+            border: 1px solid var(--report-border);
+            border-radius: 15px;
+            box-shadow: 0 5px 18px rgba(28, 53, 76, .045);
+        }
+
+        .management-report .report-stat-card::after {
+            content: "";
+            position: absolute;
+            inset-inline-start: 0;
+            top: 0;
+            bottom: 0;
+            width: 4px;
+            background: var(--stat-accent, var(--report-navy));
+        }
+
+        .management-report .report-stat-label {
+            display: block;
+            color: var(--report-muted);
+            font-size: .82rem;
+            font-weight: 600;
+            margin-bottom: .8rem;
+        }
+
+        .management-report .report-stat-value {
+            display: block;
+            color: #19364d;
+            font-size: clamp(1.65rem, 2.4vw, 2.1rem);
+            line-height: 1.2;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .management-report .report-stat-note {
+            display: block;
+            color: #9aa7b3;
+            font-size: .72rem;
+            margin-top: .45rem;
+        }
+
+        .management-report .stat-total {
+            --stat-accent: #174a6e;
+        }
+
+        .management-report .stat-pending {
+            --stat-accent: #c59b45;
+        }
+
+        .management-report .stat-progress {
+            --stat-accent: #367d83;
+        }
+
+        .management-report .stat-completed {
+            --stat-accent: #6b977e;
+        }
+
+        .management-report .stat-units {
+            --stat-accent: #8c79ad;
+        }
+
+        .management-report .stat-online {
+            --stat-accent: #d58a65;
+        }
+
+        .management-report .report-section-heading {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: .8rem;
+            margin: 1.7rem 0 1rem;
+        }
+
+        .management-report .report-section-heading h2 {
+            color: #203d54;
+            font-size: 1.08rem;
+            font-weight: 800;
+            margin: 0;
+        }
+
+        .management-report .report-section-heading p {
+            color: var(--report-muted);
+            font-size: .8rem;
+            margin: .3rem 0 0;
+        }
+
+        .management-report .report-live-tag {
+            white-space: nowrap;
+            color: #386b55;
+            background: #eef7f1;
+            border: 1px solid #dceee2;
+            border-radius: 999px;
+            padding: .35rem .65rem;
+            font-size: .74rem;
+            font-weight: 650;
+        }
+
+        .management-report .report-chart-grid {
+            display: grid;
+            grid-template-columns: repeat(12, minmax(0, 1fr));
+            gap: 1rem;
+        }
+
+        .management-report .report-chart-card {
+            grid-column: span 6;
+        }
+
+        .management-report .report-chart-card.chart-status {
+            grid-column: span 5;
+        }
+
+        .management-report .report-chart-card.chart-monthly {
+            grid-column: span 7;
+        }
+
+        .management-report .report-chart-card.chart-wide {
+            grid-column: span 12;
+        }
+
+        .management-report .report-chart-plot {
+            position: relative;
+            height: 290px;
+            margin-top: 1rem;
+        }
+
+        .management-report .report-chart-plot.plot-wide {
+            height: 360px;
+        }
+
+        .management-report .report-chart-plot.plot-units {
+            min-height: 320px;
+            height: 360px;
+        }
+
+        .management-report .report-chart-empty {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 180px;
+            color: #8795a3;
+            font-size: .85rem;
+            text-align: center;
+            background: #f8fafc;
+            border: 1px dashed #dce4eb;
+            border-radius: 12px;
+        }
+
+        .management-report .report-table-wrap {
+            overflow: hidden;
+            background: #fff;
+            border: 1px solid var(--report-border);
+            border-radius: 16px;
+            box-shadow: 0 5px 18px rgba(28, 53, 76, .045);
+        }
+
+        .management-report .report-table {
+            margin: 0;
+            white-space: nowrap;
+        }
+
+        .management-report .report-table thead th {
+            padding: .95rem 1rem;
+            color: #5d7183;
+            background: #f6f8fa;
+            border-bottom: 1px solid var(--report-border);
+            font-size: .78rem;
+            font-weight: 750;
+        }
+
+        .management-report .report-table tbody td {
+            padding: .9rem 1rem;
+            color: #344b5e;
+            border-color: #edf1f4;
+            font-size: .86rem;
+            vertical-align: middle;
+        }
+
+        .management-report .report-table tbody tr:last-child td {
+            border-bottom: 0;
+        }
+
+        .management-report .report-table .unit-name {
+            color: #203d54;
+            font-weight: 750;
+        }
+
+        .management-report .report-table .association-name {
+            color: #8996a2;
+            font-size: .74rem;
+            margin-top: .2rem;
+        }
+
+        .management-report .report-table .count-cell {
+            font-variant-numeric: tabular-nums;
+            font-weight: 650;
+        }
+
+        @media (max-width: 1199.98px) {
+            .management-report .report-stat-grid {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+        }
+
+        @media (max-width: 767.98px) {
+            .management-report .report-heading {
+                flex-direction: column;
+            }
+
+            .management-report .report-stat-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: .65rem;
+            }
+
+            .management-report .report-stat-card {
+                min-height: 112px;
+                padding: .85rem;
+            }
+
+            .management-report .report-chart-card,
+            .management-report .report-chart-card.chart-status,
+            .management-report .report-chart-card.chart-monthly,
+            .management-report .report-chart-card.chart-wide {
+                grid-column: span 12;
+            }
+
+            .management-report .report-chart-plot {
+                height: 270px;
+            }
+
+            .management-report .report-chart-plot.plot-wide {
+                height: 340px;
+            }
+
+            .management-report .report-section-heading {
+                align-items: flex-start;
+            }
+
+            .management-report .report-live-tag {
+                font-size: .68rem;
+            }
+        }
+    </style>
+
+    <div class="management-report">
+        <section class="report-heading">
+            <div>
+                <div class="report-eyebrow">نظارت بر گردش مکاتبات</div>
+                <h1 class="report-title">داشبورد مدیریتی</h1>
+                <p class="report-subtitle">نمای کلی وضعیت ابلاغ‌ها، درخواست‌های آنلاین و عملکرد واحدهای سازمانی</p>
+                <div class="report-scope">
+                    <span aria-hidden="true">●</span>
+                    دامنه گزارش: {{ scope_label }}
+                </div>
+            </div>
+            <a class="btn btn-outline-secondary" href="{% url 'secretariat:dashboard' %}">
+                بازگشت به دبیرخانه
+            </a>
+        </section>
+
+        <form method="get" class="report-panel report-filter">
+            <div class="report-panel-body">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <div>
+                        <h2 class="report-panel-title">فیلتر بازه زمانی گزارش</h2>
+                        <p class="report-panel-description">برای مشاهده آمار یک بازه مشخص، تاریخ شروع و پایان را وارد
+                            کنید.</p>
+                    </div>
+                    {% if start_date_value or end_date_value %}
+                        <span class="badge rounded-pill text-bg-light border">فیلتر تاریخ فعال است</span>
+                    {% endif %}
+                </div>
+
+                {% if date_error %}
+                    <div class="alert alert-danger py-2" role="alert">{{ date_error }}</div>
+                {% endif %}
+
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-4">
+                        <label class="form-label" for="report-start-date">از تاریخ</label>
+                        <input
+                                id="report-start-date"
+                                type="text"
+                                name="start_date"
+                                class="form-control"
+                                data-jdp
+                                autocomplete="off"
+                                placeholder="۱۴۰۵/۰۱/۰۱"
+                                value="{{ start_date_value }}"
+                        >
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="report-end-date">تا تاریخ</label>
+                        <input
+                                id="report-end-date"
+                                type="text"
+                                name="end_date"
+                                class="form-control"
+                                data-jdp
+                                autocomplete="off"
+                                placeholder="۱۴۰۵/۰۱/۳۱"
+                                value="{{ end_date_value }}"
+                        >
+                    </div>
+                    <div class="col-md-4 d-flex gap-2">
+                        <button type="submit" class="btn btn-primary flex-fill">اعمال فیلتر</button>
+                        <a href="{% url 'secretariat:management_dashboard' %}" class="btn btn-outline-secondary">پاک‌کردن</a>
+                        <button
+                                type="submit"
+                                class="btn btn-outline-success flex-fill"
+                                formaction="{% url 'secretariat:management_dashboard_export' %}"
+                                formmethod="get"
+                        >
+                            <i class="bi bi-file-earmark-excel"></i>
+                            دریافت Excel
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </form>
+
+        <section aria-labelledby="report-summary-title">
+            <div class="report-section-heading">
+                <div>
+                    <h2 id="report-summary-title">خلاصه وضعیت</h2>
+                    <p>نمای کلی شاخص‌های عملیاتی در محدوده دسترسی شما</p>
+                </div>
+                <span class="report-live-tag">آمار سامانه</span>
+            </div>
+
+            <div class="report-stat-grid">
+                <article class="report-stat-card stat-total">
+                    <span class="report-stat-label">کل ابلاغ‌ها</span>
+                    <strong class="report-stat-value">{{ total_count }}</strong>
+                    <span class="report-stat-note">مجموع ارجاع‌های ثبت‌شده</span>
+                </article>
+                <article class="report-stat-card stat-pending">
+                    <span class="report-stat-label">در انتظار دریافت</span>
+                    <strong class="report-stat-value">{{ pending_count }}</strong>
+                    <span class="report-stat-note">ابلاغ‌های در انتظار اقدام اولیه</span>
+                </article>
+                <article class="report-stat-card stat-progress">
+                    <span class="report-stat-label">در حال اقدام</span>
+                    <strong class="report-stat-value">{{ in_progress_count }}</strong>
+                    <span class="report-stat-note">ابلاغ‌های در دست بررسی</span>
+                </article>
+                <article class="report-stat-card stat-completed">
+                    <span class="report-stat-label">مختومه‌شده</span>
+                    <strong class="report-stat-value">{{ completed_count }}</strong>
+                    <span class="report-stat-note">ابلاغ‌های تکمیل‌شده</span>
+                </article>
+                <article class="report-stat-card stat-units">
+                    <span class="report-stat-label">واحدهای فعال</span>
+                    <strong class="report-stat-value">{{ unit_count }}</strong>
+                    <span class="report-stat-note">واحدهای موجود در دامنه گزارش</span>
+                </article>
+                {% if is_global_manager %}
+                    <article class="report-stat-card stat-online">
+                        <span class="report-stat-label">درخواست‌های آنلاین</span>
+                        <strong class="report-stat-value">{{ online_request_total|default:0 }}</strong>
+                        <span class="report-stat-note">درخواست‌های ثبت‌شده در کانون‌های مجاز</span>
+                    </article>
+                {% endif %}
+            </div>
+        </section>
+
+        <section aria-labelledby="report-charts-title">
+            <div class="report-section-heading">
+                <div>
+                    <h2 id="report-charts-title">نمودارهای آماری و تحلیلی</h2>
+                    <p>تحلیل روند فعالیت و مقایسه عملکرد واحدها</p>
+                </div>
+            </div>
+
+            <div class="report-chart-grid">
+                <article class="report-panel report-chart-card chart-status">
+                    <div class="report-panel-body">
+                        <h3 class="report-panel-title">توزیع وضعیت ابلاغ‌ها</h3>
+                        <p class="report-panel-description">وضعیت تحویل و پیگیری ابلاغ‌ها در محدوده دسترسی شما</p>
+                        <div class="report-chart-plot">
+                            <canvas id="deliveryStatusChart" aria-label="نمودار وضعیت ابلاغ‌ها"></canvas>
+                        </div>
+                    </div>
+                </article>
+
+                <article class="report-panel report-chart-card chart-monthly">
+                    <div class="report-panel-body">
+                        <h3 class="report-panel-title">روند فعالیت ماهانه</h3>
+                        <p class="report-panel-description">مقایسه تعداد ابلاغ‌ها و درخواست‌های آنلاین در ماه‌های
+                            انتخاب‌شده</p>
+                        <div class="report-chart-plot">
+                            <canvas id="monthlyActivityChart" aria-label="نمودار روند فعالیت ماهانه"></canvas>
+                        </div>
+                    </div>
+                </article>
+
+                <article class="report-panel report-chart-card chart-wide">
+                    <div class="report-panel-body">
+                        <h3 class="report-panel-title">مقایسه عملکرد واحدهای سازمانی</h3>
+                        <p class="report-panel-description">مقایسه تعداد کل ارجاع‌ها با تعداد ابلاغ‌های مختومه در هر
+                            واحد</p>
+                        <div class="report-chart-plot plot-units">
+                            <canvas id="unitPerformanceChart" aria-label="نمودار مقایسه عملکرد واحدها"></canvas>
+                        </div>
+                    </div>
+                </article>
+
+                {% if is_global_manager %}
+                    <article class="report-panel report-chart-card">
+                        <div class="report-panel-body">
+                            <h3 class="report-panel-title">وضعیت درخواست‌های آنلاین</h3>
+                            <p class="report-panel-description">توزیع درخواست‌ها بر اساس وضعیت رسیدگی</p>
+                            <div class="report-chart-plot">
+                                <canvas id="onlineRequestStatusChart"
+                                        aria-label="نمودار وضعیت درخواست‌های آنلاین"></canvas>
+                            </div>
+                        </div>
+                    </article>
+
+                    <article class="report-panel report-chart-card">
+                        <div class="report-panel-body">
+                            <h3 class="report-panel-title">دسته‌بندی درخواست‌های وکلا</h3>
+                            <p class="report-panel-description">توزیع درخواست‌های ثبت‌شده بر اساس نوع خدمت</p>
+                            <div class="report-chart-plot">
+                                <canvas id="onlineRequestTypeChart" aria-label="نمودار نوع درخواست‌های آنلاین"></canvas>
+                            </div>
+                        </div>
+                    </article>
+                {% endif %}
+            </div>
+        </section>
+
+        <section class="mt-4" aria-labelledby="unit-table-title">
+            <div class="report-section-heading">
+                <div>
+                    <h2 id="unit-table-title">عملکرد واحدهای سازمانی</h2>
+                    <p>جزئیات تعداد ابلاغ‌ها به تفکیک واحد</p>
+                </div>
+            </div>
+
+            <div class="report-table-wrap">
+                <div class="table-responsive">
+                    <table class="table report-table align-middle">
+                        <thead>
+                        <tr>
+                            <th scope="col">واحد سازمانی</th>
+                            <th scope="col">کل ارجاع‌ها</th>
+                            <th scope="col">در انتظار</th>
+                            <th scope="col">در حال اقدام</th>
+                            <th scope="col">مختومه</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        {% for unit in unit_rows %}
+                            <tr>
+                                <td>
+                                    <div class="unit-name">{{ unit.name }}</div>
+                                    {% if is_global_manager %}
+                                        <div class="association-name">{{ unit.association.name }}</div>
+                                    {% endif %}
+                                </td>
+                                <td class="count-cell">{{ unit.total_count }}</td>
+                                <td class="count-cell">{{ unit.pending_count }}</td>
+                                <td class="count-cell">{{ unit.in_progress_count }}</td>
+                                <td class="count-cell">{{ unit.completed_count }}</td>
+                            </tr>
+                        {% empty %}
+                            <tr>
+                                <td colspan="5" class="text-center text-muted py-4">
+                                    واحد فعالی در دامنه دسترسی شما پیدا نشد.
+                                </td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% include "secretariat/_pagination.html" with pagination_label="صفحه‌بندی عملکرد واحدهای سازمانی" %}
+        </section>
+    </div>
+
+    {{ delivery_status_chart|json_script:"delivery-status-data" }}
+    {{ unit_performance_chart|json_script:"unit-performance-data" }}
+    {{ monthly_activity_chart|json_script:"monthly-activity-data" }}
+
+    {% if is_global_manager %}
+        {{ online_request_status_chart|json_script:"online-request-status-data" }}
+        {{ online_request_type_chart|json_script:"online-request-type-data" }}
+    {% endif %}
+{% endblock %}
+
+{% block extra_js %}
+    {{ block.super }}
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            if (typeof Chart === "undefined") {
+                console.error("Chart.js failed to load.");
+                return;
+            }
+
+            const palette = [
+                "#174a6e", "#c59b45", "#367d83", "#8c79ad",
+                "#d58a65", "#91a7bd", "#b96c70", "#6b977e"
+            ];
+
+            const fontFamily = getComputedStyle(document.body).fontFamily || "sans-serif";
+            Chart.defaults.font.family = fontFamily;
+            Chart.defaults.color = "#647789";
+
+            function readData(id) {
+                const element = document.getElementById(id);
+                if (!element) return null;
+
+                try {
+                    return JSON.parse(element.textContent);
+                } catch (error) {
+                    console.error("Invalid chart data:", id, error);
+                    return null;
+                }
+            }
+
+            function showEmptyState(canvas) {
+                if (!canvas) return;
+                canvas.hidden = true;
+
+                const empty = document.createElement("div");
+                empty.className = "report-chart-empty";
+                empty.textContent = "داده‌ای برای نمایش در این بازه وجود ندارد.";
+                canvas.parentElement.appendChild(empty);
+            }
+
+            function createDoughnut(canvasId, data) {
+                const canvas = document.getElementById(canvasId);
+                if (!canvas || !data || !Array.isArray(data.labels) || !Array.isArray(data.values)) {
+                    return;
+                }
+
+                const values = data.values.map(value => Number(value) || 0);
+                if (!values.some(value => value > 0)) {
+                    showEmptyState(canvas);
+                    return;
+                }
+
+                new Chart(canvas, {
+                    type: "doughnut",
+                    data: {
+                        labels: data.labels,
+                        datasets: [{
+                            data: values,
+                            backgroundColor: palette,
+                            borderColor: "#ffffff",
+                            borderWidth: 3,
+                            hoverOffset: 7
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        cutout: "63%",
+                        plugins: {
+                            legend: {
+                                position: "bottom",
+                                rtl: true,
+                                labels: {
+                                    usePointStyle: true,
+                                    pointStyle: "circle",
+                                    padding: 18,
+                                    font: {family: fontFamily}
+                                }
+                            },
+                            tooltip: {rtl: true}
+                        }
+                    }
+                });
+            }
+
+            const deliveryStatus = readData("delivery-status-data");
+            const unitPerformance = readData("unit-performance-data");
+            const monthlyActivity = readData("monthly-activity-data");
+
+            createDoughnut("deliveryStatusChart", deliveryStatus);
+            createDoughnut("onlineRequestStatusChart", readData("online-request-status-data"));
+            createDoughnut("onlineRequestTypeChart", readData("online-request-type-data"));
+
+            const unitCanvas = document.getElementById("unitPerformanceChart");
+            if (unitCanvas && unitPerformance && Array.isArray(unitPerformance.labels)) {
+                if (!unitPerformance.labels.length) {
+                    showEmptyState(unitCanvas);
+                } else {
+                    const plot = unitCanvas.parentElement;
+                    plot.style.height = Math.max(340, unitPerformance.labels.length * 42) + "px";
+
+                    new Chart(unitCanvas, {
+                        type: "bar",
+                        data: {
+                            labels: unitPerformance.labels,
+                            datasets: [
+                                {
+                                    label: "کل ارجاع‌ها",
+                                    data: unitPerformance.total,
+                                    backgroundColor: "#174a6e",
+                                    borderRadius: 6,
+                                    maxBarThickness: 22
+                                },
+                                {
+                                    label: "مختومه‌شده",
+                                    data: unitPerformance.completed,
+                                    backgroundColor: "#c59b45",
+                                    borderRadius: 6,
+                                    maxBarThickness: 22
+                                }
+                            ]
+                        },
+                        options: {
+                            indexAxis: "y",
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            scales: {
+                                x: {
+                                    beginAtZero: true,
+                                    ticks: {precision: 0},
+                                    grid: {color: "rgba(100, 119, 137, .10)"}
+                                },
+                                y: {
+                                    ticks: {
+                                        autoSkip: false,
+                                        font: {family: fontFamily}
+                                    },
+                                    grid: {display: false}
+                                }
+                            },
+                            plugins: {
+                                legend: {
+                                    position: "bottom",
+                                    rtl: true,
+                                    labels: {font: {family: fontFamily}}
+                                },
+                                tooltip: {rtl: true}
+                            }
+                        }
+                    });
+                }
+            }
+
+            const activityCanvas = document.getElementById("monthlyActivityChart");
+            if (activityCanvas && monthlyActivity && Array.isArray(monthlyActivity.labels)) {
+                if (!monthlyActivity.labels.length) {
+                    showEmptyState(activityCanvas);
+                } else {
+                    const datasets = [{
+                        label: "ابلاغ‌ها",
+                        data: monthlyActivity.deliveries || [],
+                        borderColor: "#174a6e",
+                        backgroundColor: "rgba(23, 74, 110, .10)",
+                        pointBackgroundColor: "#174a6e",
+                        pointRadius: 3,
+                        pointHoverRadius: 5,
+                        tension: .34,
+                        fill: true
+                    }];
+
+                    if (Array.isArray(monthlyActivity.online_requests) && monthlyActivity.online_requests.length) {
+                        datasets.push({
+                            label: "درخواست‌های آنلاین",
+                            data: monthlyActivity.online_requests,
+                            borderColor: "#c59b45",
+                            backgroundColor: "rgba(197, 155, 69, .09)",
+                            pointBackgroundColor: "#c59b45",
+                            pointRadius: 3,
+                            pointHoverRadius: 5,
+                            tension: .34,
+                            fill: true
+                        });
+                    }
+
+                    new Chart(activityCanvas, {
+                        type: "line",
+                        data: {
+                            labels: monthlyActivity.labels,
+                            datasets: datasets
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            interaction: {intersect: false, mode: "index"},
+                            scales: {
+                                y: {
+                                    beginAtZero: true,
+                                    ticks: {precision: 0},
+                                    grid: {color: "rgba(100, 119, 137, .10)"}
+                                },
+                                x: {
+                                    grid: {display: false}
+                                }
+                            },
+                            plugins: {
+                                legend: {
+                                    position: "bottom",
+                                    rtl: true,
+                                    labels: {font: {family: fontFamily}}
+                                },
+                                tooltip: {rtl: true}
+                            }
+                        }
+                    });
+                }
+            }
+        });
+    </script>
+{% endblock %}

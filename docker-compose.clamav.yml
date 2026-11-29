@@ -1,0 +1,13 @@
+services:
+  clamav:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    # The port is published only to loopback for a Django process running on
+    # this host (for example, PyCharm on Windows). Never expose clamd publicly.
+    ports:
+      - "127.0.0.1:3310:3310"
+    volumes:
+      - clamav_db:/var/lib/clamav
+
+volumes:
+  clamav_db:

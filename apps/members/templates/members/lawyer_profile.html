@@ -1,0 +1,367 @@
+{% extends "members/lawyer_portal_base.html" %}
+{% load static jalali_tags %}
+{% block title %}پروفایل من{% endblock %}
+{% block extra_head %}{{ block.super }}
+    <link rel="stylesheet" href="{% static 'members/css/lawyer-portal.css' %}">{% endblock %}
+{% block content %}
+    <div class="lawyer-portal-page">
+        <div class="portal-shell">
+            {% include "members/_lawyer_portal_nav.html" with portal_active="profile" %}
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div><span class="portal-kicker">اطلاعات حساب و عضویت</span>
+                    <h1 class="h3 fw-bold mb-1">پروفایل حرفه‌ای من</h1>
+                    <p class="text-muted mb-0">اطلاعات قابل ویرایش را تکمیل کنید؛ اطلاعات رسمی عضویت فقط از مسیر تأیید
+                        کانون اصلاح می‌شود.</p></div>
+                <span class="badge text-bg-light">{{ profile_completion }}٪ تکمیل‌شده</span></div>
+
+            {% if messages %}{% for message in messages %}
+                <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} portal-message">{{ message }}</div>
+            {% endfor %}{% endif %}
+
+            <section class="portal-card mb-3">
+                <div class="portal-card-header"><h2>مشخصات هویتی و عضویت</h2><span class="small text-muted">غیرقابل ویرایش توسط کاربر</span>
+                </div>
+                <div class="portal-card-body">
+                    <div class="row g-3">
+                        <div class="col-md-6"><label class="portal-form-label">نام و نام خانوادگی</label>
+                            <div class="portal-readonly">{{ request.user.get_full_name|default:request.user.username }}</div>
+                        </div>
+                        <div class="col-md-6"><label class="portal-form-label">شماره همراه</label>
+                            <div class="portal-readonly" dir="ltr">{{ request.user.mobile|default:"—" }}</div>
+                        </div>
+                        <div class="col-md-4"><label class="portal-form-label">کد ملی</label>
+                            <div class="portal-readonly">{{ profile.national_code|default:"—" }}</div>
+                        </div>
+                        <div class="col-md-4"><label class="portal-form-label">شماره پرونده/پروانه</label>
+                            <div class="portal-readonly">{{ profile.license_number|default:"—" }}</div>
+                        </div>
+                        <div class="col-md-4"><label class="portal-form-label">نوع عضویت</label>
+                            <div class="portal-readonly">{{ profile.get_member_type_display }}</div>
+                        </div>
+                        <div class="col-md-4"><label class="portal-form-label">وضعیت عضویت</label>
+                            <div class="portal-readonly">{{ profile.get_membership_status_display }}</div>
+                        </div>
+                        <div class="col-md-4"><label class="portal-form-label">تاریخ عضویت</label>
+                            <div class="portal-readonly">{{ profile.membership_date|jalali_format:'Y/m/d'|default:"—" }}</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="portal-card mb-3">
+                <div class="portal-card-header">
+                    <h2>اطلاعات هویتی تکمیلی</h2>
+                    <span class="small text-muted">اطلاعات رسمی ثبت‌شده در کانون</span>
+                </div>
+
+                <div class="portal-card-body">
+                    <div class="row g-3">
+
+                        <div class="col-md-4">
+                            <label class="portal-form-label">نام قبلی</label>
+                            <div class="portal-readonly">{{ profile.previous_first_name|default:"—" }}</div>
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="portal-form-label">نام خانوادگی قبلی</label>
+                            <div class="portal-readonly">{{ profile.previous_last_name|default:"—" }}</div>
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="portal-form-label">نام پدر</label>
+                            <div class="portal-readonly">{{ profile.father_name|default:"—" }}</div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="portal-form-label">نام انگلیسی</label>
+                            <div class="portal-readonly">{{ profile.english_first_name|default:"—" }}</div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="portal-form-label">نام خانوادگی انگلیسی</label>
+                            <div class="portal-readonly">{{ profile.english_last_name|default:"—" }}</div>
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="portal-form-label">تاریخ تولد</label>
+                            <div class="portal-readonly">
+                                {{ profile.birth_date|jalali_format:"Y/m/d"|default:"—" }}
+                            </div>
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="portal-form-label">وضعیت تأهل</label>
+                            <div class="portal-readonly">
+                                {{ profile.get_marital_status_display|default:"—" }}
+                            </div>
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="portal-form-label">کد صندوق حمایت</label>
+                            <div class="portal-readonly">{{ profile.support_fund_code|default:"—" }}</div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="portal-form-label">استان محل تولد</label>
+                            <div class="portal-readonly">{{ profile.birth_place_province|default:"—" }}</div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="portal-form-label">شهر محل تولد</label>
+                            <div class="portal-readonly">{{ profile.birth_place_city|default:"—" }}</div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="portal-form-label">استان محل صدور شناسنامه</label>
+                            <div class="portal-readonly">{{ profile.id_issue_province|default:"—" }}</div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="portal-form-label">شهر محل صدور شناسنامه</label>
+                            <div class="portal-readonly">{{ profile.id_issue_city|default:"—" }}</div>
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="portal-form-label">تلفن منزل</label>
+                            <div class="portal-readonly">{{ profile.home_phone|default:"—" }}</div>
+                        </div>
+
+                        <div class="col-md-8">
+                            <label class="portal-form-label">نشانی منزل</label>
+                            <div class="portal-readonly">{{ profile.home_address|default:"—" }}</div>
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="portal-form-label">کد پستی منزل</label>
+                            <div class="portal-readonly">{{ profile.home_postal_code|default:"—" }}</div>
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="portal-form-label">کانون مبدأ عضویت</label>
+                            <div class="portal-readonly">{{ profile.origin_bar_name|default:"—" }}</div>
+                        </div>
+
+                    </div>
+                </div>
+            </section>
+
+            <section class="portal-card mb-3">
+                <div class="portal-card-header">
+                    <h2>سوابق تحصیلی</h2>
+                    <span class="small text-muted">سوابق ثبت‌شده در پرونده رسمی</span>
+                </div>
+
+                <div class="portal-card-body">
+                    {% for education in educations %}
+                        <div class="portal-readonly mb-3">
+                            <div class="row g-3">
+
+                                <div class="col-md-4">
+                                    <label class="portal-form-label">مقطع تحصیلی</label>
+                                    <div>{{ education.get_degree_level_display|default:"—" }}</div>
+                                </div>
+
+                                <div class="col-md-4">
+                                    <label class="portal-form-label">گروه تحصیلی</label>
+                                    <div>{{ education.degree_group|default:"—" }}</div>
+                                </div>
+
+                                <div class="col-md-4">
+                                    <label class="portal-form-label">رشته تحصیلی</label>
+                                    <div>{{ education.field_of_study|default:"—" }}</div>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label class="portal-form-label">دانشگاه</label>
+                                    <div>{{ education.university_name|default:"—" }}</div>
+                                </div>
+
+                                <div class="col-md-3">
+                                    <label class="portal-form-label">تاریخ فارغ‌التحصیلی</label>
+                                    <div>
+                                        {{ education.graduation_date|jalali_format:"Y/m/d"|default:"—" }}
+                                    </div>
+                                </div>
+
+                                <div class="col-md-3">
+                                    <label class="portal-form-label">سال فارغ‌التحصیلی</label>
+                                    <div>{{ education.graduation_year|default:"—" }}</div>
+                                </div>
+
+                                {% if education.notes %}
+                                    <div class="col-12">
+                                        <label class="portal-form-label">توضیحات</label>
+                                        <div>{{ education.notes|linebreaksbr }}</div>
+                                    </div>
+                                {% endif %}
+
+                            </div>
+                        </div>
+                    {% empty %}
+                        <div class="text-muted text-center py-4">
+                            هنوز سابقه تحصیلی تکمیلی در پرونده شما ثبت نشده است.
+                        </div>
+                    {% endfor %}
+                </div>
+            </section>
+
+            <form method="post" enctype="multipart/form-data" novalidate>
+                {% csrf_token %}
+                <section class="portal-card mb-3">
+                    <div class="portal-card-header"><h2>راه‌های ارتباطی و دفتر وکالت</h2></div>
+                    <div class="portal-card-body">
+                        <div class="row g-3">
+                            <div class="col-md-6"><label class="portal-form-label"
+                                                         for="id_email">{{ form.email.label }}</label>{{ form.email }}
+                                    {% for e in form.email.errors %}
+                                        <div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+                            <div class="col-md-6"><label class="portal-form-label" for="id_office_phone">تلفن
+                                دفتر</label>{{ form.office_phone }}{% for e in form.office_phone.errors %}
+                                <div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+                            <div class="col-12"><label class="portal-form-label" for="id_office_address">نشانی
+                                دفتر</label>{{ form.office_address }}{% for e in form.office_address.errors %}
+                                <div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+                            <div class="col-md-6"><label class="portal-form-label" for="id_postal_code">کد پستی</label>{{ form.postal_code }}
+                                    {% for e in form.postal_code.errors %}
+                                        <div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="portal-card mb-3">
+                    <div class="portal-card-header"><h2>سوابق تحصیلی و حرفه‌ای</h2></div>
+                    <div class="portal-card-body">
+                        <div class="row g-3">
+                            <div class="col-md-4"><label class="portal-form-label" for="id_education_level">مقطع
+                                تحصیلی</label>{{ form.education_level }}{% for e in form.education_level.errors %}
+                                <div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+                            <div class="col-md-4"><label class="portal-form-label" for="id_education_field">رشته
+                                تحصیلی</label>{{ form.education_field }}{% for e in form.education_field.errors %}
+                                <div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+                            <div class="col-md-4"><label class="portal-form-label"
+                                                         for="id_university_name">دانشگاه</label>{{ form.university_name }}
+                                    {% for e in form.university_name.errors %}
+                                        <div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+                            <div class="col-md-4"><label class="portal-form-label" for="id_graduation_year">سال فراغت از
+                                تحصیل</label>{{ form.graduation_year }}{% for e in form.graduation_year.errors %}
+                                <div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+                            <div class="col-12"><label class="portal-form-label" for="id_practice_areas">حوزه‌های
+                                فعالیت</label>{{ form.practice_areas }}{% for e in form.practice_areas.errors %}
+                                <div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="portal-card mb-3">
+                    <div class="portal-card-header">
+                        <h2>سوابق انتقال</h2>
+                        <span class="small text-muted">تاریخچه انتقال بین کانون‌ها</span>
+                    </div>
+
+                    <div class="portal-card-body">
+                        {% for transfer in transfers %}
+                            <div class="portal-readonly mb-3">
+                                <div class="row g-3">
+
+                                    <div class="col-md-6">
+                                        <label class="portal-form-label">کانون مبدأ</label>
+                                        <div>{{ transfer.source_bar|default:"—" }}</div>
+                                    </div>
+
+                                    <div class="col-md-3">
+                                        <label class="portal-form-label">استان مبدأ</label>
+                                        <div>{{ transfer.source_province|default:"—" }}</div>
+                                    </div>
+
+                                    <div class="col-md-3">
+                                        <label class="portal-form-label">شهر مبدأ</label>
+                                        <div>{{ transfer.source_city|default:"—" }}</div>
+                                    </div>
+
+                                    <div class="col-md-6">
+                                        <label class="portal-form-label">کانون مقصد</label>
+                                        <div>{{ transfer.destination_bar|default:"—" }}</div>
+                                    </div>
+
+                                    <div class="col-md-3">
+                                        <label class="portal-form-label">استان مقصد</label>
+                                        <div>{{ transfer.destination_province|default:"—" }}</div>
+                                    </div>
+
+                                    <div class="col-md-3">
+                                        <label class="portal-form-label">شهر مقصد</label>
+                                        <div>{{ transfer.destination_city|default:"—" }}</div>
+                                    </div>
+
+                                    <div class="col-md-4">
+                                        <label class="portal-form-label">تاریخ انتقال</label>
+                                        <div>{{ transfer.transfer_date|jalali_format:"Y/m/d"|default:"—" }}</div>
+                                    </div>
+
+                                    <div class="col-md-4">
+                                        <label class="portal-form-label">شماره مصوبه</label>
+                                        <div>{{ transfer.decision_number|default:"—" }}</div>
+                                    </div>
+
+                                    <div class="col-md-4">
+                                        <label class="portal-form-label">تاریخ مصوبه</label>
+                                        <div>{{ transfer.decision_date|jalali_format:"Y/m/d"|default:"—" }}</div>
+                                    </div>
+
+                                    {% if transfer.notes %}
+                                        <div class="col-12">
+                                            <label class="portal-form-label">توضیحات</label>
+                                            <div>{{ transfer.notes|linebreaksbr }}</div>
+                                        </div>
+                                    {% endif %}
+
+                                </div>
+                            </div>
+                        {% empty %}
+                            <div class="text-muted text-center py-4">
+                                سابقه انتقالی برای پرونده شما ثبت نشده است.
+                            </div>
+                        {% endfor %}
+                    </div>
+                </section>
+
+                <section class="portal-card mb-3">
+                    <div class="portal-card-header"><h2>تصویر پروفایل</h2></div>
+                    <div class="portal-card-body">
+                        <div class="row align-items-center g-3">
+                            <div class="col-auto">
+                                <div class="portal-avatar">{% if profile.profile_photo %}
+                                    <img src="{% url 'accounts:lawyer_profile_photo' %}"
+                                         alt="تصویر فعلی پروفایل">{% else %}{% if profile.first_name %}
+                                        {{ profile.first_name|slice:":1" }}{% elif profile.last_name %}
+                                        {{ profile.last_name|slice:":1" }}{% else %}
+                                        {{ request.user.username|slice:":1" }}{% endif %}{% endif %}</div>
+                            </div>
+                            <div class="col">
+                                {% if photo_edit_open %}
+                                    <label class="portal-form-label" for="id_profile_photo">انتخاب تصویر جدید</label>
+                                    {{ form.profile_photo }}
+                                    <div class="portal-help">PNG، JPG یا WebP؛ حداکثر ۲ مگابایت. امکان تغییر تصویر
+                                        تا {{ photo_edit_window.ends_at|jalali_datetime }} فعال است.
+                                    </div>
+                                    {% for e in form.profile_photo.errors %}
+                                        <div class="text-danger small">{{ e }}</div>{% endfor %}
+                                {% else %}
+                                    <div class="portal-photo-window-notice" role="status">
+                                        <strong>ویرایش تصویر در حال حاضر بسته است.</strong>
+                                        <span>مدیر کانون در بازه‌های زمانی مشخص امکان تغییر عکس را فعال می‌کند. در حال حاضر می‌توانید سایر اطلاعات پروفایل را ویرایش کنید.</span>
+                                    </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <div class="d-flex flex-wrap justify-content-end gap-2"><a
+                        href="{% url 'accounts:lawyer_portal_home' %}" class="btn btn-light">بازگشت</a>
+                    <button class="btn btn-primary px-4" type="submit">ذخیره تغییرات پروفایل</button>
+                </div>
+            </form>
+        </div>
+    </div>
+{% endblock %}

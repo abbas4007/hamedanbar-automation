@@ -1,0 +1,39 @@
+{% extends 'accounts/auth_base.html' %}
+{% block title %}ورود وکلا | سامانه ابلاغ کانون{% endblock %}
+{% block lawyer_tab_active %}active{% endblock %}
+{% block extra_css %}
+<style>
+    .login-field-label { display: block; text-align: right; }
+</style>
+{% endblock %}
+{% block auth_content %}
+<div class="auth-heading">
+    <h1>ورود وکلا به سامانه</h1>
+    <p>برای مشاهده ابلاغ‌ها و ورود به کارتابل، شماره موبایل ثبت‌شده در پرونده عضویت خود را وارد کنید.</p>
+</div>
+
+<form method="post" action="{% url 'accounts:lawyer_login' %}" autocomplete="on">
+    {% csrf_token %}
+    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+
+    <div class="mb-3">
+        <label class="form-label login-field-label" for="mobile">شماره تلفن همراه</label>
+        <div class="input-group input-group-lg auth-input">
+            <span class="input-group-text"><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i></span>
+            <input id="mobile" class="form-control" name="mobile" type="tel"
+                   inputmode="numeric" autocomplete="tel" maxlength="13"
+                   placeholder="مثلاً 09123456789" value="{{ mobile|default:'' }}"
+                   aria-describedby="mobileHelp" required autofocus>
+        </div>
+        <div id="mobileHelp" class="auth-hint">
+            <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+            <span>ورود وکلا فقط با شماره موبایل ثبت‌شده و فعال در اطلاعات کانون انجام می‌شود. پس از ارسال درخواست، کد یک‌بارمصرف برای این شماره ارسال خواهد شد.</span>
+        </div>
+    </div>
+
+    <button class="btn btn-auth w-100 mt-3" type="submit">
+        دریافت کد تأیید
+        <i class="fa-solid fa-arrow-left me-2" aria-hidden="true"></i>
+    </button>
+</form>
+{% endblock %}

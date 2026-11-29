@@ -1,0 +1,35 @@
+{% extends 'accounts/staff_management_base.html' %}
+{% block title %}{{ page_title }} | سامانه ابلاغ کانون{% endblock %}
+{% block content %}
+<div class="mb-4">
+    <a href="{% url 'accounts:profile_photo_windows' %}" class="small text-decoration-none">← بازگشت به بازه‌ها</a>
+    <h1 class="h4 fw-bold mt-3 mb-1">{{ page_title }}</h1>
+    <p class="text-secondary small mb-0">تاریخ‌ها در این فرم شمسی هستند؛ تغییرات پس از ذخیره در سامانه اعمال می‌شوند.</p>
+</div>
+<section class="surface p-3 p-lg-4">
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="row g-3">
+            {% for field in form %}
+                <div class="col-12 {% if field.name == 'starts_at' or field.name == 'ends_at' %}col-lg-6{% endif %}">
+                    {% if field.name == 'is_active' %}
+                        <div class="form-check d-flex align-items-center gap-2 mt-2">
+                            {{ field }}<label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        </div>
+                    {% else %}
+                        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        {{ field }}
+                    {% endif %}
+                    {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+                    {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                </div>
+            {% endfor %}
+        </div>
+        <div class="d-flex flex-wrap gap-2 justify-content-end mt-4">
+            <button class="btn btn-primary px-4" type="submit">{{ submit_label }}</button>
+            <a class="btn btn-light border px-4" href="{% url 'accounts:profile_photo_windows' %}">انصراف</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

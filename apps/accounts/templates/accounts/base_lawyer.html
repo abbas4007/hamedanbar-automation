@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block body_class %}lawyer-body{% endblock %}
+{% block content %}
+    <div class="lawyer-app">
+        <header class="lawyer-topbar"><a href="{% url 'lawyer_dashboard' %}" class="lawyer-brand"><span
+                class="lawyer-brand-mark"><i class="bi bi-bank2"></i></span><span><b>کانون وکلای دادگستری</b><small>سامانه ابلاغ الکترونیکی</small></span></a>
+            <div class="lawyer-top-actions">
+                <button class="lawyer-icon-button" aria-label="اعلان‌ها"><i class="bi bi-bell"></i><span></span>
+                </button>
+                <div class="lawyer-profile"><span class="lawyer-profile-avatar"><i
+                        class="bi bi-person"></i></span><span><b>{{ request.user.get_full_name|default:'وکیل گرامی' }}</b><small>کارتابل شخصی</small></span>
+                </div>
+            </div>
+        </header>
+        <main class="lawyer-content">{% block lawyer_content %}{% endblock %}</main>
+        <nav class="lawyer-bottom-nav"><a class="{% if active_page == 'home' %}active{% endif %}"
+                                          href="{% url 'lawyer_dashboard' %}"><i
+                class="bi bi-house-door"></i><span>خانه</span></a><a
+                class="{% if active_page == 'letters' %}active{% endif %}" href="{% url 'lawyer_letters' %}"><i
+                class="bi bi-envelope-paper"></i><span>ابلاغیه‌ها</span></a><a href="#"><i
+                class="bi bi-chat-dots"></i><span>پیام‌ها</span></a><a href="#"><i
+                class="bi bi-person-circle"></i><span>حساب من</span></a></nav>
+    </div>
+{% endblock %}

@@ -1,0 +1,275 @@
+{% load static member_notifications jalali_tags %}
+<!doctype html>
+<html lang="fa" dir="rtl" data-theme="light">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#f5f6f8" id="appThemeColor">
+    <meta name="color-scheme" content="light dark">
+    <title>{% block title %}کارتابل الکترونیکی وکیل{% endblock %}</title>
+
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem("hmdbareblagh-theme");
+                document.documentElement.dataset.theme = saved === "dark" ? "dark" : "light";
+            } catch (_) {
+                document.documentElement.dataset.theme = "light";
+            }
+        })();
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap"
+          rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
+    <link href="{% static 'secretariat/css/secretariat.css' %}" rel="stylesheet">
+    <link href="{% static 'secretariat/css/portal-theme.css' %}" rel="stylesheet">
+    <link href="{% static 'members/css/member-notifications.css' %}" rel="stylesheet">
+
+    <style>
+        .lawyer-sidebar-identity .lawyer-sidebar-photo {
+            display: block;
+            object-fit: cover;
+            flex: 0 0 42px;
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            border: 2px solid rgba(211, 177, 112, .75);
+        }
+
+        .lawyer-sidebar-identity .lawyer-sidebar-photo-fallback {
+            display: grid;
+            place-items: center;
+            flex: 0 0 42px;
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+        }
+
+        .lawyer-sidebar-identity .sidebar-account-copy small {
+            display: block;
+            overflow-wrap: anywhere;
+        }
+
+        .lawyer-topbar-photo {
+            display: block;
+            object-fit: cover;
+            border-radius: 50%;
+        }
+
+        @media (max-width: 767.98px) {
+            .lawyer-sidebar-identity {
+                min-width: 0;
+            }
+
+            .lawyer-sidebar-identity .sidebar-account-copy {
+                min-width: 0;
+            }
+
+            .lawyer-sidebar-identity .sidebar-account-copy strong, .lawyer-sidebar-identity .sidebar-account-copy small {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+        }
+    </style>
+
+    {% block extra_head %}{% endblock %}
+    <link rel="stylesheet"
+          href="https://cdn.jsdelivr.net/npm/@majidh1/jalalidatepicker@1.0.0/dist/jalalidatepicker.min.css">
+    <link href="{% static 'secretariat/css/jalali-datepicker.css' %}" rel="stylesheet">
+</head>
+<body class="secretariat-app member-portal-app">
+<a class="skip-link" href="#main-content">رفتن به محتوای اصلی</a>
+
+<div class="app-layout">
+    <aside class="app-sidebar" id="appSidebar" aria-label="ناوبری کارتابل وکیل">
+        <a class="sidebar-brand" href="{% url 'accounts:lawyer_portal_home' %}">
+            <span class="sidebar-crest" aria-hidden="true">
+                <svg viewBox="0 0 48 56" focusable="false" aria-hidden="true">
+                    <path d="M24 3 42 10v15c0 12-7.5 21.5-18 28C13.5 46.5 6 37 6 25V10L24 3Z" fill="none"
+                          stroke="currentColor" stroke-width="2.4"/>
+                    <path d="M24 10 35 14v11c0 8.2-4.1 14.9-11 19.8C17.1 39.9 13 33.2 13 25V14l11-4Z"
+                          fill="currentColor" opacity=".13"/>
+                    <path d="m17 27 5 5 10-12" fill="none" stroke="currentColor" stroke-width="2.8"
+                          stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </span>
+            <span class="sidebar-brand-copy">
+                <strong>کارتابل الکترونیکی وکلا</strong>
+                <small>کانون وکلای دادگستری همدان</small>
+            </span>
+        </a>
+
+        <div class="sidebar-divider"></div>
+        <nav class="sidebar-nav" aria-label="منوی اصلی وکیل">
+            <span class="sidebar-section-label">خدمات من</span>
+            <a class="sidebar-link {% if request.resolver_match.url_name == 'lawyer_portal_home' or request.resolver_match.url_name == 'lawyer_dashboard' %}active{% endif %}"
+               href="{% url 'accounts:lawyer_portal_home' %}"
+               {% if request.resolver_match.url_name == 'lawyer_portal_home' or request.resolver_match.url_name == 'lawyer_dashboard' %}aria-current="page"{% endif %}>
+                <span class="sidebar-link-icon" aria-hidden="true">⌂</span>
+                <span>داشبورد من</span>
+            </a>
+            <a class="sidebar-link {% if request.resolver_match.url_name == 'lawyer_profile' or request.resolver_match.url_name == 'lawyer_profile_photo' %}active{% endif %}"
+               href="{% url 'accounts:lawyer_profile' %}"
+               {% if request.resolver_match.url_name == 'lawyer_profile' or request.resolver_match.url_name == 'lawyer_profile_photo' %}aria-current="page"{% endif %}>
+                <span class="sidebar-link-icon" aria-hidden="true">♙</span>
+                <span>پروفایل من</span>
+            </a>
+            <a class="sidebar-link {% if request.resolver_match.url_name == 'lawyer_inbox' or request.resolver_match.url_name == 'lawyer_delivery_detail' or request.resolver_match.url_name == 'lawyer_attachment_download' %}active{% endif %}"
+               href="{% url 'accounts:lawyer_inbox' %}"
+               {% if request.resolver_match.url_name == 'lawyer_inbox' or request.resolver_match.url_name == 'lawyer_delivery_detail' or request.resolver_match.url_name == 'lawyer_attachment_download' %}aria-current="page"{% endif %}>
+                <span class="sidebar-link-icon" aria-hidden="true">▤</span>
+                <span>ابلاغ‌های من</span>
+            </a>
+            <a class="sidebar-link {% if request.resolver_match.url_name == 'lawyer_online_requests' or request.resolver_match.url_name == 'lawyer_online_request_new' or request.resolver_match.url_name == 'lawyer_online_request_detail' or request.resolver_match.url_name == 'lawyer_online_request_attachment_download' or request.resolver_match.url_name == 'lawyer_online_request_print' %}active{% endif %}"
+               href="{% url 'accounts:lawyer_online_requests' %}"
+               {% if request.resolver_match.url_name == 'lawyer_online_requests' or request.resolver_match.url_name == 'lawyer_online_request_new' or request.resolver_match.url_name == 'lawyer_online_request_detail' or request.resolver_match.url_name == 'lawyer_online_request_attachment_download' or request.resolver_match.url_name == 'lawyer_online_request_print' %}aria-current="page"{% endif %}>
+                <span class="sidebar-link-icon" aria-hidden="true">✉</span>
+                <span>درخواست‌های من</span>
+            </a>
+            <a class="sidebar-link {% if request.resolver_match.url_name == 'lawyer_online_request_new' %}active{% endif %}"
+               href="{% url 'accounts:lawyer_online_request_new' %}">
+                <span class="sidebar-link-icon" aria-hidden="true">＋</span>
+                <span>ثبت درخواست جدید</span>
+            </a>
+            <a class="sidebar-link {% if request.resolver_match.url_name == 'lawyer_notifications' or request.resolver_match.url_name == 'lawyer_notification_open' or request.resolver_match.url_name == 'lawyer_notifications_mark_all_read' %}active{% endif %}"
+               href="{% url 'accounts:lawyer_notifications' %}">
+                <span class="sidebar-link-icon" aria-hidden="true">♧</span>
+                <span>اعلان‌ها</span>
+            </a>
+        </nav>
+
+        <div class="sidebar-bottom">
+            <div class="sidebar-account lawyer-sidebar-identity">
+                {% if request.user.member_profile.profile_photo %}
+                    <img class="sidebar-avatar lawyer-sidebar-photo" src="{% url 'accounts:lawyer_profile_photo' %}"
+                         alt="تصویر پروفایل {{ request.user.get_full_name|default:request.user.username }}">
+                {% else %}
+                    <span class="sidebar-avatar lawyer-sidebar-photo-fallback"
+                          aria-hidden="true">{{ request.user.get_full_name|default:request.user.username|first|upper }}</span>
+                {% endif %}
+                <span class="sidebar-account-copy">
+                    <strong>{{ request.user.get_full_name|default:request.user.username }}</strong>
+                    <small>شماره پرونده/پروانه: {{ request.user.member_profile.license_number|default:"ثبت‌نشده" }}</small>
+                </span>
+                <span class="account-live-dot" title="فعال"></span>
+            </div>
+            <form method="post" action="{% url 'accounts:logout' %}" class="sidebar-logout-form">
+                {% csrf_token %}
+                <button type="submit" class="sidebar-logout">خروج از حساب</button>
+            </form>
+        </div>
+    </aside>
+
+    <button class="sidebar-backdrop" id="sidebarBackdrop" type="button" aria-label="بستن منوی کناری"></button>
+
+    <div class="app-main">
+        <header class="app-topbar">
+            <div class="topbar-inner">
+                <div class="topbar-context">
+                    <button class="mobile-menu-toggle" id="sidebarToggle" type="button" aria-label="باز کردن منوی کناری"
+                            aria-controls="appSidebar" aria-expanded="false">
+                        <span></span><span></span><span></span>
+                    </button>
+                    <div class="topbar-heading">
+                        <span class="topbar-overline">خدمات الکترونیکی اعضای کانون</span>
+                        <div class="topbar-breadcrumb">
+                            <a href="{% url 'accounts:lawyer_portal_home' %}">کارتابل وکیل</a>
+                            <span aria-hidden="true">/</span>
+                            <strong>{% block breadcrumb %}ابلاغ‌های من{% endblock %}</strong>
+                        </div>
+                    </div>
+                </div>
+                <div class="topbar-actions">
+                    {% member_notification_summary request.user as notification_summary %}
+                    <div class="dropdown member-notification-menu">
+                        <button class="member-notification-trigger" type="button" data-bs-toggle="dropdown"
+                                aria-expanded="false" aria-label="اعلان‌های من" title="اعلان‌های من">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>
+                            </svg>
+                            {% if notification_summary.unread_count %}
+                                <span class="member-notification-badge">{{ notification_summary.unread_count|default_if_none:0 }}</span>{% endif %}
+                        </button>
+                        <div class="dropdown-menu dropdown-menu-end member-notification-dropdown">
+                            <div class="member-notification-dropdown-head">
+                                <strong>اعلان‌های من</strong>
+                                <a href="{% url 'accounts:lawyer_notifications' %}">مشاهده همه</a>
+                            </div>
+                            {% for notification in notification_summary.items %}
+                                <a class="member-notification-dropdown-item {% if not notification.is_read %}is-unread{% endif %}"
+                                   href="{% url 'accounts:lawyer_notification_open' notification.pk %}">
+                                    <span class="member-notification-dropdown-icon"
+                                          aria-hidden="true">{% if notification.delivery_id %}▤{% else %}
+                                        ✉{% endif %}</span>
+                                    <span class="member-notification-dropdown-copy">
+                                        <strong>{{ notification.title }}</strong>
+                                        {% if notification.message %}<span>{{ notification.message }}</span>{% endif %}
+                                        <small>{{ notification.created_at|jalali_format:"Y/m/d - H:i" }}</small>
+                                    </span>
+                                </a>
+                            {% empty %}
+                                <div class="member-notification-dropdown-empty">اعلان جدیدی ندارید.</div>
+                            {% endfor %}
+                            <div class="member-notification-dropdown-foot"><a
+                                    href="{% url 'accounts:lawyer_notifications' %}">ورود به مرکز اعلان‌ها</a></div>
+                        </div>
+                    </div>
+                    <button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false"
+                            aria-label="تغییر به حالت تاریک" title="تغییر به حالت تاریک">
+                        <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M20.4 15.3A8.5 8.5 0 0 1 8.7 3.6 8.8 8.8 0 1 0 20.4 15.3Z"/>
+                        </svg>
+                        <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true">
+                            <circle cx="12" cy="12" r="4"/>
+                            <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>
+                        </svg>
+                        <span data-theme-label>حالت تیره</span>
+                    </button>
+                    <div class="topbar-profile">
+                        {% if request.user.member_profile.profile_photo %}
+                            <img class="topbar-avatar lawyer-topbar-photo"
+                                 src="{% url 'accounts:lawyer_profile_photo' %}" alt="تصویر پروفایل">
+                        {% else %}
+                            <span class="topbar-avatar"
+                                  aria-hidden="true">{{ request.user.get_full_name|default:request.user.username|first|upper }}</span>
+                        {% endif %}
+                        <span class="topbar-profile-copy">
+                            <strong>{{ request.user.get_full_name|default:request.user.username }}</strong>
+                            <small>وکیل عضو کانون</small>
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <main id="main-content" class="page-shell">
+            {% if messages %}
+                <div class="messages-stack" aria-live="polite">
+                    {% for message in messages %}
+                        <div class="alert alert-{% if message.tags == 'error' %}danger{% elif message.tags == 'success' %}success{% elif message.tags == 'warning' %}warning{% else %}info{% endif %} alert-dismissible fade show app-alert"
+                             role="alert">
+                            <span>{{ message }}</span>
+                            <button type="button" class="btn-close ms-0" data-bs-dismiss="alert"
+                                    aria-label="بستن"></button>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+            {% block content %}{% endblock %}
+        </main>
+
+        {% include "secretariat/partials/app_footer.html" %}
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="{% static 'secretariat/js/app-shell.js' %}" defer></script>
+{% block extra_js %}{% endblock %}
+<script src="https://cdn.jsdelivr.net/npm/@majidh1/jalalidatepicker@1.0.0/dist/jalalidatepicker.min.js"></script>
+<script src="{% static 'secretariat/js/jalali-datepicker-init.js' %}" defer></script>
+</body>
+</html>

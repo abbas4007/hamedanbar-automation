@@ -1,0 +1,15 @@
+{% extends "secretariat/base.html" %}
+{% block title %}اقدام در گردش کار{% endblock %}
+{% block content %}
+<div class="mb-4"><h1 class="h4 mb-1">اقدام در گردش کار</h1><p class="text-muted mb-0">{{ delivery.letter.registration_number }} — {{ delivery.letter.subject }}</p></div>
+<div class="card mb-3"><div class="card-body">
+<div class="d-flex flex-wrap justify-content-between gap-2"><div><small class="text-muted">گردش کار</small><div class="fw-bold">{{ run.version.definition.name }}</div></div><div><small class="text-muted">نسخه</small><div class="fw-bold">{{ run.version.version_number }}</div></div><div><small class="text-muted">مرحله جاری</small><div class="fw-bold">{{ stage.position }}. {{ stage.name }}</div></div></div>
+{% if stage.instructions %}<hr><div>{{ stage.instructions|linebreaks }}</div>{% endif %}
+</div></div>
+<div class="card"><div class="card-body"><form method="post">{% csrf_token %}
+<div class="mb-3"><label class="form-label" for="id_action">{{ form.action.label }}</label>{{ form.action }}{% for error in form.action.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>
+<div class="mb-3"><label class="form-label" for="id_description">{{ form.description.label }}</label>{{ form.description }}{% for error in form.description.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>
+{% if form.delegated_to.field.widget.input_type != "hidden" %}<div class="mb-3"><label class="form-label" for="id_delegated_to">{{ form.delegated_to.label }}</label>{{ form.delegated_to }}{% for error in form.delegated_to.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>{% endif %}
+<div class="d-flex flex-wrap gap-2"><button class="btn btn-primary" type="submit">ثبت اقدام</button><a class="btn btn-outline-secondary" href="{{ cancel_url }}">انصراف</a></div>
+</form></div></div>
+{% endblock %}

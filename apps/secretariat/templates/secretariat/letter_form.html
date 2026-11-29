@@ -1,0 +1,279 @@
+{% extends 'secretariat/base.html' %}
+{% block title %}ثبت و ارجاع نامه | سامانه ابلاغ{% endblock %}
+{% block breadcrumb %}ثبت و ارجاع نامه{% endblock %}
+{% block extra_head %}{% load static %}
+<link rel="stylesheet" href="{% static 'secretariat/vendor/quill/quill.snow.css' %}">
+<link rel="stylesheet" href="{% static 'secretariat/css/intake-letter-form.css' %}">
+{% endblock %}
+{% block content %}
+<section class="page-heading">
+    <div>
+        <div class="eyebrow"><span class="eyebrow-dot"></span> مکاتبات دبیرخانه</div>
+        <h1 class="page-title">ثبت و ارجاع نامه</h1>
+        <p class="page-subtitle">
+            اطلاعات نامه، شماره ثبت دبیرخانه، پیوست‌ها و در صورت داشتن دسترسی، ارجاع اولیه را در همین صفحه ثبت کنید.
+            نیازی به عبور از چند صفحه جداگانه نیست.
+        </p>
+    </div>
+    <a class="btn btn-outline-secondary" href="{% url 'secretariat:dashboard' %}">بازگشت به میز کار</a>
+</section>
+
+<form method="post" enctype="multipart/form-data" class="card app-card form-card intake-form">
+    {% csrf_token %}
+    <div class="card-header section-card-header">
+        <div><span class="section-kicker">فرم یکپارچه</span><h2 class="section-title">اطلاعات و گردش نامه</h2></div>
+        <span class="required-hint"><span>*</span> فیلدهای ضروری</span>
+    </div>
+    <div class="card-body p-4">
+        {% if form.non_field_errors %}<div class="alert alert-danger form-alert">{{ form.non_field_errors }}</div>{% endif %}
+
+        <!-- LETTER_CREATE_HISTORY_UI_V3 -->
+        <section id="latest-registry-numbers" class="border rounded-3 p-3 mb-4" role="status">
+            <h3 class="h6 mb-3">آخرین شماره‌های ثبت‌شده در دبیرخانه</h3>
+            <div class="row g-2">
+                <div class="col-12 col-md-6"><span class="text-muted">آخرین شماره نامه وارده:</span> <strong id="latest-incoming-number">{{ latest_incoming_number }}</strong></div>
+                <div class="col-12 col-md-6"><span class="text-muted">آخرین شماره نامه صادره:</span> <strong id="latest-outgoing-number">{{ latest_outgoing_number }}</strong></div>
+            </div>
+        </section>
+
+        <section class="intake-section" aria-labelledby="letter-data-heading">
+            <div class="intake-section-heading">
+                <span class="intake-step">۱</span>
+                <div><h3 id="letter-data-heading">مشخصات نامه</h3><p>اطلاعات اصلی مکاتبه و فرستنده را وارد کنید.</p></div>
+            </div>
+            <div class="row g-3">
+                <div class="col-12 col-md-6 col-xl-3">{% include 'secretariat/_form_field.html' with field=form.direction %}</div>
+                <div class="col-12 col-md-6 col-xl-3">{% include 'secretariat/_form_field.html' with field=form.priority %}</div>
+                <div class="col-12 col-md-6">{% include 'secretariat/_form_field.html' with field=form.subject %}</div>
+                <div class="col-12 col-md-6">{% include 'secretariat/_form_field.html' with field=form.sender_name %}</div>
+                <div class="col-12 col-md-6">{% include 'secretariat/_form_field.html' with field=form.sender_reference_number %}</div>
+                <div class="col-12 col-md-6">{% include 'secretariat/_form_field.html' with field=form.sender_date %}</div>
+                <div class="col-12 col-md-6">{% include 'secretariat/_form_field.html' with field=form.origin_unit %}</div>
+
+                <div class="col-12" id="outgoing-recipient-fields">
+                    <div class="border rounded-3 p-3 mt-2">
+                        <h3 class="h6 mb-3">مشخصات گیرنده نامه صادره</h3>
+                        <div class="row g-3">
+                            <div class="col-12 col-md-6">{% include 'secretariat/_form_field.html' with field=form.recipient_name %}</div>
+                            <div class="col-12 col-md-6">{% include 'secretariat/_form_field.html' with field=form.recipient_organization %}</div>
+                            <div class="col-12 col-md-6">{% include 'secretariat/_form_field.html' with field=form.recipient_department %}</div>
+                            <div class="col-12">{% include 'secretariat/_form_field.html' with field=form.recipient_address %}</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-12 intake-letter-editor-wrap">
+                    <div class="form-field-block">
+                        <label class="form-label" for="id_body">{{ form.body.label }}</label>
+                        <p id="intake-letter-editor-hint" class="intake-editor-hint">
+                            متن نامه را در کادر زیر بنویسید؛ ابزارهای قالب‌بندی در نوار بالای ویرایشگر قرار دارند.
+                        </p>
+                        <div class="intake-editor-frame">
+                            <div id="intake-letter-editor" aria-label="ویرایشگر متن نامه" aria-describedby="intake-letter-editor-hint" hidden></div>
+                            <div id="intake-letter-body-fallback">{{ form.body }}</div>
+                        </div>
+                        <div id="intake-letter-editor-status" class="alert alert-warning mt-2 py-2 small" role="status" hidden>
+                            ویرایشگر بارگذاری نشد؛ می‌توانید متن را در کادر ساده زیر وارد کنید.
+                        </div>
+                        {% if form.body.help_text %}<div class="form-text">{{ form.body.help_text }}</div>{% endif %}
+                        {% for error in form.body.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <hr class="intake-divider">
+        <section class="intake-section" aria-labelledby="registry-heading">
+            <div class="intake-section-heading">
+                <span class="intake-step">۲</span>
+                <div><h3 id="registry-heading">ثبت دبیرخانه</h3><p>با ثبت نهایی، نامه دارای شماره ثبت رسمی و سابقه ثبت خواهد شد.</p></div>
+            </div>
+            {{ form.registration_number }}
+            <div class="alert alert-info py-2 small mb-3">شماره ثبت دبیرخانه هنگام ثبت نهایی، به‌صورت خودکار توسط سامانه صادر می‌شود. شماره نامه درج‌شده از سوی فرستنده را در فیلد «شماره نامه مرجع» وارد کنید.</div>
+
+            <section id="previous-letter-history-box" class="border rounded-3 p-3 mt-3"
+                     data-search-url="{% url 'secretariat:letter_history_search' %}"
+                     data-association-id="{{ letter_association_id }}">
+                <div class="form-check mb-3">
+                    {{ form.has_previous_correspondence }}
+                    <label class="form-check-label fw-semibold" for="{{ form.has_previous_correspondence.id_for_label }}">
+                        {{ form.has_previous_correspondence.label }}
+                    </label>
+                    {% for error in form.has_previous_correspondence.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+                </div>
+                <div id="previous-letter-fields" hidden>
+                    <div class="row g-3">
+                        {{ form.previous_letter_direction }}
+                        <div class="col-12 col-md-8">
+                            <label class="form-label" for="previous-letter-search">پیروی نامه</label>
+                            <input type="search" class="form-control" id="previous-letter-search"
+                                   placeholder="شماره ثبت یا موضوع نامه قبلی را جستجو کنید"
+                                   autocomplete="off" disabled>
+                            {{ form.previous_letter_id }}
+                            {% for error in form.previous_letter_id.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+                            <div id="previous-letter-results" class="list-group mt-2" role="listbox" aria-label="نتایج جستجوی نامه سابقه"></div>
+                            <div id="previous-letter-selected" class="form-text mt-2" aria-live="polite">هنوز نامه‌ای انتخاب نشده است.</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </section>
+
+        <hr class="intake-divider">
+        <section class="intake-section" aria-labelledby="routing-heading">
+            <div class="intake-section-heading">
+                <span class="intake-step">۳</span>
+                <div><h3 id="routing-heading">ارجاع اولیه</h3><p>در صورت داشتن نقش مسئول دبیرخانه، می‌توانید نامه را مستقیماً به واحد مقصد بفرستید.</p></div>
+            </div>
+            {% if can_initial_route %}
+                <div class="row g-3">
+                    <div class="col-12 col-md-6 col-xl-4">{% include 'secretariat/_form_field.html' with field=form.recipient_unit %}</div>
+                    <div class="col-12">{% include 'secretariat/_form_field.html' with field=form.internal_note %}</div>
+                </div>
+            {% else %}
+                <div class="alert alert-info mb-0">
+                    نامه پس از ثبت وارد کارتابل دبیرخانه می‌شود. ارجاع به واحدهای دیگر توسط مسئول دبیرخانه انجام خواهد شد.
+                </div>
+            {% endif %}
+        </section>
+
+        <hr class="intake-divider">
+        <section class="intake-section" aria-labelledby="attachments-heading">
+            <div class="intake-section-heading">
+                <span class="intake-step">۴</span>
+                <div><h3 id="attachments-heading">پیوست‌ها</h3><p>می‌توانید چند فایل را هم‌زمان همراه نامه ثبت کنید.</p></div>
+            </div>
+            <div class="row g-3"><div class="col-12 col-lg-8">{% include 'secretariat/_form_field.html' with field=form.attachments %}</div></div>
+        </section>
+    </div>
+    <div class="card-footer form-footer">
+        <span class="form-footer-note">ثبت نامه، ایجاد رکورد دبیرخانه، ارجاع اولیه و ثبت سوابق در یک عملیات انجام می‌شود.</span>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-light" href="{% url 'secretariat:dashboard' %}">انصراف</a>
+            {% if can_register_letter %}
+                <button class="btn btn-primary" type="submit" name="workflow_action" value="register">ثبت نهایی{% if can_initial_route %} و ارجاع{% endif %}</button>
+            {% endif %}
+            <button class="btn btn-outline-primary" type="submit" name="workflow_action" value="draft">ذخیره به‌صورت پیش‌نویس</button>
+        </div>
+        {% if not can_register_letter %}
+            <div class="alert alert-info mt-3 mb-0">حساب شما به واحد دبیرخانه انتساب فعال ندارد؛ امکان ذخیره پیش‌نویس وجود دارد و ثبت نهایی باید توسط کاربر دبیرخانه انجام شود.</div>
+        {% endif %}
+    </div>
+
+<!-- SECRETARIAT_AUTO_REGISTRY_V4_JS -->
+<script>
+(function () {
+    const box = document.getElementById("previous-letter-history-box");
+    if (!box) return;
+    const hasHistory = document.getElementById("id_has_previous_correspondence");
+    const hiddenDirection = document.getElementById("id_previous_letter_direction");
+    const search = document.getElementById("previous-letter-search");
+    const hiddenId = document.getElementById("id_previous_letter_id");
+    const fields = document.getElementById("previous-letter-fields");
+    const results = document.getElementById("previous-letter-results");
+    const selected = document.getElementById("previous-letter-selected");
+    if (!hasHistory || !hiddenDirection || !search || !hiddenId || !fields || !results || !selected) return;
+
+    let timer = null;
+    let requestId = 0;
+    function clearSelection(message) {
+        hiddenId.value = "";
+        hiddenDirection.value = "";
+        selected.textContent = message || "هنوز نامه‌ای انتخاب نشده است.";
+    }
+    function refresh() {
+        const enabled = hasHistory.checked;
+        fields.hidden = !enabled;
+        search.disabled = !enabled || !box.dataset.associationId;
+        if (!enabled) {
+            search.value = "";
+            results.replaceChildren();
+            clearSelection();
+        }
+    }
+    function showResults(items) {
+        results.replaceChildren();
+        if (!items.length) {
+            const empty = document.createElement("div");
+            empty.className = "list-group-item text-muted small";
+            empty.textContent = "نامه‌ای با این مشخصات پیدا نشد.";
+            results.appendChild(empty);
+            return;
+        }
+        items.forEach((item) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "list-group-item list-group-item-action";
+            button.textContent = item.label;
+            button.addEventListener("click", () => {
+                hiddenId.value = String(item.id);
+                hiddenDirection.value = String(item.direction);
+                search.value = item.label;
+                selected.textContent = "پیروی از نامه " + item.direction_label + " انتخاب شد.";
+                results.replaceChildren();
+            });
+            results.appendChild(button);
+        });
+    }
+    async function runSearch() {
+        const term = search.value.trim();
+        hiddenId.value = "";
+        hiddenDirection.value = "";
+        if (!hasHistory.checked || !box.dataset.associationId || term.length < 2) {
+            results.replaceChildren();
+            return;
+        }
+        const current = ++requestId;
+        const params = new URLSearchParams({association_id: box.dataset.associationId, q: term});
+        try {
+            const response = await fetch(box.dataset.searchUrl + "?" + params.toString(), {
+                credentials: "same-origin",
+                headers: {"Accept": "application/json"}
+            });
+            if (!response.ok) throw new Error("search failed");
+            const data = await response.json();
+            if (current === requestId) showResults(data.results || []);
+        } catch (_error) {
+            if (current === requestId) {
+                results.replaceChildren();
+                selected.textContent = "جستجو ناموفق بود؛ دوباره تلاش کنید.";
+            }
+        }
+    }
+    hasHistory.addEventListener("change", refresh);
+    search.addEventListener("input", () => {
+        clearSelection("برای ثبت، یک نامه را از نتایج انتخاب کنید.");
+        clearTimeout(timer);
+        timer = setTimeout(runSearch, 300);
+    });
+    refresh();
+})();
+</script>
+
+</form>
+{% endblock %}
+
+
+{% block extra_js %}
+{% load static %}
+<script src="{% static 'secretariat/vendor/quill/quill.js' %}"></script>
+<script src="{% static 'secretariat/js/intake-letter-editor.js' %}"></script>
+
+<script>
+(function () {
+    const direction = document.getElementById("id_direction");
+    const recipientFields = document.getElementById("outgoing-recipient-fields");
+    if (!direction || !recipientFields) return;
+    const refreshRecipientFields = () => {
+        const isOutgoing = direction.value === "outgoing";
+        recipientFields.hidden = !isOutgoing;
+        if (!isOutgoing) {
+            recipientFields.querySelectorAll("input, textarea").forEach((field) => {
+                field.value = "";
+            });
+        }
+    };
+    direction.addEventListener("change", refreshRecipientFields);
+    refreshRecipientFields();
+})();
+</script>
+{% endblock %}

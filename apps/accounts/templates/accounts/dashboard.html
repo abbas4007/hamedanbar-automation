@@ -1,0 +1,51 @@
+{% extends 'accounts/base_lawyer.html' %}
+{% load jalali_tags %}
+{% block title %}کارتابل وکیل | سامانه ابلاغ{% endblock %}
+{% block lawyer_content %}
+    <div class="lawyer-welcome-row">
+        <div>
+            <div class="lawyer-muted-label">خوش آمدید</div>
+            <h1>سلام، {{ request.user.get_full_name|default:'وکیل گرامی' }}</h1>
+            <p>به کارتابل شخصی خود در سامانه ابلاغ خوش آمدید.</p></div>
+        <div class="lawyer-avatar-large"><i class="bi bi-person"></i></div>
+    </div>
+    <section class="lawyer-hero">
+        <div><span class="lawyer-hero-kicker">کارتابل الکترونیکی</span>
+            <h2>ابلاغیه‌های خود را<br>به‌سادگی پیگیری کنید</h2>
+            <p>همه ابلاغیه‌ها و پیوست‌های شما در یک مکان امن.</p><a href="{% url 'lawyer_letters' %}"
+                                                                    class="btn btn-lawyer-gold">مشاهده ابلاغیه‌ها <i
+                    class="bi bi-arrow-left me-2"></i></a></div>
+        <div class="lawyer-hero-icon"><i class="bi bi-envelope-paper"></i></div>
+    </section>
+    <div class="lawyer-section-heading"><h2>وضعیت کارتابل</h2></div>
+    <div class="lawyer-stats">
+        <div class="lawyer-stat"><span class="lawyer-stat-icon"><i
+                class="bi bi-envelope"></i></span><strong>{{ stats.total|default:'۱۲' }}</strong><small>کل
+            ابلاغیه‌ها</small></div>
+        <div class="lawyer-stat"><span class="lawyer-stat-icon gold"><i
+                class="bi bi-envelope-exclamation"></i></span><strong>{{ stats.unread|default:'۳' }}</strong><small>مشاهده‌نشده</small>
+        </div>
+        <div class="lawyer-stat"><span class="lawyer-stat-icon green"><i
+                class="bi bi-check2-circle"></i></span><strong>{{ stats.read|default:'۹' }}</strong><small>مشاهده‌شده</small>
+        </div>
+    </div>
+    <div class="lawyer-section-heading"><h2>آخرین ابلاغیه‌ها</h2><a href="{% url 'lawyer_letters' %}">مشاهده همه</a>
+    </div>
+    <div class="lawyer-letter-list">{% for item in recent_letters %}
+        <a class="lawyer-letter-card" href="{{ item.get_absolute_url }}"><span class="lawyer-letter-symbol"><i
+                class="bi bi-file-earmark-text"></i></span><span
+                class="lawyer-letter-main"><b>{{ item.title }}</b><small>شماره {{ item.number }} · {{ item.created_at|jalali_format:'Y/m/d' }}</small></span><span
+                class="lawyer-letter-status {% if item.is_read %}read{% else %}unread{% endif %}">{% if item.is_read %}
+            مشاهده‌شده{% else %}جدید{% endif %}</span><i class="bi bi-chevron-left lawyer-chevron"></i></a>{% empty %}
+        <a class="lawyer-letter-card" href="#"><span class="lawyer-letter-symbol"><i
+                class="bi bi-file-earmark-text"></i></span><span class="lawyer-letter-main"><b>اطلاعیه برگزاری جلسه کمیسیون</b><small>شماره ۱۴۰۵/۱۲۸۰ · ۱۴۰۵/۰۸/۲۰</small></span><span
+                class="lawyer-letter-status unread">جدید</span><i class="bi bi-chevron-left lawyer-chevron"></i></a>
+        <a class="lawyer-letter-card" href="#"><span class="lawyer-letter-symbol"><i
+                class="bi bi-file-earmark-text"></i></span><span
+                class="lawyer-letter-main"><b>ابلاغ تصمیم هیئت مدیره</b><small>شماره ۱۴۰۵/۱۲۴۲ · ۱۴۰۵/۰۸/۱۵</small></span><span
+                class="lawyer-letter-status read">مشاهده‌شده</span><i
+                class="bi bi-chevron-left lawyer-chevron"></i></a>{% endfor %}</div>
+    <div class="lawyer-help-card"><span><i class="bi bi-headset"></i></span>
+        <div><b>نیاز به راهنمایی دارید؟</b><small>برای راهنمایی با پشتیبانی کانون در ارتباط باشید.</small></div>
+        <i class="bi bi-chevron-left"></i></div>
+{% endblock %}

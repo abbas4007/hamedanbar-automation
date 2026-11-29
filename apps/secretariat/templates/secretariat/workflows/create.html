@@ -1,0 +1,28 @@
+{% extends "accounts/staff_management_base.html" %}
+{% block title %}ایجاد گردش کار | سامانه ابلاغ کانون{% endblock %}
+{% block content %}
+<div class="mb-4">
+    <a class="text-decoration-none" href="{% url 'secretariat:workflow_list' %}">← بازگشت به گردش کارها</a>
+    <h1 class="h4 fw-bold mt-3 mb-1">ایجاد تعریف گردش کار</h1>
+    <p class="text-muted mb-0">برای هر کانون و نوع نامه یک تعریف اصلی وجود دارد؛ تغییرات بعدی در قالب نسخه‌های جدید ثبت می‌شود.</p>
+</div>
+<div class="surface p-3 p-lg-4">
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="row g-3">
+            {% for field in form %}
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    {{ field }}
+                    {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                </div>
+            {% endfor %}
+        </div>
+        <div class="d-flex gap-2 mt-4">
+            <button class="btn btn-primary" type="submit">ایجاد و تنظیم مراحل</button>
+            <a class="btn btn-outline-secondary" href="{% url 'secretariat:workflow_list' %}">انصراف</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

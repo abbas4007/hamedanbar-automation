@@ -1,0 +1,156 @@
+{% load static auditlog_dates %}
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>دفتر وقایع سامانه | کانون وکلا</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="{% static 'secretariat/css/jalali-datepicker.css' %}" rel="stylesheet">
+  <style>
+    :root {
+      --navy: #17324f; --navy-2: #244765; --gold: #c5a35b;
+      --ink: #1d2939; --muted: #66758a; --line: #e4eaf1;
+      --paper: #f3f6fa; --white: #fff; --green: #147d55;
+      --red: #b42318; --amber: #946200; --blue: #315b86;
+      --shadow: 0 8px 26px rgba(23, 50, 79, .055);
+      --font: 'Vazirmatn', Tahoma, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font); font-size: 15px; line-height: 1.9; }
+    a { color: inherit; text-decoration: none; }
+    .topbar { color: #fff; background: linear-gradient(115deg, #142b45, #244765); border-bottom: 3px solid var(--gold); }
+    .top-inner { max-width: 1480px; margin: auto; padding: 18px clamp(16px, 3vw, 38px); display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+    .brand { display: flex; align-items: center; gap: 13px; }
+    .brand-mark { width: 46px; height: 46px; flex: 0 0 46px; border: 1px solid #d9c18d; border-radius: 14px; color: #f0d9a5; display: grid; place-items: center; font-size: 23px; font-weight: 800; }
+    .brand h1 { margin: 0; font-size: 19px; font-weight: 800; letter-spacing: -.2px; }
+    .brand p { margin: 2px 0 0; color: #d5dfeb; font-size: 13px; }
+    .top-link { border: 1px solid #ffffff50; border-radius: 10px; padding: 8px 14px; color: #fff; font-size: 13px; transition: .18s ease; }
+    .top-link:hover { background: #ffffff16; border-color: #ffffff90; }
+    .container { width: min(1480px, calc(100% - 40px)); margin: 27px auto 42px; }
+    .intro { display: flex; justify-content: space-between; align-items: end; gap: 18px; margin: 0 2px 18px; }
+    .intro h2 { color: var(--navy); font-size: 23px; font-weight: 800; margin: 0; }
+    .intro p { color: var(--muted); margin: 5px 0 0; font-size: 13px; }
+    .range-note { color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .stats { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 15px; margin: 19px 0; }
+    .stat { position: relative; overflow: hidden; background: var(--white); border: 1px solid var(--line); border-radius: 15px; padding: 16px 19px; box-shadow: var(--shadow); }
+    .stat:before { content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 4px; background: var(--gold); }
+    .stat span { display: block; color: var(--muted); font-size: 13px; font-weight: 600; }
+    .stat strong { display: block; color: var(--navy); font-size: 29px; line-height: 1.45; margin-top: 4px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .panel { background: var(--white); border: 1px solid var(--line); border-radius: 15px; box-shadow: var(--shadow); margin-bottom: 18px; overflow: hidden; }
+    .panel-head { min-height: 58px; padding: 14px 19px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+    .panel-head h3 { margin: 0; color: var(--navy); font-size: 16px; font-weight: 800; }
+    .panel-head .hint { color: var(--muted); font-size: 12px; }
+    .panel-body { padding: 19px; }
+    .filters { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 15px 13px; }
+    .field label { display: block; color: #475569; font-size: 13px; font-weight: 700; margin: 0 0 6px; }
+    .field input, .field select { width: 100%; height: 43px; border: 1px solid #cbd5e1; border-radius: 9px; padding: 8px 11px; background: #fff; color: var(--ink); font: inherit; font-size: 14px; outline: none; transition: .15s ease; }
+    .field input::placeholder { color: #98a5b5; }
+    .field input:focus, .field select:focus { border-color: var(--gold); box-shadow: 0 0 0 3px #c5a35b24; }
+    .field .date-input { direction: rtl; text-align: right; font-variant-numeric: tabular-nums; }
+    .filter-actions { display: flex; align-items: end; gap: 9px; }
+    .btn { min-height: 42px; border: 0; border-radius: 9px; background: var(--navy); color: #fff; padding: 8px 17px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; transition: .18s ease; }
+    .btn:hover { background: var(--navy-2); transform: translateY(-1px); }
+    .btn-light { background: #f2f5f9; color: var(--navy); border: 1px solid var(--line); }
+    .btn-light:hover { background: #e8eef5; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; min-width: 1060px; }
+    thead th { background: #f7f9fc; color: #475569; text-align: right; font-size: 12px; font-weight: 800; padding: 13px 14px; white-space: nowrap; border-bottom: 1px solid var(--line); }
+    tbody td { padding: 14px; border-bottom: 1px solid #edf1f5; font-size: 13px; line-height: 1.8; vertical-align: middle; }
+    tbody tr { transition: background .14s ease; }
+    tbody tr:hover { background: #fafbfd; }
+    tbody tr:last-child td { border-bottom: 0; }
+    .date-cell { min-width: 132px; white-space: nowrap; }
+    .date-cell strong { display: block; color: #34445b; font-size: 13px; font-weight: 700; }
+    .date-cell small { display: block; direction: rtl; color: var(--muted); font-size: 12px; }
+    .actor-name { display: block; color: var(--ink); font-size: 13px; font-weight: 800; max-width: 240px; overflow-wrap: anywhere; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .mono { font-family: Consolas, "Segoe UI", Tahoma, monospace; direction: ltr; unicode-bidi: isolate; display: inline-block; text-align: left; font-size: 12px; }
+    .action { display: inline-block; color: var(--navy); font-family: Consolas, "Segoe UI", Tahoma, monospace; font-size: 12px; font-weight: 800; direction: ltr; unicode-bidi: isolate; }
+    .target { max-width: 250px; white-space: normal; }
+    .status { display: inline-flex; align-items: center; border-radius: 30px; padding: 3px 10px; font-size: 11px; font-weight: 800; white-space: nowrap; }
+    .success { background: #e9f7ef; color: var(--green); }
+    .failure { background: #fff0ef; color: var(--red); }
+    .partial { background: #fff7e6; color: var(--amber); }
+    .info { background: #eef4fb; color: var(--blue); }
+    .detail-link { color: #876326; font-weight: 800; font-size: 13px; white-space: nowrap; }
+    .detail-link:hover { color: var(--navy); text-decoration: underline; }
+    .changed-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+    .changed-tag { display: inline-flex; align-items: center; background: #f3f6fa; border: 1px solid #e5ebf2; border-radius: 6px; padding: 1px 7px; color: #506176; font-size: 11px; }
+    .empty { padding: 42px 20px; text-align: center; color: var(--muted); font-size: 14px; }
+    .pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 19px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+    .pagination a { display: inline-block; border: 1px solid var(--line); border-radius: 8px; padding: 6px 13px; color: var(--navy); margin-right: 5px; font-weight: 700; }
+    .pagination a:hover { background: #f3f6fa; }
+    .footer-note { text-align: center; color: var(--muted); font-size: 12px; margin: 20px 0 0; }
+    @media(max-width:1050px) { .filters { grid-template-columns: repeat(2,minmax(0,1fr)); } .container { width: min(100% - 28px,1480px); } }
+    @media(max-width:680px) { .stats { grid-template-columns: 1fr; } .intro { align-items: start; flex-direction: column; } .top-inner { align-items: flex-start; flex-direction: column; } .filters { grid-template-columns: 1fr; } .filter-actions { grid-column: 1/-1; } .panel-body { padding: 14px; } .container { margin-top: 19px; } .brand h1 { font-size: 17px; } .range-note { white-space: normal; } }
+  </style>
+</head>
+<body>
+<header class="topbar"><div class="top-inner">
+  <div class="brand"><div class="brand-mark">ک</div><div><h1>دفتر وقایع سامانه</h1><p>مرکز نظارت بر فعالیت‌ها و تغییرات مهم سامانه</p></div></div>
+  <div class="top-actions"><a class="top-link" href="{% url 'auditlog:event_list' %}">به‌روزرسانی گزارش</a></div>
+</div></header>
+<main class="container">
+  <div class="intro">
+    <div><h2>گزارش فعالیت کاربران</h2><p>ردیابی تغییر اطلاعات، دسترسی‌ها، عملیات دبیرخانه و فعالیت کاربران</p></div>
+    <div class="range-note">نمایش {{ page_obj.start_index|default:0|fa_digits }} تا {{ page_obj.end_index|default:0|fa_digits }} از {{ total_count|fa_digits }} رویداد</div>
+  </div>
+  <section class="stats">
+    <div class="stat"><span>کل رویدادهای منطبق با فیلتر</span><strong>{{ summary.total|default:0|fa_digits }}</strong></div>
+    <div class="stat"><span>رویدادهای ناموفق</span><strong>{{ summary.failures|default:0|fa_digits }}</strong></div>
+    <div class="stat"><span>رویدادهای امروز</span><strong>{{ summary.today|default:0|fa_digits }}</strong></div>
+  </section>
+  <section class="panel">
+    <div class="panel-head"><h3>فیلتر و جست‌وجو</h3><span class="hint">متن نامه‌ها، محتوای فرم‌ها و اطلاعات محرمانه نمایش داده نمی‌شود</span></div>
+    <div class="panel-body">
+      <form method="get" action="{% url 'auditlog:event_list' %}" class="intake-form">
+        <div class="filters">
+          <div class="field"><label for="q">جست‌وجوی عمومی</label><input id="q" name="q" value="{{ filters.q }}" placeholder="کاربر، شناسه، مسیر، رکورد یا IP"></div>
+          <div class="field"><label for="actor">کاربر انجام‌دهنده</label><input id="actor" name="actor" value="{{ filters.actor }}" placeholder="نام کاربری یا شناسه"></div>
+          <div class="field"><label for="action">نوع عملیات</label><select id="action" name="action"><option value="">همه عملیات</option>{% for item in action_options %}<option value="{{ item.value }}" {% if filters.action == item.value %}selected{% endif %}>{{ item.label }}</option>{% endfor %}</select></div>
+          <div class="field"><label for="category">بخش سامانه</label><select id="category" name="category"><option value="">همه بخش‌ها</option>{% for item in category_options %}<option value="{{ item.value }}" {% if filters.category == item.value %}selected{% endif %}>{{ item.label }}</option>{% endfor %}</select></div>
+          <div class="field"><label for="result">نتیجه عملیات</label><select id="result" name="result"><option value="">همه نتایج</option>{% for value,label in result_choices %}<option value="{{ value }}" {% if filters.result == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+          <div class="field"><label for="ip">نشانی IP</label><input id="ip" name="ip" value="{{ filters.ip }}" placeholder="مثلاً 192.168.1.10" dir="ltr"></div>
+          <div class="field"><label for="date_from">از تاریخ شمسی</label><input class="date-input jalali-date-input" id="date_from" name="date_from" type="text" inputmode="numeric" autocomplete="off" value="{{ filters.date_from }}" placeholder="۱۴۰۵/۰۹/۰۶" aria-describedby="date-help"></div>
+          <div class="field"><label for="date_to">تا تاریخ شمسی</label><input class="date-input jalali-date-input" id="date_to" name="date_to" type="text" inputmode="numeric" autocomplete="off" value="{{ filters.date_to }}" placeholder="۱۴۰۵/۰۹/۰۶" aria-describedby="date-help"></div>
+          <div class="filter-actions"><button class="btn" type="submit">اعمال فیلترها</button><a class="btn btn-light" href="{% url 'auditlog:event_list' %}">پاک‌کردن</a></div>
+        </div>
+        <div id="date-help" class="muted" style="margin-top:10px">برای انتخاب تاریخ روی فیلد کلیک کنید؛ همچنین می‌توانید تاریخ را به‌شکل سال/ماه/روز وارد کنید. نمونه: ۱۴۰۵/۰۹/۰۶</div>
+      </form>
+    </div>
+  </section>
+  <section class="panel">
+    <div class="panel-head"><h3>رویدادها</h3><span class="hint">مرتب‌سازی بر اساس جدیدترین رویداد</span></div>
+    <div class="table-wrap">
+      <table><thead><tr><th>زمان</th><th>انجام‌دهنده</th><th>عملیات</th><th>بخش</th><th>رکورد هدف</th><th>IP</th><th>نتیجه</th><th></th></tr></thead>
+      <tbody>
+      {% for event in page_obj %}
+        <tr>
+          <td class="date-cell"><strong>{{ event.created_at|jalali_date }}</strong><small>{{ event.created_at|jalali_time }}</small></td>
+          <td><span class="actor-name">{{ event.audit_actor_name }}</span><div class="muted">{{ event.actor_username_snapshot|default:"system" }} · شناسه {{ event.actor_id_snapshot|default:"—" }}</div></td>
+          <td><span class="action">{{ event.audit_action_label }}</span><div class="muted">{{ event.summary|truncatechars:100 }}</div>
+            {% if event.audit_field_labels %}<div class="changed-tags">{% for field in event.audit_field_labels|slice:":3" %}<span class="changed-tag">{{ field }}</span>{% endfor %}{% if event.audit_field_labels|length > 3 %}<span class="changed-tag">+{{ event.audit_field_labels|length|add:"-3" }}</span>{% endif %}</div>{% endif %}
+          </td>
+          <td>{{ event.audit_category_label }}</td>
+          <td class="target">{{ event.target_label|default_if_none:""|default:"—" }}{% if event.target_app %}<div class="muted mono">{{ event.target_app }}.{{ event.target_model }} #{{ event.target_object_id }}</div>{% endif %}</td>
+          <td><span class="mono">{{ event.ip_address|default:"—" }}</span></td>
+          <td><span class="status {{ event.result }}">{{ event.get_result_display }}</span></td>
+          <td><a class="detail-link" href="{% url 'auditlog:event_detail' event.event_id %}">جزئیات ←</a></td>
+        </tr>
+      {% empty %}<tr><td colspan="8" class="empty">برای فیلترهای انتخاب‌شده رویدادی پیدا نشد.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+    {% if page_obj.paginator.num_pages > 1 %}
+    <div class="pagination"><span>صفحه {{ page_obj.number|fa_digits }} از {{ page_obj.paginator.num_pages|fa_digits }}</span><div>
+      {% if page_obj.has_previous %}<a href="?{% if query_params %}{{ query_params }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">قبلی</a>{% endif %}
+      {% if page_obj.has_next %}<a href="?{% if query_params %}{{ query_params }}&amp;{% endif %}page={{ page_obj.next_page_number }}">بعدی</a>{% endif %}
+    </div></div>{% endif %}
+  </section>
+  <p class="footer-note">مشاهده دفتر وقایع فقط برای کاربران دارای مجوز نظارتی مجاز است.</p>
+</main>
+<script src="{% static 'secretariat/js/jalali-datepicker-init.js' %}" defer></script>
+</body></html>

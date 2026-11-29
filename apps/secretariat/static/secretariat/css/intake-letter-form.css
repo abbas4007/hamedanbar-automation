@@ -1,0 +1,140 @@
+/* Single-page Secretariat intake: spacing and stable rich-text editor layout. */
+.intake-form .intake-letter-editor-wrap {
+    display: block;
+    position: relative;
+    clear: both;
+    width: 100%;
+    min-width: 0;
+    margin: .5rem 0 1.5rem;
+}
+.intake-form .intake-letter-editor-wrap > .form-field-block {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    margin-bottom: 0;
+}
+.intake-form .intake-editor-hint {
+    display: block;
+    margin: .25rem 0 .65rem;
+    color: #7c899a;
+    font-size: .78rem;
+    line-height: 1.9;
+}
+.intake-form .intake-editor-frame {
+    display: block;
+    position: relative;
+    clear: both;
+    width: 100%;
+    min-width: 0;
+}
+.intake-form #intake-letter-editor[hidden],
+.intake-form #intake-letter-body-fallback[hidden],
+.intake-form #intake-letter-editor-status[hidden] {
+    display: none !important;
+}
+.intake-form .intake-editor-frame > .ql-toolbar.ql-snow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .25rem;
+    width: 100%;
+    min-height: 46px;
+    height: auto;
+    padding: .55rem .65rem;
+    direction: rtl;
+    background: #f8fafc;
+    border: 1px solid #dfe5ed;
+    border-bottom: 0;
+    border-radius: .7rem .7rem 0 0;
+    box-sizing: border-box;
+}
+.intake-form .intake-editor-frame > .ql-toolbar.ql-snow .ql-formats {
+    margin: 0 .1rem 0 .45rem;
+}
+.intake-form #intake-letter-editor.ql-container.ql-snow {
+    display: block;
+    position: relative;
+    width: 100%;
+    height: auto !important;
+    min-height: 0;
+    margin: 0;
+    direction: rtl;
+    text-align: right;
+    background: #fff;
+    border: 1px solid #dfe5ed;
+    border-radius: 0 0 .7rem .7rem;
+    box-sizing: border-box;
+}
+.intake-form #intake-letter-editor .ql-editor {
+    min-height: 260px;
+    max-height: 560px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 1rem 1.1rem;
+    direction: rtl;
+    text-align: right;
+    font-family: inherit;
+    font-size: .95rem;
+    line-height: 2.05;
+    overflow-wrap: anywhere;
+    box-sizing: border-box;
+}
+.intake-form #intake-letter-editor .ql-editor.ql-blank::before {
+    right: 1rem;
+    left: auto;
+    color: #98a3b1;
+    font-style: normal;
+}
+.intake-form #intake-letter-body-fallback textarea {
+    display: block;
+    width: 100%;
+    min-height: 260px;
+    resize: vertical;
+    direction: rtl;
+    text-align: right;
+}
+.intake-form .intake-divider {
+    display: block;
+    clear: both;
+    width: 100%;
+    height: 0;
+    margin: 2rem 0 1.5rem;
+    border: 0;
+    border-top: 1px solid #e7ebf1;
+    opacity: 1;
+}
+.intake-form .intake-section {
+    display: flow-root;
+    position: relative;
+    clear: both;
+    min-width: 0;
+}
+.intake-form .intake-section-heading {
+    display: flex;
+    position: relative;
+    align-items: flex-start;
+    gap: .85rem;
+    min-width: 0;
+    margin: 0 0 1.1rem;
+}
+.intake-form .intake-section-heading > div {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.intake-form .intake-section-heading h3,
+.intake-form .intake-section-heading p {
+    display: block;
+    position: static;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.intake-form .intake-section-heading h3 { margin: 0 0 .25rem; line-height: 1.65; }
+.intake-form .intake-section-heading p { margin: 0; line-height: 1.9; }
+.intake-form .intake-step { position: static; flex: 0 0 36px; align-self: flex-start; }
+@media (max-width: 575.98px) {
+    .intake-form .intake-editor-frame > .ql-toolbar.ql-snow { gap: .15rem; padding: .45rem; }
+    .intake-form .intake-editor-frame > .ql-toolbar.ql-snow .ql-formats { margin: 0 .1rem .2rem .25rem; }
+    .intake-form #intake-letter-editor .ql-editor { min-height: 220px; padding: .85rem; }
+}

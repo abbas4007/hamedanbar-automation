@@ -1,0 +1,106 @@
+{% extends 'accounts/staff_management_base.html' %}
+{% load jalali_tags %}
+{% block title %}مدیریت بازه ویرایش عکس وکلا | سامانه ابلاغ کانون{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+    <div>
+        <a href="{% url 'accounts:staff_users' %}" class="small text-decoration-none">← بازگشت به پنل مدیریت حساب‌ها</a>
+        <h1 class="h4 fw-bold mt-2 mb-1">مدیریت بازه ویرایش عکس وکلا</h1>
+        <p class="text-secondary small mb-0">زمان‌های مجاز تغییر تصویر پروفایل را با تاریخ و ساعت شمسی تعریف کنید.</p>
+    </div>
+    <span class="badge text-bg-primary px-3 py-2">ویژه ابرمدیر</span>
+</div>
+
+<div class="alert alert-info border-0 rounded-4">
+    <strong>نحوه عملکرد:</strong>
+    خارج از بازه‌های فعال، وکیل امکان تغییر عکس ندارد؛ حتی اگر درخواست مستقیم به سرور ارسال کند. اگر هیچ بازه فعالی وجود نداشته باشد، تغییر عکس برای همه وکلا بسته است.
+    ساعت‌ها بر اساس منطقه زمانی تنظیم‌شده در سامانه ذخیره می‌شوند.
+</div>
+
+<section class="surface p-3 p-lg-4 mb-4">
+    <h2 class="h5 fw-bold mb-3">تعریف بازه جدید</h2>
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="row g-3">
+            <div class="col-12">
+                <label class="form-label" for="{{ form.title.id_for_label }}">{{ form.title.label }}</label>
+                {{ form.title }}
+                {% for error in form.title.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+            </div>
+            <div class="col-12 col-lg-6">
+                <label class="form-label" for="{{ form.starts_at.id_for_label }}">{{ form.starts_at.label }}</label>
+                {{ form.starts_at }}
+                {% if form.starts_at.help_text %}<div class="form-text">{{ form.starts_at.help_text }}</div>{% endif %}
+                {% for error in form.starts_at.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+            </div>
+            <div class="col-12 col-lg-6">
+                <label class="form-label" for="{{ form.ends_at.id_for_label }}">{{ form.ends_at.label }}</label>
+                {{ form.ends_at }}
+                {% if form.ends_at.help_text %}<div class="form-text">{{ form.ends_at.help_text }}</div>{% endif %}
+                {% for error in form.ends_at.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+            </div>
+            <div class="col-12">
+                <div class="form-check d-flex align-items-center gap-2">
+                    {{ form.is_active }}
+                    <label class="form-check-label" for="{{ form.is_active.id_for_label }}">{{ form.is_active.label }}</label>
+                </div>
+            </div>
+        </div>
+        <div class="d-flex justify-content-end mt-4">
+            <button class="btn btn-primary px-4" type="submit">ثبت بازه</button>
+        </div>
+    </form>
+</section>
+
+<section class="surface p-3 p-lg-4">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <h2 class="h5 fw-bold mb-0">بازه‌های تعریف‌شده</h2>
+        <span class="small text-secondary">{{ windows|length }} بازه</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>عنوان</th>
+                    <th>شروع (شمسی)</th>
+                    <th>پایان (شمسی)</th>
+                    <th>وضعیت</th>
+                    <th class="text-center">عملیات</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for window in windows %}
+                <tr>
+                    <td class="fw-semibold">{{ window.title }}</td>
+                    <td class="text-nowrap">{{ window.starts_at|jalali_datetime }}</td>
+                    <td class="text-nowrap">{{ window.ends_at|jalali_datetime }}</td>
+                    <td>
+                        {% if not window.is_active %}
+                            <span class="badge text-bg-secondary">غیرفعال</span>
+                        {% elif window.starts_at <= now and window.ends_at > now %}
+                            <span class="badge text-bg-success">هم‌اکنون باز</span>
+                        {% elif window.starts_at > now %}
+                            <span class="badge text-bg-info">در انتظار شروع</span>
+                        {% else %}
+                            <span class="badge text-bg-secondary">پایان‌یافته</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div class="d-flex justify-content-center gap-2">
+                            <a class="btn btn-sm btn-outline-primary" href="{% url 'accounts:profile_photo_window_edit' window.pk %}">ویرایش</a>
+                            <form method="post" action="{% url 'accounts:profile_photo_window_delete' window.pk %}" onsubmit="return confirm('این بازه حذف شود؟');">
+                                {% csrf_token %}
+                                <button class="btn btn-sm btn-outline-danger" type="submit">حذف</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="5" class="text-center text-secondary py-5">هنوز بازه‌ای تعریف نشده است؛ تغییر عکس وکلا در حال حاضر بسته است.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

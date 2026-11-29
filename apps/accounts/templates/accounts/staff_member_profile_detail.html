@@ -1,0 +1,207 @@
+
+{% extends "accounts/staff_management_base.html" %}
+
+{% block title %}پرونده {{ profile.first_name }} {{ profile.last_name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .profile-section {
+        background: #fff;
+        border: 1px solid #e6ebf2;
+        border-radius: 15px;
+        padding: 22px;
+        margin-bottom: 22px;
+    }
+
+    .section-title {
+        color: #1e3b5b;
+        font-weight: 800;
+        font-size: 17px;
+        padding-bottom: 13px;
+        margin-bottom: 20px;
+        border-bottom: 1px solid #edf0f5;
+    }
+
+    .form-label {
+        font-weight: 600;
+        color: #475569;
+    }
+
+    .form-control, .form-select {
+        min-height: 42px;
+    }
+
+    textarea.form-control {
+        min-height: 90px;
+    }
+
+    .inline-card {
+        background: #f8fafc;
+        border: 1px solid #e5eaf1;
+        border-radius: 12px;
+        padding: 18px;
+        margin-bottom: 15px;
+    }
+
+    .account-info {
+        background: #f4f7fb;
+        border-radius: 12px;
+        padding: 14px 18px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h3 class="mb-1" style="color:#193653;font-weight:800">
+            پرونده عضو
+        </h3>
+        <div class="text-muted">
+            {{ profile.first_name }} {{ profile.last_name }}
+            — {{ profile.get_member_type_display }}
+        </div>
+    </div>
+
+    <a href="{% url 'accounts:staff_member_profiles' %}"
+       class="btn btn-outline-secondary">
+        بازگشت به فهرست
+    </a>
+</div>
+
+<div class="account-info mb-4">
+    <div class="row g-3">
+        <div class="col-md-4">
+            <span class="text-muted small">شماره موبایل حساب</span>
+            <div class="fw-bold">{{ profile.user.mobile|default:"ثبت نشده" }}</div>
+        </div>
+        <div class="col-md-4">
+            <span class="text-muted small">نام کاربری</span>
+            <div class="fw-bold">{{ profile.user.username }}</div>
+        </div>
+        <div class="col-md-4">
+            <span class="text-muted small">وضعیت حساب کاربری</span>
+            <div class="fw-bold">
+                {% if profile.user.is_active %}فعال{% else %}غیرفعال{% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<form method="post">
+    {% csrf_token %}
+
+    {% if profile_form.non_field_errors %}
+        <div class="alert alert-danger">
+            {{ profile_form.non_field_errors }}
+        </div>
+    {% endif %}
+
+    <section class="profile-section">
+        <h5 class="section-title">اطلاعات هویتی</h5>
+
+        <div class="row g-3">
+            {% for field in profile_form %}
+            <div class="col-md-6 col-lg-4">
+                <label class="form-label" for="{{ field.id_for_label }}">
+                    {{ field.label }}
+                </label>
+
+                {{ field }}
+
+                {% if field.help_text %}
+                    <div class="form-text">{{ field.help_text }}</div>
+                {% endif %}
+
+                {% for error in field.errors %}
+                    <div class="text-danger small">{{ error }}</div>
+                {% endfor %}
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+
+    <section class="profile-section">
+        <h5 class="section-title">سوابق تحصیلی</h5>
+
+        {{ education_formset.management_form }}
+
+        {% if education_formset.non_form_errors %}
+            <div class="alert alert-danger">
+                {{ education_formset.non_form_errors }}
+            </div>
+        {% endif %}
+
+        {% for education_form in education_formset %}
+        <div class="inline-card">
+            {% for hidden in education_form.hidden_fields %}
+                {{ hidden }}
+            {% endfor %}
+
+            <div class="row g-3">
+                {% for field in education_form.visible_fields %}
+                <div class="col-md-6 col-lg-4">
+                    <label class="form-label" for="{{ field.id_for_label }}">
+                        {{ field.label }}
+                    </label>
+
+                    {{ field }}
+
+                    {% for error in field.errors %}
+                        <div class="text-danger small">{{ error }}</div>
+                    {% endfor %}
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endfor %}
+    </section>
+
+    <section class="profile-section">
+        <h5 class="section-title">سوابق انتقال</h5>
+
+        {{ transfer_formset.management_form }}
+
+        {% if transfer_formset.non_form_errors %}
+            <div class="alert alert-danger">
+                {{ transfer_formset.non_form_errors }}
+            </div>
+        {% endif %}
+
+        {% for transfer_form in transfer_formset %}
+        <div class="inline-card">
+            {% for hidden in transfer_form.hidden_fields %}
+                {{ hidden }}
+            {% endfor %}
+
+            <div class="row g-3">
+                {% for field in transfer_form.visible_fields %}
+                <div class="col-md-6 col-lg-4">
+                    <label class="form-label" for="{{ field.id_for_label }}">
+                        {{ field.label }}
+                    </label>
+
+                    {{ field }}
+
+                    {% for error in field.errors %}
+                        <div class="text-danger small">{{ error }}</div>
+                    {% endfor %}
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endfor %}
+    </section>
+
+    <div class="d-flex justify-content-end gap-2 mb-5">
+        <a href="{% url 'accounts:staff_member_profiles' %}"
+           class="btn btn-light">
+            انصراف
+        </a>
+
+        <button type="submit" class="btn btn-primary px-4">
+            ذخیره تغییرات پرونده
+        </button>
+    </div>
+</form>
+{% endblock %}

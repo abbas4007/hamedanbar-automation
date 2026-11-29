@@ -1,0 +1,80 @@
+{% extends "members/lawyer_portal_base.html" %}
+{% load static jalali_tags %}
+{% block title %}پنل اختصاصی وکیل{% endblock %}
+{% block breadcrumb %}داشبورد من{% endblock %}
+{% block extra_head %}{{ block.super }}<link rel="stylesheet" href="{% static 'members/css/lawyer-portal.css' %}">{% endblock %}
+{% block content %}
+<div class="lawyer-portal-page">
+  <div class="portal-shell">
+    {% include "members/_lawyer_portal_nav.html" with portal_active="home" %}
+
+    <section class="portal-welcome mb-4">
+      <span class="portal-kicker">پنل خدمات الکترونیکی اعضا</span>
+      <h1>سلام، {{ request.user.get_full_name|default:request.user.username }}</h1>
+      <p>از این بخش می‌توانید اطلاعات حرفه‌ای، درخواست‌ها و ابلاغیه‌های خود را مدیریت و پیگیری کنید.</p>
+    </section>
+
+    <div class="row g-3 mb-4">
+      <div class="col-6 col-xl-3"><div class="portal-stat"><div class="stat-label">کل درخواست‌های من</div><div class="stat-value">{{ request_total }}</div><div class="stat-note">درخواست‌های ثبت‌شده در سامانه</div></div></div>
+      <div class="col-6 col-xl-3"><div class="portal-stat"><div class="stat-label">در حال بررسی</div><div class="stat-value">{{ request_status_counts.in_review }}</div><div class="stat-note">در دبیرخانه یا واحد بررسی</div></div></div>
+      <div class="col-6 col-xl-3"><div class="portal-stat"><div class="stat-label">پاسخ‌داده‌شده / ثبت‌شده</div><div class="stat-value">{{ request_status_counts.registered }}</div><div class="stat-note">درخواست‌های تبدیل‌شده به نامه وارده</div></div></div>
+      <div class="col-6 col-xl-3"><div class="portal-stat"><div class="stat-label">ابلاغیه‌های خوانده‌نشده</div><div class="stat-value">{{ unread_notice_total }}</div><div class="stat-note">از {{ notice_total }} ابلاغیه</div></div></div>
+    </div>
+
+    <div class="row g-3 mb-4">
+      <div class="col-lg-7">
+        <section class="portal-card h-100">
+          <div class="portal-card-header"><h2>آخرین درخواست‌ها</h2><a class="btn btn-sm btn-outline-primary" href="{% url 'accounts:lawyer_online_requests' %}">مشاهده همه</a></div>
+          <div class="portal-table-wrap table-responsive">
+            <table class="portal-table">
+              <thead><tr><th>کد پیگیری</th><th>موضوع</th><th>تاریخ</th><th>وضعیت</th><th></th></tr></thead>
+              <tbody>
+              {% for item in recent_requests %}
+                <tr>
+                  <td class="text-nowrap">{{ item.reference_code }}</td>
+                  <td>{{ item.subject }}</td>
+                  <td class="text-nowrap">{{ item.submitted_at|jalali_datetime }}</td>
+                  <td><span class="portal-status {{ item.status }}">{{ item.get_status_display }}</span></td>
+                  <td><a class="btn btn-sm btn-light" href="{% url 'accounts:lawyer_online_request_detail' item.pk %}">جزئیات</a></td>
+                </tr>
+              {% empty %}<tr><td colspan="5"><div class="portal-empty"><strong>هنوز درخواستی ثبت نکرده‌اید</strong>درخواست جدید خود را به‌صورت آنلاین ارسال کنید.</div></td></tr>{% endfor %}
+              </tbody>
+            </table>
+          </div>
+          <div class="portal-request-mobile">
+            {% for item in recent_requests %}
+              <div class="request-mobile-card">
+                <div class="d-flex justify-content-between align-items-start gap-2"><span class="request-mobile-title">{{ item.subject }}</span><span class="portal-status {{ item.status }}">{{ item.get_status_display }}</span></div>
+                <div class="text-muted small mt-2">{{ item.reference_code }} · {{ item.submitted_at|jalali_datetime }}</div>
+                <a class="btn btn-sm btn-outline-primary mt-2" href="{% url 'accounts:lawyer_online_request_detail' item.pk %}">مشاهده جزئیات</a>
+              </div>
+            {% empty %}<div class="portal-empty"><strong>هنوز درخواستی ثبت نکرده‌اید</strong>درخواست جدید خود را به‌صورت آنلاین ارسال کنید.</div>{% endfor %}
+          </div>
+        </section>
+      </div>
+
+      <div class="col-lg-5">
+        <section class="portal-card h-100">
+          <div class="portal-card-header"><h2>پروفایل حرفه‌ای</h2><a class="btn btn-sm btn-outline-primary" href="{% url 'accounts:lawyer_profile' %}">تکمیل پروفایل</a></div>
+          <div class="portal-card-body">
+            <div class="portal-profile-summary mb-3">
+              <div class="portal-avatar">
+                {% if profile.profile_photo %}<img src="{% url 'accounts:lawyer_profile_photo' %}" alt="تصویر پروفایل وکیل">{% else %}{% if profile.first_name %}{{ profile.first_name|slice:":1" }}{% elif profile.last_name %}{{ profile.last_name|slice:":1" }}{% else %}{{ request.user.username|slice:":1" }}{% endif %}{% endif %}
+              </div>
+              <div class="min-w-0"><div class="fw-bold">{{ request.user.get_full_name|default:request.user.username }}</div><div class="small text-muted">شماره پرونده/پروانه: {{ profile.license_number|default:"ثبت نشده" }}</div><div class="small text-muted">{{ profile.get_membership_status_display }}</div></div>
+            </div>
+            <div class="d-flex justify-content-between small mb-2"><span>میزان تکمیل پروفایل</span><strong>{{ profile_completion }}٪</strong></div>
+            <div class="portal-progress"><span style="width: {{ profile_completion }}%"></span></div>
+            <p class="portal-help mt-3 mb-0">اطلاعات هویتی و شماره عضویت از پرونده کانون دریافت می‌شود. برای اصلاح آن‌ها باید درخواست اصلاح اطلاعات ثبت کنید.</p>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2">
+      <a class="btn btn-primary px-4" href="{% url 'accounts:lawyer_online_request_new' %}">ثبت درخواست جدید</a>
+      <a class="btn btn-outline-secondary" href="{% url 'accounts:lawyer_inbox' %}">مشاهده ابلاغیه‌ها</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

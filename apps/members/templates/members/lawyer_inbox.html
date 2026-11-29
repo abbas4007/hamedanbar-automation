@@ -1,0 +1,136 @@
+{% extends "members/lawyer_portal_base.html" %}
+{% load static %}
+
+{% block title %}ابلاغ‌های من | کارتابل وکیل{% endblock %}
+{% block breadcrumb %}ابلاغ‌های من{% endblock %}
+
+{% block extra_head %}
+    {{ block.super }}
+    <link rel="stylesheet" href="{% static 'members/css/lawyer-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'members/css/lawyer-inbox.css' %}">
+{% endblock %}
+
+{% block content %}
+{% include "members/_lawyer_portal_nav.html" with portal_active="inbox" %}
+<section class="lawyer-inbox-page" aria-labelledby="inbox-title">
+    <div class="lawyer-page-heading">
+        <div>
+            <span class="lawyer-eyebrow"><span></span> خدمات الکترونیکی اعضا</span>
+            <h1 id="inbox-title">ابلاغ‌های من</h1>
+            <p>ابلاغ‌های صادرشده از دبیرخانه کانون را اینجا مشاهده و پیگیری کنید.</p>
+        </div>
+        <div class="lawyer-heading-mark" aria-hidden="true"><span>✉</span></div>
+    </div>
+
+    <div class="lawyer-stats" aria-label="خلاصه ابلاغ‌ها">
+        <article class="lawyer-stat lawyer-stat-total">
+            <span class="lawyer-stat-icon" aria-hidden="true">▤</span>
+            <span class="lawyer-stat-label">مجموع ابلاغ‌ها</span>
+            <strong>{{ total_count }}</strong>
+            <small>تمام ابلاغ‌های ثبت‌شده برای شما</small>
+        </article>
+        <article class="lawyer-stat lawyer-stat-unread">
+            <span class="lawyer-stat-icon" aria-hidden="true">●</span>
+            <span class="lawyer-stat-label">خوانده‌نشده</span>
+            <strong>{{ unread_count }}</strong>
+            <small>ابلاغ‌هایی که هنوز باز نکرده‌اید</small>
+        </article>
+        <article class="lawyer-stat lawyer-stat-read">
+            <span class="lawyer-stat-icon" aria-hidden="true">✓</span>
+            <span class="lawyer-stat-label">مشاهده‌شده</span>
+            <strong>{{ read_count }}</strong>
+            <small>ابلاغ‌هایی که مشاهده کرده‌اید</small>
+        </article>
+    </div>
+
+    <div class="lawyer-inbox-toolbar">
+        <div class="lawyer-toolbar-copy">
+            <h2>فهرست ابلاغ‌ها</h2>
+            <span>{{ page_obj.paginator.count }} مورد</span>
+        </div>
+        <form method="get" class="lawyer-filter-form" role="search">
+            <label class="visually-hidden" for="notice-search">جست‌وجو در ابلاغ‌ها</label>
+            <div class="lawyer-search-field">
+                <span aria-hidden="true">⌕</span>
+                <input id="notice-search" type="search" name="q" value="{{ query }}"
+                       placeholder="جست‌وجوی موضوع یا شماره ابلاغ...">
+            </div>
+            <label class="visually-hidden" for="notice-status">فیلتر وضعیت</label>
+            <select id="notice-status" name="status" aria-label="فیلتر بر اساس وضعیت">
+                <option value="">همه وضعیت‌ها</option>
+                {% for value, label in status_choices %}
+                    <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="lawyer-filter-submit">اعمال فیلتر</button>
+            {% if query or selected_status %}
+                <a class="lawyer-filter-reset" href="{% url 'accounts:lawyer_inbox' %}">پاک‌کردن</a>
+            {% endif %}
+        </form>
+    </div>
+
+    {% if page_obj.object_list %}
+        <div class="lawyer-notice-list">
+            {% for delivery in page_obj.object_list %}
+                <article class="lawyer-notice-card {% if not delivery.read_at %}is-unread{% endif %}">
+                    <div class="lawyer-notice-marker" aria-hidden="true">
+                        {% if not delivery.read_at %}<span></span>{% else %}✓{% endif %}
+                    </div>
+                    <div class="lawyer-notice-main">
+                        <div class="lawyer-notice-meta">
+                            {% if not delivery.read_at %}
+                                <span class="lawyer-unread-label">جدید</span>
+                            {% else %}
+                                <span class="lawyer-read-label">مشاهده‌شده</span>
+                            {% endif %}
+                            <span class="lawyer-notice-date">{{ delivery.sent_at|date:"Y/m/d" }}</span>
+                        </div>
+                        <h3><a href="{% url 'accounts:lawyer_delivery_detail' pk=delivery.pk %}">{{ delivery.letter.subject }}</a></h3>
+                        <div class="lawyer-notice-details">
+                            {% if delivery.letter.registration_number %}
+                                <span>شماره ثبت: <bdi>{{ delivery.letter.registration_number }}</bdi></span>
+                            {% endif %}
+                            <span>فرستنده: دبیرخانه کانون وکلای دادگستری همدان</span>
+                            {% if delivery.letter.attachments.exists %}
+                                <span class="lawyer-attachment-hint">پیوست دارد</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="lawyer-notice-side">
+                        {% if delivery.status == 'pending' %}
+                            <span class="lawyer-status status-pending">{{ delivery.get_status_display }}</span>
+                        {% elif delivery.status == 'received' %}
+                            <span class="lawyer-status status-received">{{ delivery.get_status_display }}</span>
+                        {% elif delivery.status == 'read' %}
+                            <span class="lawyer-status status-read">{{ delivery.get_status_display }}</span>
+                        {% elif delivery.status == 'completed' %}
+                            <span class="lawyer-status status-completed">{{ delivery.get_status_display }}</span>
+                        {% elif delivery.status == 'returned' or delivery.status == 'canceled' %}
+                            <span class="lawyer-status status-closed">{{ delivery.get_status_display }}</span>
+                        {% else %}
+                            <span class="lawyer-status status-neutral">{{ delivery.get_status_display }}</span>
+                        {% endif %}
+                        <a class="lawyer-open-notice" href="{% url 'accounts:lawyer_delivery_detail' pk=delivery.pk %}">
+                            مشاهده ابلاغ <span aria-hidden="true">←</span>
+                        </a>
+                    </div>
+                </article>
+            {% endfor %}
+        </div>
+
+        {% include "secretariat/_pagination.html" with pagination_label="صفحه‌بندی ابلاغ‌های وکیل" %}
+    {% else %}
+        <div class="lawyer-empty-state">
+            <div class="lawyer-empty-icon" aria-hidden="true">✉</div>
+            {% if query or selected_status %}
+                <h3>ابلاغی با این مشخصات پیدا نشد</h3>
+                <p>عبارت جست‌وجو یا فیلتر وضعیت را تغییر دهید.</p>
+                <a href="{% url 'accounts:lawyer_inbox' %}">نمایش همه ابلاغ‌ها</a>
+            {% else %}
+                <h3>فعلاً ابلاغی برای شما ثبت نشده است</h3>
+                <p>هر زمان دبیرخانه ابلاغی برای شما صادر کند، در همین صفحه نمایش داده می‌شود.</p>
+            {% endif %}
+        </div>
+    {% endif %}
+</section>
+{% endblock %}

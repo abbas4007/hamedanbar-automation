@@ -1,0 +1,108 @@
+{% extends 'secretariat/base.html' %}
+{% load jalali_tags %}
+{% block title %}داشبورد دبیرخانه | سامانه ابلاغ{% endblock %}
+{% block breadcrumb %}داشبورد{% endblock %}
+{% block content %}
+<section class="page-heading dashboard-heading">
+    <div>
+        <div class="eyebrow"><span class="eyebrow-dot"></span> مرکز عملیات دبیرخانه</div>
+        <h1 class="page-title">داشبورد کاری</h1>
+        <p class="page-subtitle">نمای کلی ارجاع‌ها و فعالیت‌های قابل دسترس برای حساب شما</p>
+    </div>
+    <a class="btn btn-primary btn-lg" href="{% url 'secretariat:letter_create' %}"><span class="button-icon">＋</span> ثبت و ارجاع نامه</a>
+</section>
+
+<section class="row g-3 g-xl-4 stats-grid mb-4" aria-label="آمار ارجاع‌ها">
+    <div class="col-12 col-sm-6 col-xl-3">
+        <article class="card stat-card stat-pending h-100">
+            <div class="card-body">
+                <div class="stat-top"><span class="stat-label">در انتظار دریافت</span><span class="stat-icon">◷</span></div>
+                <div class="stat-value">{{ pending_count }}</div>
+                <div class="stat-caption">ارجاع‌هایی که هنوز دریافت نشده‌اند</div>
+            </div>
+        </article>
+    </div>
+    <div class="col-12 col-sm-6 col-xl-3">
+        <article class="card stat-card stat-progress h-100">
+            <div class="card-body">
+                <div class="stat-top"><span class="stat-label">در حال اقدام</span><span class="stat-icon">↻</span></div>
+                <div class="stat-value">{{ in_progress_count }}</div>
+                <div class="stat-caption">مواردی که در حال پیگیری هستند</div>
+            </div>
+        </article>
+    </div>
+    <div class="col-12 col-sm-6 col-xl-3">
+        <article class="card stat-card stat-complete h-100">
+            <div class="card-body">
+                <div class="stat-top"><span class="stat-label">مختومه‌شده</span><span class="stat-icon">✓</span></div>
+                <div class="stat-value">{{ completed_count }}</div>
+                <div class="stat-caption">ارجاع‌های تکمیل‌شده</div>
+            </div>
+        </article>
+    </div>
+    <div class="col-12 col-sm-6 col-xl-3">
+        <article class="card stat-card stat-units h-100">
+            <div class="card-body">
+                <div class="stat-top"><span class="stat-label">واحدهای فعال من</span><span class="stat-icon">⌂</span></div>
+                <div class="stat-value">{{ active_units|length }}</div>
+                <div class="stat-caption">واحدهایی که به آن‌ها انتساب فعال دارید</div>
+            </div>
+        </article>
+    </div>
+</section>
+
+<div class="row g-4 dashboard-columns">
+    <div class="col-12 col-xl-8">
+        <section class="card app-card h-100">
+            <div class="card-header section-card-header">
+                <div><span class="section-kicker">پیگیری روزانه</span><h2 class="section-title">آخرین ارجاع‌ها</h2></div>
+                <a class="text-link" href="{% url 'secretariat:inbox' %}">مشاهده همه کارتابل <span aria-hidden="true">←</span></a>
+            </div>
+            <div class="table-responsive">
+                <table class="table app-table align-middle mb-0">
+                    <thead><tr><th>شماره ثبت</th><th>موضوع نامه</th><th>گیرنده</th><th>وضعیت</th><th class="text-end">جزئیات</th></tr></thead>
+                    <tbody>
+                    {% for delivery in recent_deliveries %}
+                        <tr>
+                            <td><span class="reference-number">{{ delivery.letter.registration_number|default:'—' }}</span></td>
+                            <td><span class="table-primary-text">{{ delivery.letter.subject }}</span></td>
+                            <td>{{ delivery.recipient_unit.name|default:delivery.recipient_user }}</td>
+                            <td><span class="status-pill {% if delivery.status == 'pending' %}status-pending{% elif delivery.status == 'received' or delivery.status == 'read' %}status-received{% elif delivery.status == 'in_progress' %}status-progress{% elif delivery.status == 'completed' %}status-completed{% elif delivery.status == 'returned' or delivery.status == 'canceled' %}status-closed{% else %}status-neutral{% endif %}">{{ delivery.get_status_display }}</span></td>
+                            <td class="text-end"><a class="btn btn-sm btn-soft-primary" href="{% url 'secretariat:delivery_detail' delivery.pk %}">مشاهده</a></td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="5"><div class="empty-state"><span class="empty-icon">▤</span><strong>هنوز ارجاعی ثبت نشده است</strong><span>پس از ثبت یا دریافت ارجاع، موارد در این بخش نمایش داده می‌شوند.</span></div></td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+    <div class="col-12 col-xl-4">
+        <section class="card app-card mb-4">
+            <div class="card-header section-card-header"><div><span class="section-kicker">دسترسی سازمانی</span><h2 class="section-title">واحدهای فعال من</h2></div><span class="section-icon">⌂</span></div>
+            <div class="card-body compact-list">
+                {% for assignment in active_units %}
+                    <div class="unit-row"><span class="unit-mark">◈</span><span class="unit-copy"><strong>{{ assignment.unit.name }}</strong><small>{{ assignment.title|default:'کارمند' }}</small></span>{% if assignment.is_primary %}<span class="mini-tag">اصلی</span>{% endif %}</div>
+                {% empty %}
+                    <div class="empty-inline">واحد فعالی برای حساب شما ثبت نشده است.</div>
+                {% endfor %}
+            </div>
+        </section>
+
+        <section class="card app-card">
+            <div class="card-header section-card-header"><div><span class="section-kicker">در حال آماده‌سازی</span><h2 class="section-title">پیش‌نویس‌های من</h2></div><a class="text-link" href="{% url 'secretariat:letter_draft_list' %}">مشاهده همه</a></div>
+            <div class="list-group list-group-flush draft-list">
+                {% for letter in drafts %}
+                    <a class="list-group-item list-group-item-action draft-item" href="{% url 'secretariat:letter_detail' letter.pk %}">
+                        <span class="draft-marker"></span><span class="draft-copy"><strong>{{ letter.subject }}</strong><small>{{ letter.get_direction_display }} <span>·</span> {{ letter.created_at|jalali_datetime }}</small></span><span class="draft-arrow">←</span>
+                    </a>
+                {% empty %}
+                    <div class="empty-inline">پیش‌نویسی ثبت نشده است.</div>
+                {% endfor %}
+            </div>
+        </section>
+    </div>
+</div>
+{% endblock %}

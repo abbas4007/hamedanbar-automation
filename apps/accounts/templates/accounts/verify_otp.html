@@ -1,0 +1,110 @@
+{% extends 'accounts/auth_base.html' %}
+{% block title %}تأیید شماره همراه | سامانه ابلاغ کانون{% endblock %}
+{% block lawyer_tab_active %}active{% endblock %}
+{% block auth_content %}
+<div class="auth-heading">
+    <h1>تأیید شماره تلفن همراه</h1>
+    <p>کد یک‌بارمصرف ارسال‌شده به شماره <strong dir="ltr">{{ masked_mobile }}</strong> را وارد کنید.</p>
+</div>
+
+<form id="otpVerifyForm" method="post" action="{% url 'accounts:verify_otp' %}" autocomplete="on">
+    {% csrf_token %}
+    <div class="mb-3">
+        <label class="form-label d-block text-center" for="otp">کد تأیید شش‌رقمی</label>
+        <input id="otp" class="form-control auth-input otp-field" name="otp" type="text"
+               inputmode="numeric" autocomplete="one-time-code" maxlength="6"
+               pattern="[0-9۰-۹٠-٩]{6}" placeholder="••••••" required autofocus>
+    </div>
+
+    <div class="otp-actions">
+        <button class="resend-button" type="button" id="resendOtp"
+                data-url="{% url 'accounts:resend_otp' %}" disabled>
+            ارسال مجدد کد <span id="timer">۰۲:۰۰</span>
+        </button>
+        <a class="auth-link" href="{% url 'accounts:lawyer_login' %}">تغییر شماره موبایل</a>
+    </div>
+    <div id="resendStatus" class="resend-status mt-2" role="status" aria-live="polite"></div>
+
+    <button class="btn btn-auth w-100 mt-3" type="submit">
+        تأیید و ورود به کارتابل
+        <i class="fa-solid fa-arrow-left me-2" aria-hidden="true"></i>
+    </button>
+</form>
+<div class="auth-hint mt-3">
+    <i class="fa-solid fa-user-shield" aria-hidden="true"></i>
+    <span>کد تأیید را در اختیار هیچ شخص دیگری قرار ندهید. کارکنان کانون نیز به این کد نیاز ندارند.</span>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const resend = document.getElementById('resendOtp');
+    const timer = document.getElementById('timer');
+    const statusBox = document.getElementById('resendStatus');
+    const verifyForm = document.getElementById('otpVerifyForm');
+    if (!resend || !timer || !statusBox || !verifyForm) return;
+
+    const csrfInput = verifyForm.querySelector('input[name="csrfmiddlewaretoken"]');
+    const csrfToken = csrfInput ? csrfInput.value : '';
+    let remaining = 120;
+    let intervalId = null;
+
+    const persianDigits = value => String(value).replace(/\d/g, digit => '۰۱۲۳۴۵۶۷۸۹'[Number(digit)]);
+
+    function startCountdown(seconds) {
+        remaining = Math.max(0, Number(seconds) || 120);
+        resend.disabled = true;
+        if (intervalId) window.clearInterval(intervalId);
+
+        function renderTimer() {
+            if (remaining <= 0) {
+                timer.textContent = '';
+                resend.disabled = false;
+                window.clearInterval(intervalId);
+                intervalId = null;
+                return;
+            }
+            const mm = String(Math.floor(remaining / 60)).padStart(2, '0');
+            const ss = String(remaining % 60).padStart(2, '0');
+            timer.textContent = persianDigits(mm + ':' + ss);
+            remaining -= 1;
+        }
+
+        renderTimer();
+        intervalId = window.setInterval(renderTimer, 1000);
+    }
+
+    resend.addEventListener('click', async function () {
+        if (resend.disabled) return;
+        resend.disabled = true;
+        statusBox.textContent = 'در حال درخواست ارسال مجدد کد…';
+
+        try {
+            const response = await fetch(resend.dataset.url, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRFToken': csrfToken
+                }
+            });
+            const result = await response.json();
+            if (!response.ok || !result.ok) {
+                statusBox.textContent = result.detail || 'درخواست ارسال مجدد انجام نشد. دوباره تلاش کنید.';
+                resend.disabled = false;
+                return;
+            }
+            statusBox.textContent = result.detail || 'در صورت فعال بودن حساب، کد جدید ارسال می‌شود.';
+            startCountdown(result.retry_after || 120);
+        } catch (error) {
+            statusBox.textContent = 'ارتباط با سرور برقرار نشد. دوباره تلاش کنید.';
+            resend.disabled = false;
+        }
+    });
+
+    startCountdown(120);
+})();
+</script>
+{% endblock %}

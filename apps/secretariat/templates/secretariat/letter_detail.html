@@ -1,0 +1,60 @@
+{% extends 'secretariat/base.html' %}
+{% load jalali_tags rich_text_tags %}
+{% block title %}پیش‌نویس نامه | سامانه ابلاغ{% endblock %}
+{% block content %}
+<section class="page-heading">
+    <div>
+        <div class="eyebrow"><span class="eyebrow-dot"></span> پرونده مکاتبه</div>
+        <h1 class="page-title">{{ letter.subject }}</h1>
+        <div class="heading-meta"><span class="status-pill status-neutral">پیش‌نویس</span><span>{{ letter.get_direction_display }}</span><span class="meta-separator">·</span><span>اولویت {{ letter.get_priority_display }}</span></div>
+    </div>
+    <a class="btn btn-outline-secondary" href="{% url 'secretariat:dashboard' %}">بازگشت به داشبورد</a>
+</section>
+
+<section class="card app-card mb-4">
+    <div class="card-header section-card-header"><div><span class="section-kicker">مشخصات مکاتبه</span><h2 class="section-title">اطلاعات نامه</h2></div><span class="section-icon">▧</span></div>
+    <div class="card-body p-4">
+        <dl class="detail-grid mb-0">
+            <div class="detail-item"><dt>فرستنده</dt><dd>{{ letter.sender_name|default:'—' }}</dd></div>
+            <div class="detail-item"><dt>شماره مرجع</dt><dd>{{ letter.sender_reference_number|default:'—' }}</dd></div>
+            <div class="detail-item"><dt>تاریخ نامه مرجع</dt><dd>{% if letter.sender_date %}{{ letter.sender_date|jalali_date }}{% else %}—{% endif %}</dd></div>
+            {% if letter.direction == "outgoing" %}
+                <div class="detail-item"><dt>نام شخص گیرنده</dt><dd>{{ letter.recipient_name|default:"—" }}</dd></div>
+                <div class="detail-item"><dt>سازمان گیرنده</dt><dd>{{ letter.recipient_organization|default:"—" }}</dd></div>
+                <div class="detail-item"><dt>واحد مخاطب</dt><dd>{{ letter.recipient_department|default:"—" }}</dd></div>
+                <div class="detail-item detail-item-wide"><dt>نشانی گیرنده</dt><dd>{{ letter.recipient_address|default:"—"|linebreaksbr }}</dd></div>
+            {% endif %}
+
+            <div class="detail-item"><dt>زمان ایجاد پیش‌نویس</dt><dd>{{ letter.created_at|jalali_datetime }}</dd></div>
+            {% if letter.registered_at %}<div class="detail-item"><dt>زمان ثبت دبیرخانه</dt><dd>{{ letter.registered_at|jalali_datetime }}</dd></div>{% endif %}
+            <div class="detail-item detail-item-wide"><dt>متن نامه</dt><dd class="letter-body rich-document">{% if letter.body %}{{ letter.body|sanitize_rich_html }}{% else %}—{% endif %}</dd></div>
+        </dl>
+    </div>
+</section>
+
+<section class="card app-card mb-4">
+    <div class="card-header section-card-header"><div><span class="section-kicker">مدارک همراه</span><h2 class="section-title">پیوست‌ها</h2></div><span class="section-icon">⌁</span></div>
+    <div class="card-body p-4">
+        <div class="attachment-list mb-4">
+            {% for attachment in attachments %}
+                <div class="attachment-row"><span class="attachment-icon">PDF</span><span class="attachment-copy"><strong>{{ attachment.original_name }}</strong><small>{{ attachment.size|filesizeformat }}</small></span></div>
+            {% empty %}<div class="empty-inline">هنوز پیوستی بارگذاری نشده است.</div>{% endfor %}
+        </div>
+        <form method="post" enctype="multipart/form-data" action="{% url 'secretariat:letter_upload_attachments' letter.pk %}" class="upload-panel">
+            {% csrf_token %}
+            <label class="form-label" for="files">افزودن پیوست</label>
+            <input class="form-control" type="file" id="files" name="files" multiple required>
+            <div class="form-text">فایل‌های مجاز و حداکثر حجم بارگذاری در سمت سرور کنترل می‌شوند.</div>
+            <button class="btn btn-soft-primary mt-3" type="submit">بارگذاری فایل‌ها</button>
+        </form>
+    </div>
+</section>
+
+{% if can_register %}
+    <section class="next-step-panel">
+        <div class="next-step-mark">✓</div>
+        <div class="next-step-copy"><strong>پیش‌نویس آماده ثبت نهایی است</strong><span>با ثبت نهایی، شماره دبیرخانه تعیین می‌شود و نامه وارد کارتابل دبیرخانه خواهد شد.</span></div>
+        <a class="btn btn-success" href="{% url 'secretariat:letter_register' letter.pk %}">ثبت در دبیرخانه</a>
+    </section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,9 @@
+{% if workflow_action_url %}
+<div class="alert alert-primary d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3" role="status">
+    <div>
+        <strong>گردش کار فعال</strong>
+        <span class="ms-2">مرحله جاری: {{ workflow_run.current_stage.name }}</span>
+    </div>
+    <a class="btn btn-primary btn-sm" href="{{ workflow_action_url }}">اقدام در این مرحله</a>
+</div>
+{% endif %}

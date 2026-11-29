@@ -1,0 +1,371 @@
+:root {
+    --lawyer-navy: #14243b;
+    --lawyer-navy-2: #1d3554;
+    --lawyer-gold: #c6a15b;
+    --lawyer-ink: #263448;
+    --lawyer-muted: #718096;
+    --lawyer-line: #e7ebf1;
+    --lawyer-surface: #ffffff;
+    --lawyer-bg: #f4f6f9;
+}
+
+.lawyer-portal-page {
+    direction: rtl;
+    color: var(--lawyer-ink);
+    min-width: 0;
+}
+.lawyer-portal-page .portal-shell {
+    max-width: 1440px;
+    margin-inline: auto;
+    padding: clamp(1rem, 2vw, 1.75rem);
+}
+.portal-welcome {
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(125deg, var(--lawyer-navy), var(--lawyer-navy-2));
+    color: #fff;
+    border-radius: 1.2rem;
+    padding: clamp(1.25rem, 3vw, 2.25rem);
+    box-shadow: 0 14px 34px rgba(20, 36, 59, .14);
+}
+.portal-welcome::after {
+    content: "";
+    position: absolute;
+    width: 230px;
+    height: 230px;
+    border: 1px solid rgba(198, 161, 91, .28);
+    border-radius: 50%;
+    inset-inline-end: -70px;
+    top: -125px;
+    box-shadow: 0 0 0 22px rgba(198, 161, 91, .05), 0 0 0 48px rgba(198, 161, 91, .04);
+    pointer-events: none;
+}
+.portal-welcome > * { position: relative; z-index: 1; }
+.portal-kicker {
+    color: #e4c98f;
+    font-size: .78rem;
+    font-weight: 700;
+    letter-spacing: .02em;
+}
+.portal-welcome h1 { font-size: clamp(1.3rem, 3vw, 1.9rem); font-weight: 800; margin: .55rem 0; }
+.portal-welcome p { color: rgba(255,255,255,.76); margin: 0; }
+.portal-quick-nav {
+    display: flex;
+    gap: .55rem;
+    overflow-x: auto;
+    padding: .85rem .1rem;
+    margin-bottom: 1.2rem;
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
+}
+.portal-quick-nav a {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    padding: .62rem .9rem;
+    border: 1px solid var(--lawyer-line);
+    border-radius: 999px;
+    background: #fff;
+    color: var(--lawyer-navy);
+    text-decoration: none;
+    font-size: .88rem;
+    font-weight: 700;
+    transition: border-color .18s ease, background .18s ease, transform .18s ease;
+}
+.portal-quick-nav a:hover { border-color: var(--lawyer-gold); background: #fffaf1; transform: translateY(-1px); }
+.portal-quick-nav a.active { color: #fff; background: var(--lawyer-navy); border-color: var(--lawyer-navy); }
+.portal-card {
+    background: var(--lawyer-surface);
+    border: 1px solid var(--lawyer-line);
+    border-radius: 1rem;
+    box-shadow: 0 5px 18px rgba(28, 44, 66, .045);
+    min-width: 0;
+}
+.portal-card-header {
+    padding: 1.1rem 1.25rem;
+    border-bottom: 1px solid var(--lawyer-line);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: .75rem;
+}
+.portal-card-header h2, .portal-card-header h3 { margin: 0; font-size: 1rem; font-weight: 800; }
+.portal-card-body { padding: 1.2rem; }
+.portal-stat {
+    height: 100%;
+    padding: 1.1rem;
+    border: 1px solid var(--lawyer-line);
+    border-radius: .95rem;
+    background: #fff;
+}
+.portal-stat .stat-label { color: var(--lawyer-muted); font-size: .82rem; }
+.portal-stat .stat-value { color: var(--lawyer-navy); font-size: 1.7rem; font-weight: 800; line-height: 1.4; }
+.portal-stat .stat-note { color: var(--lawyer-muted); font-size: .76rem; }
+.portal-status {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    white-space: nowrap;
+    border-radius: 999px;
+    padding: .33rem .65rem;
+    font-size: .76rem;
+    font-weight: 700;
+}
+.portal-status.submitted { background: #eef2f7; color: #475569; }
+.portal-status.in_review { background: #fff4d8; color: #8a5a00; }
+.portal-status.registered { background: #e7f6ee; color: #187245; }
+.portal-status.rejected { background: #fdecec; color: #a12c32; }
+.portal-status.returned { background: #fff4d8; color: #8a5a00; }
+.portal-profile-summary { display: flex; align-items: center; gap: 1rem; min-width: 0; }
+.portal-avatar {
+    width: 76px; height: 76px; flex: 0 0 76px;
+    border-radius: 50%; overflow: hidden;
+    display: grid; place-items: center;
+    background: #e9edf3; color: var(--lawyer-navy);
+    border: 3px solid #f1e7d1;
+    font-size: 1.5rem; font-weight: 800;
+}
+.portal-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.portal-progress { height: 8px; border-radius: 999px; background: #edf0f4; overflow: hidden; }
+.portal-progress > span { display: block; height: 100%; background: linear-gradient(90deg, #b58a43, #dec58f); border-radius: inherit; }
+.portal-form-label { display: block; margin-bottom: .4rem; font-weight: 700; font-size: .88rem; }
+.portal-help { color: var(--lawyer-muted); font-size: .78rem; margin-top: .35rem; }
+.portal-readonly {
+    padding: .72rem .85rem;
+    background: #f5f7fa;
+    border: 1px solid var(--lawyer-line);
+    border-radius: .65rem;
+    min-height: 44px;
+    overflow-wrap: anywhere;
+}
+.portal-table { width: 100%; border-collapse: separate; border-spacing: 0; }
+.portal-table th { color: var(--lawyer-muted); font-size: .78rem; font-weight: 700; background: #f8fafc; white-space: nowrap; }
+.portal-table th, .portal-table td { padding: .85rem .9rem; border-bottom: 1px solid var(--lawyer-line); text-align: right; vertical-align: middle; }
+.portal-table tr:last-child td { border-bottom: 0; }
+.portal-request-mobile { display: none; }
+.portal-request-mobile .request-mobile-card { padding: 1rem; border-bottom: 1px solid var(--lawyer-line); }
+.portal-request-mobile .request-mobile-card:last-child { border-bottom: 0; }
+.portal-request-mobile .request-mobile-title { font-weight: 800; overflow-wrap: anywhere; }
+.portal-signature-wrap {
+    border: 1px solid #d9dfe8;
+    border-radius: .85rem;
+    background: #fbfcfe;
+    overflow: hidden;
+}
+.portal-signature-canvas {
+    display: block;
+    width: 100%;
+    height: 500px;
+    background-color: #fff;
+    touch-action: none;
+    cursor: crosshair;
+}
+.portal-signature-hint { padding: .65rem .85rem; color: var(--lawyer-muted); border-top: 1px solid var(--lawyer-line); font-size: .78rem; }
+.portal-form-section { border-bottom: 1px solid var(--lawyer-line); padding-bottom: 1.2rem; margin-bottom: 1.2rem; }
+.portal-form-section:last-child { border-bottom: 0; padding-bottom: 0; margin-bottom: 0; }
+.portal-letterhead-preview {
+    border: 1px solid #e6e0d3;
+    border-radius: .85rem;
+    background: #fffdf8;
+    padding: 1rem;
+}
+.portal-letterhead-preview .letterhead-top { border-bottom: 3px double var(--lawyer-gold); padding-bottom: .75rem; margin-bottom: .85rem; }
+.portal-message { border-radius: .75rem; }
+.portal-photo-window-notice {
+    display: grid;
+    gap: .35rem;
+    padding: .85rem 1rem;
+    border: 1px solid #e3d5b8;
+    border-radius: .75rem;
+    color: #5d4a27;
+    background: #fffaf0;
+}
+.portal-photo-window-notice strong { color: #765a25; }
+.portal-empty { text-align: center; padding: 2rem 1rem; color: var(--lawyer-muted); }
+.portal-empty strong { display: block; color: var(--lawyer-ink); margin-bottom: .35rem; }
+@media (max-width: 767.98px) {
+    .lawyer-portal-page .portal-shell { padding: .8rem; }
+    .portal-welcome { border-radius: .9rem; }
+    .portal-profile-summary { align-items: flex-start; }
+    .portal-avatar { width: 60px; height: 60px; flex-basis: 60px; }
+    .portal-card-header { padding: .9rem 1rem; }
+    .portal-card-body { padding: 1rem; }
+    .portal-table-wrap { display: none; }
+    .portal-request-mobile { display: block; }
+    .portal-stat .stat-value { font-size: 1.45rem; }
+    .portal-signature-canvas { height: 400px; }
+}
+@media print {
+    .portal-quick-nav, .no-print { display: none !important; }
+}
+
+
+/* ================================================================
+   LAWYER PORTAL DARK THEME OVERRIDES
+   Scoped to lawyer pages so the rest of the secretariat UI is untouched.
+   The signature canvas intentionally remains white for ink contrast.
+   ================================================================ */
+html[data-theme="dark"] .lawyer-portal-page {
+    --lawyer-ink: #e7edf6;
+    --lawyer-muted: #a7b5c8;
+    --lawyer-line: #304158;
+    --lawyer-surface: #17263a;
+    --lawyer-bg: #101b2b;
+    color: var(--lawyer-ink);
+}
+html[data-theme="dark"] .lawyer-portal-page .portal-card,
+html[data-theme="dark"] .lawyer-portal-page .portal-stat {
+    background: #17263a;
+    border-color: #304158;
+    color: #e7edf6;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, .18);
+}
+html[data-theme="dark"] .lawyer-portal-page .portal-card-header {
+    border-bottom-color: #304158;
+}
+html[data-theme="dark"] .lawyer-portal-page .portal-card-header h2,
+html[data-theme="dark"] .lawyer-portal-page .portal-card-header h3,
+html[data-theme="dark"] .lawyer-portal-page .portal-form-label,
+html[data-theme="dark"] .lawyer-portal-page .portal-empty strong {
+    color: #edf3fb;
+}
+html[data-theme="dark"] .lawyer-portal-page .text-muted,
+html[data-theme="dark"] .lawyer-portal-page .portal-help,
+html[data-theme="dark"] .lawyer-portal-page .stat-label,
+html[data-theme="dark"] .lawyer-portal-page .stat-note {
+    color: #a7b5c8 !important;
+}
+html[data-theme="dark"] .lawyer-portal-page .portal-stat .stat-value {
+    color: #e6c98f;
+}
+html[data-theme="dark"] .lawyer-portal-page .portal-quick-nav a {
+    background: #17263a;
+    color: #e7edf6;
+    border-color: #304158;
+}
+html[data-theme="dark"] .lawyer-portal-page .portal-quick-nav a:hover {
+    background: #20344d;
+    border-color: #c6a15b;
+}
+html[data-theme="dark"] .lawyer-portal-page .portal-quick-nav a.active {
+    background: #c6a15b;
+    border-color: #c6a15b;
+    color: #17263a;
+}
+html[data-theme="dark"] .lawyer-portal-page .portal-readonly {
+    background: #1d3048;
+    border-color: #344a65;
+    color: #e7edf6;
+}
+html[data-theme="dark"] .lawyer-portal-page .portal-table th {
+    background: #1d3048;
+    color: #bdc9d8;
+}
+html[data-theme="dark"] .lawyer-portal-page .portal-table td {
+    color: #e1e9f3;
+    border-bottom-color: #304158;
+}
+html[data-theme="dark"] .lawyer-portal-page .portal-request-mobile .request-mobile-card {
+    border-bottom-color: #304158;
+}
+html[data-theme="dark"] .lawyer-portal-page .form-control,
+html[data-theme="dark"] .lawyer-portal-page .form-select {
+    color: #edf3fb;
+    background-color: #122136;
+    border-color: #3a506b;
+}
+html[data-theme="dark"] .lawyer-portal-page .form-control::placeholder {
+    color: #91a2b8;
+    opacity: 1;
+}
+html[data-theme="dark"] .lawyer-portal-page .form-control:focus,
+html[data-theme="dark"] .lawyer-portal-page .form-select:focus {
+    color: #fff;
+    background-color: #14263d;
+    border-color: #c6a15b;
+    box-shadow: 0 0 0 .2rem rgba(198, 161, 91, .18);
+}
+html[data-theme="dark"] .lawyer-portal-page .form-select option {
+    color: #edf3fb;
+    background: #17263a;
+}
+html[data-theme="dark"] .lawyer-portal-page .btn-light {
+    color: #e7edf6;
+    background: #263a53;
+    border-color: #3a506b;
+}
+html[data-theme="dark"] .lawyer-portal-page .btn-outline-secondary {
+    color: #d6e0ec;
+    border-color: #52657c;
+}
+html[data-theme="dark"] .lawyer-portal-page .btn-outline-secondary:hover {
+    color: #14243b;
+    background: #d8bd83;
+    border-color: #d8bd83;
+}
+html[data-theme="dark"] .lawyer-portal-page .badge.text-bg-light {
+    color: #e7edf6 !important;
+    background: #263a53 !important;
+}
+html[data-theme="dark"] .lawyer-portal-page .portal-letterhead-preview {
+    color: #e7edf6;
+    background: #1b2c42;
+    border-color: #526079;
+}
+html[data-theme="dark"] .lawyer-portal-page .portal-letterhead-preview .letterhead-top {
+    border-bottom-color: #c6a15b;
+}
+html[data-theme="dark"] .lawyer-portal-page .portal-progress {
+    background: #304158;
+}
+html[data-theme="dark"] .lawyer-portal-page .portal-avatar {
+    color: #f0d9a9;
+    background: #263a53;
+    border-color: #594b32;
+}
+html[data-theme="dark"] .lawyer-portal-page .portal-signature-wrap {
+    background: #17263a;
+    border-color: #526079;
+}
+html[data-theme="dark"] .lawyer-portal-page .portal-signature-hint {
+    color: #b9c6d6;
+    border-top-color: #304158;
+}
+html[data-theme="dark"] .lawyer-portal-page .portal-photo-window-notice {
+    display: grid;
+    gap: .35rem;
+    padding: .85rem 1rem;
+    border: 1px solid #526079;
+    border-radius: .75rem;
+    color: #dce6f2;
+    background: #1d3048;
+}
+html[data-theme="dark"] .lawyer-portal-page .portal-photo-window-notice strong {
+    color: #e6c98f;
+}
+html[data-theme="dark"] .lawyer-portal-page .alert {
+    border-color: #465a72;
+    color: #e7edf6;
+}
+html[data-theme="dark"] .lawyer-portal-page .pagination .page-link {
+    color: #dbe5f1;
+    background: #17263a;
+    border-color: #304158;
+}
+html[data-theme="dark"] .lawyer-portal-page .pagination .page-item.active .page-link {
+    color: #17263a;
+    background: #c6a15b;
+    border-color: #c6a15b;
+}
+html[data-theme="dark"] .lawyer-portal-page .pagination .page-item.disabled .page-link {
+    color: #8292a8;
+    background: #122136;
+    border-color: #304158;
+}
+@media (max-width: 767.98px) {
+    html[data-theme="dark"] .lawyer-portal-page .portal-card,
+    html[data-theme="dark"] .lawyer-portal-page .portal-stat {
+        box-shadow: 0 5px 16px rgba(0, 0, 0, .16);
+    }
+}

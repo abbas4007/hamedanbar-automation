@@ -1,0 +1,666 @@
+{% extends 'secretariat/base.html' %}
+{% load jalali_tags rich_text_tags %}
+{% block title %}جزئیات ارجاع | سامانه ابلاغ{% endblock %}
+{% block breadcrumb %}جزئیات ارجاع{% endblock %}
+
+{% block extra_head %}
+{% load static %}
+<link rel="stylesheet" href="{% static 'secretariat/css/rich-text-display.css' %}">
+
+<style>
+    .referral-history-toggle {
+        cursor: pointer;
+        list-style: none;
+    }
+
+    .referral-history-toggle::-webkit-details-marker {
+        display: none;
+    }
+
+    .referral-history-toggle::marker {
+        content: "";
+    }
+
+    .referral-history-toggle:focus-visible {
+        outline: 3px solid rgba(13, 110, 253, .35);
+        outline-offset: -3px;
+        border-radius: .75rem;
+    }
+
+    .referral-history-toggle .history-toggle-button {
+        white-space: nowrap;
+    }
+
+    .referral-history-card:not([open]) .history-hide-label {
+        display: none;
+    }
+
+    .referral-history-card[open] .history-show-label {
+        display: none;
+    }
+</style>
+
+{% if can_edit_letter %}
+<link rel="stylesheet" href="{% static 'secretariat/vendor/quill/quill.snow.css' %}">
+<style>
+    #letter-content-editor {
+        min-height: 280px;
+        background: #fff;
+        direction: rtl;
+        text-align: right;
+    }
+
+    #letter-content-editor .ql-editor {
+        min-height: 260px;
+        direction: rtl;
+        text-align: right;
+        font-family: inherit;
+        font-size: 1rem;
+        line-height: 2;
+    }
+
+    #letter-content-editor .ql-editor.ql-blank::before {
+        right: 15px;
+        left: auto;
+        font-style: normal;
+        color: #8993a4;
+    }
+
+    .letter-content-editor-card .ql-toolbar.ql-snow {
+        direction: rtl;
+        border-radius: .65rem .65rem 0 0;
+    }
+
+    #letter-content-editor.ql-container.ql-snow {
+        border-radius: 0 0 .65rem .65rem;
+    }
+</style>
+{% endif %}
+{% endblock %}
+
+
+{% block content %}
+
+<section class="page-heading delivery-heading">
+    <div>
+        <div class="eyebrow">
+            <span class="eyebrow-dot"></span>
+            {% if is_tracking_only %}
+                پیگیری گردش مکاتبات
+            {% else %}
+                پرونده ارجاع
+            {% endif %}
+        </div>
+
+        <h1 class="page-title">
+            {% if is_tracking_only %}
+                پیگیری ارجاع شماره {{ delivery.pk }}
+            {% else %}
+                {{ letter.subject }}
+            {% endif %}
+        </h1>
+
+        <div class="heading-meta">
+            {% if can_view_content %}
+                <span class="reference-number">
+                    شماره ثبت: {{ letter.registration_number|default:'ثبت‌نشده' }}
+                </span>
+            {% else %}
+                <span class="reference-number">
+                    شناسه پیگیری: {{ delivery.pk }}
+                </span>
+            {% endif %}
+
+            <span class="status-pill
+                {% if delivery.status == 'pending' %}status-pending
+                {% elif delivery.status == 'received' or delivery.status == 'read' %}status-received
+                {% elif delivery.status == 'in_progress' %}status-progress
+                {% elif delivery.status == 'completed' %}status-completed
+                {% elif delivery.status == 'returned' or delivery.status == 'canceled' %}status-closed
+                {% else %}status-neutral{% endif %}">
+                {{ delivery.get_status_display }}
+            </span>
+        </div>
+    </div>
+
+    <a class="btn btn-outline-secondary"
+       href="{% url 'secretariat:inbox' %}">
+        بازگشت به کارتابل
+    </a>
+</section>
+
+
+{% if can_view_content %}
+
+<section class="card app-card mb-4">
+    <div class="card-header section-card-header">
+        <div>
+            <span class="section-kicker">محتوای ابلاغیه</span>
+            <h2 class="section-title">اطلاعات نامه</h2>
+        </div>
+        <span class="section-icon">▧</span>
+    </div>
+
+    <div class="card-body p-4">
+        <dl class="detail-grid mb-0">
+
+            <div class="detail-item">
+                <dt>نوع نامه</dt>
+                <dd>{{ letter.get_direction_display }}</dd>
+            </div>
+                    {% if letter.direction == "outgoing" %}
+                        <div class="detail-item">
+                            <dt>شخص گیرنده</dt>
+                            <dd>{{ letter.recipient_name|default:"—" }}</dd>
+                        </div>
+                        <div class="detail-item">
+                            <dt>سازمان گیرنده</dt>
+                            <dd>{{ letter.recipient_organization|default:"—" }}</dd>
+                        </div>
+                        <div class="detail-item">
+                            <dt>واحد مخاطب</dt>
+                            <dd>{{ letter.recipient_department|default:"—" }}</dd>
+                        </div>
+                        <div class="detail-item detail-item-wide">
+                            <dt>نشانی گیرنده</dt>
+                            <dd>{{ letter.recipient_address|default:"—"|linebreaksbr }}</dd>
+                        </div>
+                        <div class="detail-item">
+                            <dt>وضعیت ارسال بیرونی</dt>
+                            <dd>{% if letter.dispatch_date %}ارسال شده{% else %}در انتظار ارسال{% endif %}</dd>
+                        </div>
+                        {% if letter.dispatch_date %}
+                            <div class="detail-item">
+                                <dt>تاریخ ارسال</dt>
+                                <dd>{{ letter.dispatch_date|jalali_date }}</dd>
+                            </div>
+                            <div class="detail-item">
+                                <dt>روش ارسال</dt>
+                                <dd>{{ letter.get_dispatch_method_display|default:"—" }}</dd>
+                            </div>
+                            <div class="detail-item">
+                                <dt>شماره پیگیری ارسال</dt>
+                                <dd>{{ letter.dispatch_tracking_number|default:"—" }}</dd>
+                            </div>
+                            <div class="detail-item">
+                                <dt>ثبت‌کننده ارسال</dt>
+                                <dd>{{ letter.dispatched_by.get_full_name|default:letter.dispatched_by.username }}</dd>
+                            </div>
+                        {% endif %}
+                    {% endif %}
+
+
+            <div class="detail-item">
+                <dt>اولویت</dt>
+                <dd>{{ letter.get_priority_display }}</dd>
+            </div>
+
+            <div class="detail-item">
+                <dt>فرستنده</dt>
+                <dd>{{ letter.sender_name|default:'—' }}</dd>
+            </div>
+
+            <div class="detail-item">
+                <dt>شماره مرجع</dt>
+                <dd>{{ letter.sender_reference_number|default:'—' }}</dd>
+            </div>
+
+            <div class="detail-item">
+                <dt>گیرنده فعلی</dt>
+                <dd>
+                    {% if delivery.recipient_unit %}
+                        {{ delivery.recipient_unit.name }}
+                    {% else %}
+                        {{ delivery.recipient_user }}
+                    {% endif %}
+                </dd>
+            </div>
+
+            <div class="detail-item">
+                <dt>ارجاع‌دهنده</dt>
+                <dd>{{ delivery.assigned_by|default:'—' }}</dd>
+            </div>
+
+            <div class="detail-item">
+                <dt>زمان ارجاع</dt>
+                <dd>{{ delivery.sent_at|jalali_format:'Y/m/d H:i' }}</dd>
+            </div>
+
+            <div class="detail-item detail-item-wide">
+                <dt>متن نامه</dt>
+                <dd class="letter-body rich-document">
+                    {% if letter.body %}
+                        {{ letter.body|sanitize_rich_html }}
+                    {% else %}
+                        —
+                    {% endif %}
+                </dd>
+            </div>
+
+            <div class="detail-item detail-item-wide">
+                <dt>توضیح ارجاع</dt>
+                <dd>{{ delivery.internal_note|default:'—'|linebreaksbr }}</dd>
+            </div>
+
+        </dl>
+    </div>
+</section>
+
+
+{% if can_edit_letter %}
+
+<section class="card app-card mb-4 letter-content-editor-card">
+    <div class="card-header section-card-header">
+        <div>
+            <span class="section-kicker">ویرایش محتوای نامه</span>
+            <h2 class="section-title">اصلاح متن پیش از ارجاع یا ارسال به وکیل</h2>
+        </div>
+        <span class="section-icon">✎</span>
+    </div>
+
+    <div class="card-body p-4">
+        <div class="alert alert-info py-2 small" role="note">
+            ویرایش فقط تا پیش از ارجاع به واحد دیگر یا ارسال به وکیل فعال است.
+            هر تغییر در تاریخچه همین ارجاع ثبت می‌شود.
+        </div>
+
+        <form method="post"
+              id="letter-content-edit-form"
+              action="{% url 'secretariat:edit_delivery_letter' delivery.pk %}"
+              novalidate>
+
+            {% csrf_token %}
+
+            <div class="mb-3">
+                <label for="{{ letter_edit_form.subject.id_for_label }}"
+                       class="form-label fw-semibold">
+                    {{ letter_edit_form.subject.label }}
+                </label>
+                {{ letter_edit_form.subject }}
+            </div>
+
+            <div class="mb-3">
+                <label for="{{ letter_edit_form.body.id_for_label }}"
+                       class="form-label fw-semibold">
+                    {{ letter_edit_form.body.label }}
+                </label>
+
+                <div id="letter-content-editor"
+                     class="mb-2"
+                     aria-label="ویرایشگر متن نامه"
+                     hidden></div>
+
+                <div id="letter-content-fallback">
+                    {{ letter_edit_form.body }}
+                </div>
+
+                <div class="form-text">
+                    قالب‌بندی، راست‌چین، فهرست‌ها، نقل‌قول و پیوندها پشتیبانی می‌شود.
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2">
+                <button class="btn btn-primary" type="submit">
+                    ذخیره متن ویرایش‌شده
+                </button>
+
+                <a class="btn btn-outline-secondary"
+                   href="{% url 'secretariat:delivery_detail' delivery.pk %}">
+                    انصراف
+                </a>
+            </div>
+        </form>
+    </div>
+</section>
+
+{% endif %}
+
+
+{% else %}
+
+<section class="card app-card mb-4">
+    <div class="card-header section-card-header">
+        <div>
+            <span class="section-kicker">وضعیت گردش مکاتبات</span>
+            <h2 class="section-title">اطلاعات پیگیری ارجاع</h2>
+        </div>
+        <span class="section-icon">◷</span>
+    </div>
+
+    <div class="card-body p-4">
+        <dl class="detail-grid mb-0">
+
+            <div class="detail-item">
+                <dt>شناسه ارجاع</dt>
+                <dd>{{ delivery.pk }}</dd>
+            </div>
+
+            <div class="detail-item">
+                <dt>وضعیت فعلی</dt>
+                <dd>{{ delivery.get_status_display }}</dd>
+            </div>
+
+            <div class="detail-item">
+                <dt>واحد گیرنده</dt>
+                <dd>
+                    {% if delivery.recipient_unit %}
+                        {{ delivery.recipient_unit.name }}
+                    {% else %}
+                        کاربر مشخص‌شده
+                    {% endif %}
+                </dd>
+            </div>
+
+            <div class="detail-item">
+                <dt>زمان ارجاع</dt>
+                <dd>{{ delivery.sent_at|jalali_format:'Y/m/d H:i' }}</dd>
+            </div>
+
+        </dl>
+
+        <div class="alert alert-info mt-4 mb-0">
+            این ارجاع توسط شما صادر شده است. امکان مشاهده وضعیت و مشخصات
+            پیگیری وجود دارد، اما محتوای نامه، پیوست‌ها و توضیحات داخلی
+            برای شما در دسترس نیست.
+        </div>
+    </div>
+</section>
+
+{% endif %}
+
+
+<section class="card app-card mb-4">
+    <div class="card-header section-card-header">
+        <div>
+            <span class="section-kicker">اقدامات قابل انجام</span>
+            <h2 class="section-title">عملیات مجاز</h2>
+        </div>
+        <span class="section-icon">⚙</span>
+    </div>
+
+    <div class="card-body p-4">
+        <div class="action-bar">
+
+            {% if is_tracking_only %}
+
+                <span class="text-muted small">
+                    این ارجاع برای شما فقط جهت پیگیری قابل مشاهده است.
+                </span>
+
+            {% else %}
+
+                {% if can_receive %}
+                    <form method="post"
+                          action="{% url 'secretariat:delivery_action' delivery.pk 'received' %}">
+                        {% csrf_token %}
+                        <button class="btn btn-soft-primary" type="submit">
+                            ثبت دریافت
+                        </button>
+                    </form>
+                {% endif %}
+
+                {% if can_send_to_member %}
+                    <a href="{% url 'secretariat:send_to_member' delivery.pk %}"
+                       class="btn btn-warning">
+                        ارسال ابلاغ به وکیل
+                    </a>
+                {% endif %}
+
+                {% if can_view %}
+                    <form method="post"
+                          action="{% url 'secretariat:delivery_action' delivery.pk 'viewed' %}">
+                        {% csrf_token %}
+{#                        <button class="btn btn-outline-secondary" type="submit">#}
+{#                            ثبت مشاهده#}
+{#                        </button>#}
+                    </form>
+                {% endif %}
+
+                {% if can_return %}
+                    <a class="btn btn-outline-danger"
+                       href="{% url 'secretariat:delivery_return' delivery.pk %}">
+                        عودت
+                    </a>
+                {% endif %}
+
+                {% if can_start %}
+                    <form method="post"
+                          action="{% url 'secretariat:delivery_action' delivery.pk 'start' %}">
+                        {% csrf_token %}
+                        <button class="btn btn-soft-primary" type="submit">
+                            شروع اقدام
+                        </button>
+                    </form>
+                {% endif %}
+
+                {% if can_complete %}
+                    <form method="post"
+                          action="{% url 'secretariat:delivery_action' delivery.pk 'complete' %}">
+                        {% csrf_token %}
+                        <button class="btn btn-success" type="submit">
+                            مختومه‌کردن
+                        </button>
+                    </form>
+                {% endif %}
+
+                {% if can_route %}
+                    <a class="btn btn-warning"
+                       href="{% url 'secretariat:route_delivery' delivery.pk %}">
+                        ارجاع به واحد
+                    </a>
+                {% endif %}
+
+                {% if can_assign %}
+                    <a class="btn btn-outline-warning"
+                       href="{% url 'secretariat:assign_delivery' delivery.pk %}">
+                        تخصیص به کارمند
+                    </a>
+                {% endif %}
+
+            {% endif %}
+
+        </div>
+    </div>
+</section>
+
+
+{% if can_view_content %}
+
+<section class="card app-card mb-4">
+    <div class="card-header section-card-header">
+        <div>
+            <span class="section-kicker">مدارک پیوست</span>
+            <h2 class="section-title">فایل‌های نامه</h2>
+        </div>
+        <span class="section-icon">⌁</span>
+    </div>
+
+    <div class="list-group list-group-flush">
+
+        {% for attachment in attachments %}
+
+            <div class="list-group-item attachment-row attachment-list-item">
+                <span class="attachment-icon">FILE</span>
+
+                <span class="attachment-copy">
+                    <strong>{{ attachment.original_name }}</strong>
+                    <small>{{ attachment.size|filesizeformat }}</small>
+                </span>
+
+                <form method="post"
+                      action="{% url 'secretariat:attachment_download' delivery.pk attachment.pk %}">
+                    {% csrf_token %}
+                    <button class="btn btn-sm btn-soft-primary" type="submit">
+                        دانلود ثبت‌شده
+                    </button>
+                </form>
+            </div>
+
+        {% empty %}
+
+            <div class="empty-state">
+                <span class="empty-icon">⌁</span>
+                <strong>پیوستی برای این نامه ثبت نشده است</strong>
+            </div>
+
+        {% endfor %}
+
+    </div>
+</section>
+
+{% endif %}
+
+
+{% if can_view_internal_history %}
+
+<details class="card app-card mb-4 referral-history-card">
+
+    <summary class="card-header section-card-header referral-history-toggle">
+
+        <div>
+            <span class="section-kicker">پیگیری گردش مکاتبات</span>
+            <h2 class="section-title">سابقه ارجاعات</h2>
+
+            <span class="small text-muted">
+                برای مشاهده ارجاع‌های بعدی و رویدادهای ثبت‌شده کلیک کنید.
+            </span>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center gap-2">
+
+            <span class="referral-history-count">
+                {{ child_deliveries|length }} ارجاع · {{ events|length }} رویداد
+            </span>
+
+            <span class="btn btn-outline-primary btn-sm history-toggle-button">
+                <span class="history-show-label">
+                    مشاهده تاریخچه اقدامات
+                </span>
+                <span class="history-hide-label">
+                    بستن تاریخچه اقدامات
+                </span>
+            </span>
+
+        </div>
+
+    </summary>
+
+
+    <div class="card-body p-4">
+
+        {% if child_deliveries %}
+
+            <section class="mb-4"
+                     aria-labelledby="child-referrals-heading">
+
+                <div class="mb-3">
+                    <span class="section-kicker">ادامه گردش</span>
+                    <h3 id="child-referrals-heading"
+                        class="h6 fw-bold mb-0">
+                        ارجاع‌های بعدی
+                    </h3>
+                </div>
+
+                <div class="list-group list-group-flush">
+
+                    {% for child in child_deliveries %}
+
+                        <a class="list-group-item list-group-item-action child-delivery-row"
+                           href="{% url 'secretariat:delivery_detail' child.pk %}">
+
+                            <span class="child-route-mark">↙</span>
+
+                            <span class="draft-copy">
+                                <strong>
+                                    {% if child.recipient_unit %}
+                                        {{ child.recipient_unit.name }}
+                                    {% else %}
+                                        {{ child.recipient_user.get_full_name|default:child.recipient_user.username }}
+                                    {% endif %}
+                                </strong>
+
+                                <small>
+                                    ارجاع شماره {{ child.pk }}
+                                </small>
+                            </span>
+
+                            <span class="status-pill status-neutral">
+                                {{ child.get_status_display }}
+                            </span>
+
+                        </a>
+
+                    {% endfor %}
+
+                </div>
+            </section>
+
+        {% endif %}
+
+
+        <section aria-labelledby="referral-events-heading">
+
+            <div class="mb-3">
+                <span class="section-kicker">ردیابی اقدامات</span>
+
+                <h3 id="referral-events-heading"
+                    class="h6 fw-bold mb-0">
+                    تاریخچه اقدامات این ارجاع
+                </h3>
+            </div>
+
+            <div class="event-timeline">
+
+                {% for event in events %}
+
+                    <div class="event-item">
+                        <div class="event-content">
+
+                            <strong>
+                                {{ event.get_event_type_display }}
+                            </strong>
+
+                            <div class="event-meta">
+                                {{ event.occurred_at|jalali_format:'Y/m/d H:i:s' }}
+                                <span>·</span>
+                                {{ event.actor|default:'سامانه' }}
+                            </div>
+
+                            {% if event.description %}
+                                <div class="event-description">
+                                    {{ event.description|linebreaksbr }}
+                                </div>
+                            {% endif %}
+
+                        </div>
+                    </div>
+
+                {% empty %}
+
+                    <div class="empty-inline">
+                        رویدادی برای این ارجاع ثبت نشده است.
+                    </div>
+
+                {% endfor %}
+
+            </div>
+        </section>
+
+    </div>
+
+</details>
+
+{% endif %}
+
+{% endblock %}
+
+
+{% block extra_js %}
+
+{% if can_edit_letter %}
+{% load static %}
+<script src="{% static 'secretariat/vendor/quill/quill.js' %}" defer></script>
+<script src="{% static 'secretariat/js/letter-content-editor.js' %}" defer></script>
+{% endif %}
+
+{% endblock %}

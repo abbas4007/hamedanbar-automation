@@ -1,0 +1,316 @@
+"""
+Django settings for hmdbareblagh project.
+
+Local development remains usable with the defaults below. Production secrets,
+hosts and the shared Redis cache must be supplied through environment vars.
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
+
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Load local .env; existing process environment variables take precedence.
+_ENV_FILE = BASE_DIR / ".env"
+if _ENV_FILE.is_file():
+    for _line in _ENV_FILE.read_text(encoding="utf-8-sig").splitlines():
+        _line = _line.strip()
+        if not _line or _line.startswith("#") or "=" not in _line:
+            continue
+        _name, _value = _line.split("=", 1)
+        _name, _value = _name.strip(), _value.strip()
+        if _name:
+            os.environ.setdefault(_name, _value)
+
+
+
+def _env_bool(name: str, default: bool = False) -> bool:
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _env_csv(name: str) -> list[str]:
+    return [item.strip() for item in os.environ.get(name, "").split(",") if item.strip()]
+
+
+# Security and environment ---------------------------------------------------
+DEBUG = _env_bool("DJANGO_DEBUG", default=True)
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
+if not SECRET_KEY:
+    raise ImproperlyConfigured("Set DJANGO_SECRET_KEY in .env or the process environment.")
+ALLOWED_HOSTS = _env_csv("DJANGO_ALLOWED_HOSTS")
+
+if not DEBUG:
+    if not os.environ.get("DJANGO_SECRET_KEY"):
+        raise ImproperlyConfigured("DJANGO_SECRET_KEY must be set when DJANGO_DEBUG is false.")
+    if not ALLOWED_HOSTS:
+        raise ImproperlyConfigured("DJANGO_ALLOWED_HOSTS must contain the production hostnames.")
+
+# Application definition ----------------------------------------------------
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "apps.accounts.apps.AccountsConfig",
+    "apps.members.apps.MembersConfig",
+    "apps.organizations.apps.OrganizationsConfig",
+    "apps.secretariat.apps.SecretariatConfig",
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+ROOT_URLCONF = "hmdbareblagh.urls"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [BASE_DIR / "templates"],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
+
+WSGI_APPLICATION = "hmdbareblagh.wsgi.application"
+
+# Database ------------------------------------------------------------------
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": BASE_DIR / "db.sqlite3",
+    }
+}
+
+# Password policy -----------------------------------------------------------
+# Django's validators are applied by its password forms and by callers of
+# validate_password(). set_password()/create_user() alone do not invoke them.
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {"min_length": 12},
+    },
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
+
+# Session and cookie policy -------------------------------------------------
+# With SAVE_EVERY_REQUEST, the 30-minute age is refreshed on activity and
+# therefore acts as an inactivity timeout. Browser-close removes the cookie.
+SESSION_COOKIE_AGE = 30 * 60
+SESSION_SAVE_EVERY_REQUEST = True
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_SECURE = not DEBUG
+
+CSRF_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SECURE = not DEBUG
+
+# Basic response hardening. HSTS and forced HTTPS are intentionally not
+# enabled here until the production reverse-proxy/HTTPS termination is verified.
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+X_FRAME_OPTIONS = "DENY"
+
+# Only enable this when the reverse proxy overwrites X-Forwarded-Proto and
+# direct access to Gunicorn/Django is blocked.
+if _env_bool("DJANGO_TRUST_PROXY_SSL", default=False):
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+# Authentication rate-limit cache -----------------------------------------
+# Step 9 uses Django's default cache. Local development uses process-local
+# memory; production refuses to start without a shared Redis cache.
+REDIS_CACHE_URL = os.environ.get("REDIS_CACHE_URL", "").strip()
+if REDIS_CACHE_URL:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": REDIS_CACHE_URL,
+            "TIMEOUT": 600,
+        }
+    }
+else:
+    if not DEBUG:
+        raise ImproperlyConfigured(
+            "REDIS_CACHE_URL must be configured in production for shared authentication rate limits."
+        )
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "hmdbareblagh-local-cache",
+            "TIMEOUT": 600,
+        }
+    }
+
+ACCOUNTS_TRUSTED_PROXY_IPS = _env_csv("ACCOUNTS_TRUSTED_PROXY_IPS")
+
+# Internationalization ------------------------------------------------------
+LANGUAGE_CODE = "fa"
+TIME_ZONE = "Asia/Tehran"
+USE_I18N = True
+USE_TZ = True
+
+# Static files --------------------------------------------------------------
+STATIC_URL = "/static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# Email ---------------------------------------------------------------------
+MAILERS = {
+    "default": {
+        "BACKEND": "django.core.mail.backends.console.EmailBackend",
+    },
+}
+
+# Project settings ----------------------------------------------------------
+AUTH_USER_MODEL = "accounts.User"
+LAWYER_LOGIN_REDIRECT_URL = "/accounts/dashboard/"
+OTP_SMS_BACKEND = "apps.accounts.sms_backends.send_otp_sms"
+STAFF_LOGIN_REDIRECT_URL = "secretariat:inbox"
+LOGIN_URL = "/accounts/staff/login/"
+SECRETARIAT_MAX_ATTACHMENT_SIZE = 20 * 1024 * 1024
+SECRETARIAT_MAX_ATTACHMENTS_PER_UPLOAD = 10
+SECRETARIAT_MAX_TOTAL_ATTACHMENT_SIZE = 50 * 1024 * 1024
+CLAMAV_ENABLED = True
+CLAMAV_REQUIRED = True
+
+CLAMAV_HOST = "127.0.0.1"
+CLAMAV_PORT = 3310
+
+CLAMAV_CONNECT_TIMEOUT = 3.0
+CLAMAV_READ_TIMEOUT = 120.0
+
+CLAMAV_STREAM_CHUNK_SIZE = 64 * 1024
+CLAMAV_STREAM_MAX_LENGTH = 24 * 1024 * 1024
+
+UPLOAD_QUARANTINE_ROOT = BASE_DIR / "private_quarantine"
+
+# Antivirus policy: development vs production
+if DEBUG:
+    # Local development: keep structural validation, skip ClamAV.
+    CLAMAV_ENABLED = False
+    CLAMAV_REQUIRED = False
+else:
+    # Production: scanning is mandatory.
+    CLAMAV_ENABLED = True
+    CLAMAV_REQUIRED = True
+
+# BEGIN HMDBAR DJANGO FILE LOGGING
+# Lightweight first-party logging: no external service or extra dependency.
+import os as _hmdb_logging_os
+from pathlib import Path as _hmdb_logging_Path
+
+_HMDB_LOG_DIR = _hmdb_logging_Path(
+    _hmdb_logging_os.environ.get("DJANGO_LOG_DIR", str(BASE_DIR / "logs"))
+).expanduser()
+_HMDB_LOG_DIR.mkdir(parents=True, exist_ok=True)
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "filters": {
+        "sensitive_data": {"()": "hmdbareblagh.logging_utils.SensitiveDataFilter"},
+    },
+    "formatters": {
+        "safe_verbose": {
+            "()": "hmdbareblagh.logging_utils.SafeFormatter",
+            "format": "{asctime} {levelname} {name}: {message}",
+            "style": "{",
+        },
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "level": "INFO",
+            "formatter": "safe_verbose",
+            "filters": ["sensitive_data"],
+        },
+        "file": {
+            "class": "logging.handlers.RotatingFileHandler",
+            "level": "INFO",
+            "filename": str(_HMDB_LOG_DIR / "django.log"),
+            "maxBytes": 10 * 1024 * 1024,
+            "backupCount": 5,
+            "encoding": "utf-8",
+            "delay": True,
+            "formatter": "safe_verbose",
+            "filters": ["sensitive_data"],
+        },
+    },
+    "loggers": {
+        # Framework issues and application logs are persisted to the file.
+        "django": {
+            "handlers": ["console", "file"],
+            "level": "WARNING",
+            "propagate": False,
+        },
+        "django.request": {
+            "handlers": ["console", "file"],
+            "level": "ERROR",
+            "propagate": False,
+        },
+        "django.security": {
+            "handlers": ["console", "file"],
+            "level": "WARNING",
+            "propagate": False,
+        },
+        # Routine runserver access lines go to console, not the persistent file.
+        "django.server": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        # Existing loggers under apps.* (accounts, members, secretariat, etc.).
+        "apps": {
+            "handlers": ["console", "file"],
+            "level": "INFO",
+            "propagate": False,
+        },
+    },
+    "root": {
+        "handlers": ["console", "file"],
+        "level": "WARNING",
+    },
+}
+# END HMDBAR DJANGO FILE LOGGING
+
+# BEGIN HMDB AUDITLOG INSTALLATION V1
+# The audit app is first-party and has no third-party dependencies.
+INSTALLED_APPS = list(INSTALLED_APPS)
+_AUDIT_APP = "apps.auditlog.apps.AuditlogConfig"
+if _AUDIT_APP not in INSTALLED_APPS:
+    INSTALLED_APPS.append(_AUDIT_APP)
+
+# Added at the end so AuthenticationMiddleware has already populated request.user.
+MIDDLEWARE = list(MIDDLEWARE)
+_AUDIT_MIDDLEWARE = "apps.auditlog.middleware.AuditLogMiddleware"
+if _AUDIT_MIDDLEWARE not in MIDDLEWARE:
+    MIDDLEWARE.append(_AUDIT_MIDDLEWARE)
+
+# Forwarded client IPs are trusted only when the direct peer is in this list.
+AUDIT_TRUSTED_PROXY_CIDRS = list(globals().get("AUDIT_TRUSTED_PROXY_CIDRS", []))
+AUDIT_LOG_HTTP_MUTATIONS = bool(globals().get("AUDIT_LOG_HTTP_MUTATIONS", True))
+AUDIT_TRACK_READ_ACTIONS = bool(globals().get("AUDIT_TRACK_READ_ACTIONS", True))
+# END HMDB AUDITLOG INSTALLATION V1

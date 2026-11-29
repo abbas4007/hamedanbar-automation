@@ -1,0 +1,23 @@
+{% extends "secretariat/base.html" %}
+{% block title %}کارتابل گردش کار{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div><h1 class="h4 mb-1">کارتابل گردش کار</h1><p class="text-muted mb-0">مراحلی که در حال حاضر مسئول رسیدگی به آن‌ها هستید</p></div>
+    <a class="btn btn-outline-secondary" href="{% url 'secretariat:dashboard' %}">بازگشت به داشبورد</a>
+</div>
+<div class="card"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
+<thead><tr><th>شماره ثبت</th><th>موضوع</th><th>مرحله</th><th>گیرنده</th><th>زمان ارجاع</th><th></th></tr></thead>
+<tbody>
+{% for delivery in page_obj %}
+<tr>
+<td class="text-nowrap">{{ delivery.letter.registration_number|default:"—" }}</td>
+<td>{{ delivery.letter.subject }}</td>
+<td>{% with run=delivery.current_workflow_runs.first %}{% if run and run.current_stage %}{{ run.current_stage.name }}{% else %}—{% endif %}{% endwith %}</td>
+<td>{{ delivery.recipient_unit|default:delivery.recipient_user }}</td>
+<td class="text-nowrap">{{ delivery.sent_at|date:"Y/m/d H:i" }}</td>
+<td class="text-nowrap"><a class="btn btn-sm btn-primary" href="{% url 'secretariat:delivery_detail' delivery.pk %}">مشاهده و اقدام</a></td>
+</tr>
+{% empty %}<tr><td colspan="6" class="text-center text-muted py-5">در حال حاضر مرحله‌ای برای رسیدگی به شما تخصیص داده نشده است.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% include "secretariat/_pagination.html" with pagination_label="صفحه‌بندی کارتابل گردش کار" %}
+{% endblock %}

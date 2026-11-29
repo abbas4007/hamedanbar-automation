@@ -1,0 +1,50 @@
+{% extends "accounts/staff_management_base.html" %}
+{% block title %}تنظیم گردش کار | سامانه ابلاغ کانون{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-1">تنظیم گردش کار دبیرخانه</h1>
+        <p class="text-muted mb-0">تعریف چند گردش کار برای هر نوع نامه؛ واحدها و کارکنان از ساختار سازمانی پویا انتخاب می‌شوند و نسخه‌های منتشرشده قابل بازنویسی نیستند.</p>
+    </div>
+    <a class="btn btn-primary" href="{% url 'secretariat:workflow_create' %}">ایجاد گردش کار جدید</a>
+</div>
+<div class="surface p-3 p-lg-4">
+    {% if definitions %}
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead><tr><th>عنوان</th><th>کانون</th><th>نوع نامه</th><th>کلید</th><th>پیش‌فرض</th><th>نسخه فعال</th><th>وضعیت</th><th></th></tr></thead>
+                <tbody>
+                {% for definition in definitions %}
+                    <tr>
+                        <td class="fw-semibold">{{ definition.name }}</td>
+                        <td>{{ definition.association.name }}</td>
+                        <td>{{ definition.get_direction_display }}</td>
+                        <td>{{ definition.selection_key|default:"—" }}</td>
+                        <td>{% if definition.is_default %}<span class="role-chip">پیش‌فرض</span>{% else %}—{% endif %}</td>
+                        <td>
+                            {% for version in definition.versions.all %}
+                                {% if version.status == "active" %}<span class="role-chip">نسخه {{ version.version_number }}</span>{% endif %}
+                            {% empty %}<span class="text-muted">ندارد</span>{% endfor %}
+                        </td>
+                        <td>
+                            {% if definition.is_enabled %}<span class="status-chip status-active">فعال</span>
+                            {% else %}<span class="status-chip status-inactive">غیرفعال</span>{% endif %}
+                        </td>
+                        <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{% url 'secretariat:workflow_detail' definition.pk %}">مدیریت نسخه‌ها</a></td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="text-center py-5">
+            <div class="fw-semibold mb-2">هنوز گردش کاری تعریف نشده است.</div>
+            <p class="text-muted">برای شروع، نوع نامه و کانون را انتخاب و نسخه اولیه را ایجاد کنید.</p>
+            <a class="btn btn-primary" href="{% url 'secretariat:workflow_create' %}">ایجاد اولین گردش کار</a>
+        </div>
+    {% endif %}
+</div>
+<div class="alert alert-info mt-3 mb-0">
+    <strong>نکته:</strong> در این مرحله، نسخه فعال هنگام ثبت نامه به‌عنوان نسخه مبنا ذخیره می‌شود. اتصال اقدام‌های تأیید، رد و ارجاع به اجرای مرحله‌ای در گام اجرایی بعدی انجام می‌شود.
+</div>
+{% endblock %}

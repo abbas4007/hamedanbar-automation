@@ -1,0 +1,44 @@
+{% load pagination_tags %}
+{% if page_obj and page_obj.paginator.num_pages > 1 %}
+    {% with active_page_param=page_param|default:"page" %}
+        <nav class="pagination-bar my-3" aria-label="{{ pagination_label|default:'صفحه‌بندی' }}">
+            <div class="pagination-summary">
+                نمایش <strong>{{ page_obj.start_index }}</strong> تا
+                <strong>{{ page_obj.end_index }}</strong> از
+                <strong>{{ page_obj.paginator.count }}</strong>
+                <span class="d-block d-sm-inline ms-sm-2">صفحه <strong>{{ page_obj.number }}</strong> از <strong>{{ page_obj.paginator.num_pages }}</strong></span>
+            </div>
+            <div class="pagination-controls d-flex flex-wrap align-items-center">
+                {% if page_obj.has_previous %}
+                    {% pagination_url request 1 active_page_param as first_page_url %}
+                    {% pagination_url request page_obj.previous_page_number active_page_param as previous_page_url %}
+                    <a class="btn btn-sm btn-outline-secondary" href="{{ first_page_url }}" aria-label="صفحه اول">اول</a>
+                    <a class="btn btn-sm btn-outline-secondary" href="{{ previous_page_url }}" rel="prev">قبلی</a>
+                {% else %}
+                    <span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">اول</span>
+                    <span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">قبلی</span>
+                {% endif %}
+                {% pagination_page_items page_obj as pagination_items %}
+                {% for item in pagination_items %}
+                    {% if item.is_ellipsis %}
+                        <span class="px-1 text-muted" aria-hidden="true">…</span>
+                    {% elif item.number == page_obj.number %}
+                        <span class="btn btn-sm btn-primary" aria-current="page">{{ item.number }}</span>
+                    {% else %}
+                        {% pagination_url request item.number active_page_param as numbered_page_url %}
+                        <a class="btn btn-sm btn-outline-secondary" href="{{ numbered_page_url }}" aria-label="صفحه {{ item.number }}">{{ item.number }}</a>
+                    {% endif %}
+                {% endfor %}
+                {% if page_obj.has_next %}
+                    {% pagination_url request page_obj.next_page_number active_page_param as next_page_url %}
+                    {% pagination_url request page_obj.paginator.num_pages active_page_param as last_page_url %}
+                    <a class="btn btn-sm btn-outline-secondary" href="{{ next_page_url }}" rel="next">بعدی</a>
+                    <a class="btn btn-sm btn-outline-secondary" href="{{ last_page_url }}" aria-label="صفحه آخر">آخر</a>
+                {% else %}
+                    <span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">بعدی</span>
+                    <span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">آخر</span>
+                {% endif %}
+            </div>
+        </nav>
+    {% endwith %}
+{% endif %}

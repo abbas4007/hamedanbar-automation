@@ -1,0 +1,38 @@
+در apps/secretariat/urls.py:
+
+1) کنار import فعلی اضافه کن:
+from . import member_delivery_views
+
+2) داخل urlpatterns اضافه کن:
+path(
+    "deliveries/<int:pk>/send-to-member/",
+    member_delivery_views.send_to_member,
+    name="send_to_member",
+),
+
+در apps/secretariat/views.py، داخل context تابع delivery_detail این کلید را اضافه کن:
+
+"can_send_to_member": (
+    can_manage
+    and delivery.recipient_unit_id is not None
+    and delivery.recipient_unit.code.casefold() == "secretariat"
+    and delivery.letter.status == Letter.Status.REGISTERED
+    and delivery.status not in {
+        Delivery.Status.COMPLETED,
+        Delivery.Status.RETURNED,
+        Delivery.Status.CANCELED,
+    }
+    and not is_tracking_only
+),
+
+نکته: متغیرهای can_manage و is_tracking_only در نسخه فعلی delivery_detail موجودند.
+
+در apps/secretariat/templates/secretariat/delivery_detail.html، داخل نوار عملیات (action-bar)، در بخش عملیات کاربران مجاز اضافه کن:
+
+{% if can_send_to_member %}
+    <a class="btn btn-warning" href="{% url 'secretariat:send_to_member' delivery.pk %}">
+        ارسال ابلاغ به وکیل
+    </a>
+{% endif %}
+
+این لینک را فقط در نمای کاربری که می‌تواند مدیریت ارجاع را انجام دهد قرار بده.

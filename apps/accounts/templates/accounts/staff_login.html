@@ -1,0 +1,72 @@
+{% extends 'accounts/auth_base.html' %}
+{% block title %}ورود کارکنان و مدیران | سامانه ابلاغ کانون{% endblock %}
+{% block staff_tab_active %}active{% endblock %}
+{% block auth_content %}
+    <div class="auth-heading">
+        <h1>ورود کارکنان و مدیران</h1>
+        <p>برای ورود به بخش مدیریتی سامانه، اطلاعات حساب سازمانی خود را وارد کنید.</p>
+    </div>
+
+    <form method="post" action="{% url 'accounts:staff_login' %}" autocomplete="on">
+        {% csrf_token %}
+        {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+
+        <div class="mb-3">
+            <label class="form-label" for="staffUsername">نام کاربری</label>
+            <div class="input-group input-group-lg auth-input">
+                <span class="input-group-text"><i class="fa-solid fa-user" aria-hidden="true"></i></span>
+                <input id="staffUsername" class="form-control" name="username" type="text"
+                       value="{{ username|default:'' }}" autocomplete="username"
+                       placeholder="نام کاربری سازمانی" required autofocus>
+            </div>
+        </div>
+
+        <div class="mb-2">
+            <label class="form-label" for="staffPassword">رمز عبور</label>
+            <div class="input-group input-group-lg auth-input">
+                <span class="input-group-text"><i class="fa-solid fa-lock" aria-hidden="true"></i></span>
+                <input id="staffPassword" class="form-control" name="password" type="password"
+                       autocomplete="current-password" placeholder="رمز عبور" required>
+                <button class="password-toggle" type="button" id="toggleStaffPassword"
+                        aria-label="نمایش رمز عبور" aria-pressed="false">
+                    <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
+        <div class="d-flex justify-content-end mb-3">
+            <a href="{% url 'accounts:staff_password_reset_request' %}"
+               class="small text-decoration-none">
+                رمز عبور را فراموش کرده‌اید؟
+            </a>
+        </div>
+        <div class="auth-hint">
+            <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+            <span>این مسیر مخصوص کارکنان و مدیران کانون است. حساب وکلا از طریق ورود با شماره موبایل و رمز یک‌بارمصرف استفاده می‌شود.</span>
+        </div>
+
+        <button class="btn btn-auth w-100 mt-4" type="submit">
+            ورود به پنل سازمانی
+            <i class="fa-solid fa-arrow-left me-2" aria-hidden="true"></i>
+        </button>
+    </form>
+{% endblock %}
+
+{% block extra_js %}
+    <script>
+        (function () {
+            const button = document.getElementById('toggleStaffPassword');
+            const input = document.getElementById('staffPassword');
+            if (!button || !input) return;
+
+            button.addEventListener('click', function () {
+                const show = input.type === 'password';
+                input.type = show ? 'text' : 'password';
+                button.setAttribute('aria-pressed', String(show));
+                button.setAttribute('aria-label', show ? 'پنهان کردن رمز عبور' : 'نمایش رمز عبور');
+                button.innerHTML = show
+                    ? '<i class="fa-regular fa-eye-slash" aria-hidden="true"></i>'
+                    : '<i class="fa-regular fa-eye" aria-hidden="true"></i>';
+            });
+        })();
+    </script>
+{% endblock %}

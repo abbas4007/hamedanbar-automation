@@ -1,0 +1,41 @@
+{% extends "secretariat/base.html" %}
+{% load jalali_tags %}
+
+{% block title %}پیش‌نویس‌های من | دبیرخانه{% endblock %}
+{% block breadcrumb %}پیش‌نویس‌های من{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div>
+        <div class="eyebrow"><span class="eyebrow-dot"></span> مکاتبات من</div>
+        <h1 class="page-title">پیش‌نویس‌های من</h1>
+        <p class="page-subtitle">تمام نامه‌هایی که توسط حساب شما ایجاد شده و هنوز ثبت نهایی نشده‌اند.</p>
+    </div>
+    <a class="btn btn-primary" href="{% url 'secretariat:letter_create' %}">ایجاد پیش‌نویس جدید</a>
+</section>
+<section class="card app-card">
+    <div class="card-header section-card-header">
+        <div><span class="section-kicker">فهرست مکاتبات</span><h2 class="section-title">پیش‌نویس‌های ثبت‌نشده</h2></div>
+        <span class="small text-muted">{{ page_obj.paginator.count }} مورد</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table app-table align-middle mb-0">
+            <thead><tr><th>موضوع نامه</th><th>نوع نامه</th><th>کانون</th><th>زمان ایجاد</th><th class="text-end">عملیات</th></tr></thead>
+            <tbody>
+                {% for letter in page_obj %}
+                    <tr>
+                        <td><span class="table-primary-text">{{ letter.subject }}</span></td>
+                        <td>{{ letter.get_direction_display }}</td>
+                        <td>{{ letter.association.name }}</td>
+                        <td class="text-nowrap">{{ letter.created_at|jalali_datetime }}</td>
+                        <td class="text-end"><a class="btn btn-sm btn-soft-primary" href="{% url 'secretariat:letter_detail' letter.pk %}">ادامه و تکمیل</a></td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="5"><div class="empty-state"><strong>پیش‌نویسی وجود ندارد</strong><span>پیش‌نویس‌های جدیدی که ایجاد کنید در این صفحه نمایش داده می‌شوند.</span></div></td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% include "secretariat/_pagination.html" with pagination_label="صفحه‌بندی پیش‌نویس‌های من" %}
+{% endblock %}

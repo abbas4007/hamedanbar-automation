@@ -1,0 +1,54 @@
+{% extends "members/lawyer_portal_base.html" %}
+{% load static jalali_tags %}
+
+{% block title %}اعلان‌های من | کارتابل وکیل{% endblock %}
+{% block breadcrumb %}اعلان‌های من{% endblock %}
+
+{% block content %}
+<section class="member-notifications-page">
+    <div class="member-notifications-heading">
+        <div>
+            <span class="member-notifications-eyebrow">به‌روزرسانی‌های سامانه</span>
+            <h1>اعلان‌های من</h1>
+            <p>ابلاغ‌های جدید و تغییر وضعیت درخواست‌های خود را اینجا دنبال کنید.</p>
+        </div>
+        {% if unread_count %}
+            <form method="post" action="{% url 'accounts:lawyer_notifications_mark_all_read' %}">
+                {% csrf_token %}
+                <button class="member-notifications-mark-all" type="submit">خواندن همه اعلان‌ها</button>
+            </form>
+        {% endif %}
+    </div>
+
+    <div class="member-notifications-summary">
+        <span class="member-notifications-summary-icon" aria-hidden="true">◉</span>
+        <span><strong>{{ unread_count }}</strong> اعلان خوانده‌نشده</span>
+    </div>
+
+    <div class="member-notifications-list">
+        {% for notification in page_obj %}
+            <a class="member-notification-card {% if not notification.is_read %}is-unread{% endif %}"
+               href="{% url 'accounts:lawyer_notification_open' notification.pk %}">
+                <span class="member-notification-card-icon" aria-hidden="true">
+                    {% if notification.delivery_id %}▤{% else %}✉{% endif %}
+                </span>
+                <span class="member-notification-card-copy">
+                    <strong>{{ notification.title }}</strong>
+                    {% if notification.message %}<span>{{ notification.message }}</span>{% endif %}
+                    <small>{{ notification.created_at|jalali_format:"Y/m/d - H:i" }}</small>
+                </span>
+                {% if not notification.is_read %}<span class="member-notification-unread-dot" aria-label="خوانده‌نشده"></span>{% endif %}
+                <span class="member-notification-arrow" aria-hidden="true">←</span>
+            </a>
+        {% empty %}
+            <div class="member-notifications-empty">
+                <span aria-hidden="true">♧</span>
+                <strong>فعلاً اعلانی ندارید</strong>
+                <p>هر زمان ابلاغ جدیدی برای شما ثبت شود یا وضعیت درخواستتان تغییر کند، اینجا باخبر می‌شوید.</p>
+            </div>
+        {% endfor %}
+    </div>
+
+    {% include "secretariat/_pagination.html" with pagination_label="صفحه‌بندی اعلان‌های وکیل" %}
+</section>
+{% endblock %}

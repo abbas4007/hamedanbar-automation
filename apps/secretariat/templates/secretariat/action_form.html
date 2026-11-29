@@ -1,0 +1,146 @@
+{% extends 'secretariat/base.html' %}
+{% block title %}{{ title }} | سامانه ابلاغ{% endblock %}
+{% block breadcrumb %}عملیات گردش نامه{% endblock %}
+{% block content %}
+<section class="page-heading">
+    <div>
+        <div class="eyebrow"><span class="eyebrow-dot"></span> عملیات گردش نامه</div>
+        <h1 class="page-title">{{ title }}</h1>
+        <p class="page-subtitle">اطلاعات عملیات را با دقت تکمیل و سپس ثبت کنید.</p>
+        {% if form.registration_number %}<div class="alert alert-info py-2 small">شماره ثبت دبیرخانه هنگام ثبت نهایی به‌صورت خودکار توسط سامانه صادر می‌شود.</div><!-- SECRETARIAT_AUTO_REGISTRY_V4_NOTICE -->{% endif %}
+        {% if show_last_registered_number %}
+            <div class="small mt-2"><span class="text-muted">آخرین شماره ثبت‌شده در دفتر {{ letter_direction_label }}:</span> <strong>{{ last_registered_number|default:"هنوز نامه‌ای ثبت نشده" }}</strong></div>
+        {% endif %}
+    </div>
+    <a class="btn btn-outline-secondary" href="{{ cancel_url }}">بازگشت</a>
+</section>
+<form method="post" class="card app-card form-card narrow-form">
+    {% csrf_token %}
+    <div class="card-header section-card-header"><div><span class="section-kicker">فرم عملیاتی</span><h2 class="section-title">اطلاعات موردنیاز</h2></div></div>
+    <div class="card-body p-4">
+        {% if form.non_field_errors %}<div class="alert alert-danger form-alert">{{ form.non_field_errors }}</div>{% endif %}
+        {% for field in form %}
+            {% if field.name != "has_previous_correspondence" and field.name != "previous_letter_direction" and field.name != "previous_letter_id" %}
+            <div class="form-field-block">
+                <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %}<span class="required-mark"> *</span>{% endif %}</label>
+                {{ field }}
+                {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+                {% for error in field.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+            </div>
+            {% endif %}
+        {% endfor %}
+        {% if show_letter_history_fields %}
+            <section class="mt-4 border rounded-3 p-3" id="previous-letter-history-box" data-search-url="{% url 'secretariat:letter_history_search' %}" data-association-id="{{ letter_association_id }}">
+                <div class="form-check mb-3">
+                    {{ form.has_previous_correspondence }}
+                    <label class="form-check-label fw-semibold" for="{{ form.has_previous_correspondence.id_for_label }}">{{ form.has_previous_correspondence.label }}</label>
+                    {% for error in form.has_previous_correspondence.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+                </div>
+                <div id="previous-letter-fields" hidden>
+                    <div class="row g-3">
+                        <div class="col-12 col-md-4">
+                            <label class="form-label" for="{{ form.previous_letter_direction.id_for_label }}">{{ form.previous_letter_direction.label }}</label>
+                            {{ form.previous_letter_direction }}
+                            {% for error in form.previous_letter_direction.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+                        </div>
+                        <div class="col-12 col-md-8">
+                            <label class="form-label" for="previous-letter-search">پیروی نامه</label>
+                            <input type="search" class="form-control" id="previous-letter-search" placeholder="شماره ثبت یا موضوع نامه پیروی را جستجو کنید..." autocomplete="off" disabled>
+                            {{ form.previous_letter_id }}
+                            {% for error in form.previous_letter_id.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+                            <div id="previous-letter-results" class="list-group mt-2" role="listbox" aria-label="نتایج جستجوی نامه سابقه"></div>
+                            <div id="previous-letter-selected" class="form-text mt-2" aria-live="polite">هنوز نامه‌ای انتخاب نشده است.</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        {% endif %}
+    </div>
+    <div class="card-footer form-footer"><span class="form-footer-note">عملیات پس از ثبت در تاریخچه نامه ذخیره می‌شود.</span><div class="d-flex gap-2"><a class="btn btn-light" href="{{ cancel_url }}">انصراف</a><button class="btn btn-primary" type="submit">ثبت عملیات</button></div></div>
+</form>
+
+{% if show_letter_history_fields %}
+<script>
+(function () {
+    const box = document.getElementById("previous-letter-history-box");
+    if (!box) return;
+    const hasHistory = document.getElementById("id_has_previous_correspondence");
+    const direction = document.getElementById("id_previous_letter_direction");
+    const associationId = box.dataset.associationId;
+    const search = document.getElementById("previous-letter-search");
+    const hiddenId = document.getElementById("id_previous_letter_id");
+    const results = document.getElementById("previous-letter-results");
+    const selected = document.getElementById("previous-letter-selected");
+    const endpoint = box.dataset.searchUrl;
+    let debounceTimer = null;
+    let requestNumber = 0;
+
+    function clearSelection(message) {
+        hiddenId.value = "";
+        selected.textContent = message || "هنوز نامه‌ای انتخاب نشده است.";
+    }
+    function renderResults(items) {
+        results.replaceChildren();
+        if (!items.length) {
+            const empty = document.createElement("div");
+            empty.className = "list-group-item text-muted small";
+            empty.textContent = "نامه‌ای با این مشخصات پیدا نشد.";
+            results.appendChild(empty);
+            return;
+        }
+        items.forEach((item) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "list-group-item list-group-item-action";
+            button.textContent = item.label;
+            button.addEventListener("click", () => {
+                hiddenId.value = String(item.id);
+                search.value = item.label;
+                selected.textContent = "پیروی از نامه " + item.direction_label + " انتخاب شد.";
+                results.replaceChildren();
+            });
+            results.appendChild(button);
+        });
+    }
+    async function searchLetters() {
+        const term = search.value.trim();
+        hiddenId.value = "";
+        if (!hasHistory.checked || !direction.value || term.length < 2) {
+            results.replaceChildren();
+            if (term.length > 0 && term.length < 2) selected.textContent = "برای جستجو حداقل دو نویسه وارد کنید.";
+            return;
+        }
+        const currentRequest = ++requestNumber;
+        const params = new URLSearchParams({association_id: associationId, direction: direction.value, q: term});
+        try {
+            const response = await fetch(endpoint + "?" + params.toString(), {headers: {"Accept": "application/json"}, credentials: "same-origin"});
+            if (!response.ok) throw new Error("search failed");
+            const data = await response.json();
+            if (currentRequest === requestNumber) renderResults(data.results || []);
+        } catch (_error) {
+            if (currentRequest === requestNumber) {
+                results.replaceChildren();
+                selected.textContent = "جستجوی نامه با خطا مواجه شد؛ دوباره تلاش کنید.";
+            }
+        }
+    }
+    function refresh() {
+        const enabled = hasHistory.checked;
+        document.getElementById("previous-letter-fields").hidden = !enabled;
+        direction.disabled = !enabled;
+        search.disabled = !enabled || !direction.value;
+        if (!enabled) {
+            direction.value = ""; search.value = ""; results.replaceChildren(); clearSelection();
+        }
+    }
+    hasHistory.addEventListener("change", refresh);
+    direction.addEventListener("change", () => {clearSelection(); search.value = ""; results.replaceChildren(); search.disabled = !direction.value;});
+    search.addEventListener("input", () => {
+        clearSelection("برای ثبت، یکی از نتایج جستجو را انتخاب کنید.");
+        clearTimeout(debounceTimer); debounceTimer = setTimeout(searchLetters, 300);
+    });
+    refresh();
+})();
+</script>
+{% endif %}
+{% endblock %}

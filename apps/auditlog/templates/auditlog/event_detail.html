@@ -1,0 +1,58 @@
+{% load auditlog_dates %}
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>جزئیات رویداد ممیزی | کانون وکلا</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root{--navy:#17324f;--navy2:#244765;--gold:#c5a35b;--ink:#1d2939;--muted:#66758a;--line:#e4eaf1;--paper:#f3f6fa;--green:#147d55;--red:#b42318;--amber:#946200;--blue:#315b86;--shadow:0 8px 26px rgba(23,50,79,.055);--font: 'Vazirmatn', Tahoma, sans-serif;}
+    *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.9}
+    a{color:inherit;text-decoration:none}.top{color:white;background:linear-gradient(115deg,#142b45,#244765);padding:17px clamp(16px,3vw,38px);border-bottom:3px solid var(--gold)}.top-inner{max-width:1200px;margin:auto;display:flex;justify-content:space-between;align-items:center;gap:14px}.top h1{font-size:19px;font-weight:800;margin:0}.top p{font-size:13px;color:#d5dfeb;margin:2px 0 0}.back{color:white;border:1px solid #ffffff55;padding:8px 14px;border-radius:9px;font-size:13px;font-weight:700;white-space:nowrap}.back:hover{background:#ffffff16}
+    main{max-width:1200px;margin:26px auto 42px;padding:0 18px}.hero,.section{background:white;border:1px solid var(--line);border-radius:15px;box-shadow:var(--shadow);margin-bottom:17px;overflow:hidden}.hero{padding:21px 23px}.hero h2{margin:0;color:var(--navy);font-size:19px;font-weight:800;display:flex;align-items:center;flex-wrap:wrap;gap:11px}.hero .summary{margin:7px 0 0;color:var(--muted);font-size:14px}.event-id{display:inline-block;margin-top:11px;color:#53657c;font:12px Consolas,monospace;direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere}
+    .pill{display:inline-flex;align-items:center;border-radius:30px;padding:3px 11px;font-size:12px;font-weight:800;background:#edf3f9;color:var(--navy)}.success{background:#e9f7ef;color:var(--green)}.failure{background:#fff0ef;color:var(--red)}.partial{background:#fff7e6;color:var(--amber)}.info{background:#eef4fb;color:var(--blue)}
+    .section h3{margin:0;padding:14px 19px;border-bottom:1px solid var(--line);color:var(--navy);font-size:15px;font-weight:800;background:#fbfcfe}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.item{padding:13px 19px;border-bottom:1px solid #edf1f5;min-width:0}.item:nth-child(odd){border-left:1px solid #edf1f5}.label{display:block;color:var(--muted);font-size:12px;font-weight:700;margin-bottom:4px}.value{font-size:14px;overflow-wrap:anywhere}.mono{font-family:Consolas,"Segoe UI",Tahoma,monospace;direction:ltr;unicode-bidi:isolate;display:inline-block;text-align:left;font-size:12px}.date-value{font-size:14px;font-weight:800;color:#34445b;direction:rtl}.json{margin:0;padding:17px 19px;white-space:pre-wrap;overflow-wrap:anywhere;direction:ltr;text-align:left;background:#f7f9fc;color:#26364a;font:13px/1.85 Consolas,monospace;max-height:460px;overflow:auto}.empty{padding:20px;color:var(--muted);font-size:13px}.fields{padding:15px 19px;display:flex;flex-wrap:wrap;gap:9px}.field-chip{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;background:#f4f7fa;border:1px solid var(--line);border-radius:9px;padding:6px 11px;font-size:13px}.field-chip strong{color:var(--navy);font-weight:800}.field-chip code{color:#718096;font:11px Consolas,monospace;direction:ltr;unicode-bidi:isolate}.section-note{padding:11px 19px;border-top:1px solid #edf1f5;color:var(--muted);font-size:12px}
+    @media(max-width:680px){.top-inner{align-items:flex-start;flex-direction:column}.grid{grid-template-columns:1fr}.item:nth-child(odd){border-left:0}main{margin-top:18px;padding:0 12px}.hero{padding:17px}.section h3{padding:12px 15px}}
+  </style>
+</head>
+<body>
+<header class="top"><div class="top-inner"><div><h1>دفتر وقایع سامانه</h1><p>جزئیات رویداد و سوابق قابل حسابرسی</p></div><a class="back" href="{% url 'auditlog:event_list' %}">بازگشت به گزارش‌ها</a></div></header>
+<main>
+  <section class="hero"><h2><span class="mono">{{ event.action }}</span><span class="pill {{ event.result }}">{{ event.get_result_display }}</span></h2><p class="summary">{{ event.summary }}</p><div class="event-id">{{ event.event_id }}</div></section>
+  <section class="section"><h3>مشخصات رویداد</h3><div class="grid">
+    <div class="item"><span class="label">زمان ثبت (شمسی)</span><div class="value date-value">{{ event.created_at|jalali_datetime }}</div></div>
+    <div class="item"><span class="label">منبع</span><div class="value">{{ event.source|default:"—" }}</div></div>
+    <div class="item"><span class="label">دسته‌بندی</span><div class="value">{{ event.audit_category_label|default:event.category|default:"—" }}</div></div>
+    <div class="item"><span class="label">نتیجه</span><div class="value">{{ event.get_result_display }}</div></div>
+  </div></section>
+  <section class="section"><h3>انجام‌دهنده</h3><div class="grid">
+    <div class="item"><span class="label">نام نمایشی</span><div class="value">{{ event.audit_actor_name|default:event.actor_username_snapshot|default:"system" }}</div></div>
+    <div class="item"><span class="label">نام کاربری ثبت‌شده</span><div class="value mono">{{ event.actor_username_snapshot|default:"system" }}</div></div>
+    <div class="item"><span class="label">شناسه کاربر</span><div class="value mono">{{ event.actor_id_snapshot|default:"—" }}</div></div>
+    <div class="item"><span class="label">IP</span><div class="value mono">{{ event.ip_address|default:"—" }}</div></div>
+    <div class="item"><span class="label">منبع IP</span><div class="value">{{ event.ip_source|default:"—" }}</div></div>
+    <div class="item" style="grid-column:1/-1"><span class="label">مرورگر</span><div class="value">{{ event.user_agent|default:"—" }}</div></div>
+  </div></section>
+  <section class="section"><h3>رکورد هدف</h3><div class="grid">
+    <div class="item"><span class="label">برنامه</span><div class="value">{{ event.target_app|default:"—" }}</div></div>
+    <div class="item"><span class="label">مدل</span><div class="value">{{ event.target_model|default:"—" }}</div></div>
+    <div class="item"><span class="label">شناسه رکورد</span><div class="value mono">{{ event.target_object_id|default:"—" }}</div></div>
+    <div class="item"><span class="label">عنوان رکورد</span><div class="value">{{ event.target_label|default:"—" }}</div></div>
+  </div></section>
+  <section class="section"><h3>فیلدهای تغییرکرده</h3>
+    {% if changed_field_items %}<div class="fields">{% for field in changed_field_items %}<span class="field-chip"><strong>{{ field.label }}</strong><code>{{ field.name }}</code></span>{% endfor %}</div>{% else %}<div class="empty">فیلدی برای این رویداد ثبت نشده است.</div>{% endif %}
+    <div class="section-note">نام فیلدهای حساس ثبت می‌شود؛ مقدارهای محرمانه طبق سیاست حفاظت اطلاعات نمایش داده نمی‌شوند.</div>
+  </section>
+  <section class="section"><h3>جزئیات تغییرات پالایش‌شده</h3><pre class="json">{{ changes_json }}</pre></section>
+  <section class="section"><h3>اطلاعات تکمیلی پالایش‌شده</h3><pre class="json">{{ metadata_json }}</pre></section>
+  <section class="section"><h3>درخواست HTTP</h3><div class="grid">
+    <div class="item"><span class="label">روش</span><div class="value mono">{{ event.http_method|default:"—" }}</div></div>
+    <div class="item"><span class="label">نام مسیر</span><div class="value mono">{{ event.route_name|default:"—" }}</div></div>
+    <div class="item" style="grid-column:1/-1"><span class="label">مسیر درخواست</span><div class="value mono">{{ event.request_path|default:"—" }}</div></div>
+    <div class="item" style="grid-column:1/-1"><span class="label">شناسه درخواست</span><div class="value mono">{{ event.request_id|default:"—" }}</div></div>
+  </div></section>
+</main>
+</body></html>

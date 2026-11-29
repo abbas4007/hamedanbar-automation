@@ -1,0 +1,123 @@
+{% extends "secretariat/base.html" %}
+{% block title %}{{ page_title }} | سامانه ابلاغ کانون{% endblock %}
+{% block breadcrumb %}مدیریت انواع درخواست{% endblock %}
+{% block extra_css %}
+<style>
+    .editor-section{border:1px solid #e5ebf1;border-radius:15px;padding:18px;background:#fff;margin-bottom:16px}
+    .editor-section h2{font-size:1.02rem;font-weight:800;color:#174a6e;margin-bottom:14px}
+    .field-row{border:1px solid #e3eaf0;border-radius:12px;padding:14px;background:#f9fbfd;margin-bottom:10px}
+    .field-row-grid{display:grid;grid-template-columns:1.1fr 1.4fr 1fr auto;gap:10px;align-items:end}
+    .field-row .form-control,.field-row .form-select{min-height:40px}
+    .field-options{margin-top:10px}
+    .field-options[hidden]{display:none!important}
+    .token-note{background:#f4f7fb;border:1px dashed #cbd7e3;border-radius:10px;padding:12px;color:#526174;font-size:.88rem;line-height:2}
+    @media(max-width:767px){.field-row-grid{grid-template-columns:1fr 1fr}.field-row-grid .field-remove{grid-column:1/-1}}
+</style>
+{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div><div class="small text-muted mb-1"><a href="{% url 'secretariat:online_request_template_list' %}" class="text-decoration-none">مدیریت انواع درخواست</a> / تنظیم قالب</div><h1 class="h3 fw-bold mb-0">{{ page_title }}</h1></div>
+    <a class="btn btn-outline-secondary" href="{% url 'secretariat:online_request_template_list' %}">بازگشت به فهرست</a>
+</div>
+<form method="post" id="request-template-form" novalidate>
+    {% csrf_token %}{{ form.fields_schema_json }}{{ form.expected_version }}
+    {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+    <section class="editor-section">
+        <h2>مشخصات نوع درخواست</h2>
+        <div class="row g-3">
+            <div class="col-12 col-md-4"><label class="form-label" for="{{ form.title.id_for_label }}">{{ form.title.label }}</label>{{ form.title }}{{ form.title.errors }}</div>
+            <div class="col-12 col-md-4"><label class="form-label" for="{{ form.code.id_for_label }}">{{ form.code.label }}</label>{{ form.code }}{{ form.code.errors }}{% if form.code.help_text %}<div class="form-text">{{ form.code.help_text }}</div>{% endif %}</div>
+            <div class="col-12 col-md-4"><label class="form-label" for="{{ form.category.id_for_label }}">{{ form.category.label }}</label>{{ form.category }}{{ form.category.errors }}</div>
+            <div class="col-12"><label class="form-label" for="{{ form.description.id_for_label }}">{{ form.description.label }}</label>{{ form.description }}{{ form.description.errors }}</div>
+            <div class="col-12 col-md-8"><label class="form-label" for="{{ form.default_subject.id_for_label }}">{{ form.default_subject.label }}</label>{{ form.default_subject }}{{ form.default_subject.errors }}</div>
+            <div class="col-6 col-md-2"><label class="form-label" for="{{ form.sort_order.id_for_label }}">{{ form.sort_order.label }}</label>{{ form.sort_order }}{{ form.sort_order.errors }}</div>
+            <div class="col-6 col-md-2 d-flex align-items-end pb-2"><div class="form-check">{{ form.is_active }}<label class="form-check-label" for="{{ form.is_active.id_for_label }}">{{ form.is_active.label }}</label></div></div>
+        </div>
+    </section>
+    <section class="editor-section">
+        <h2>متن رسمی درخواست</h2>
+        <label class="form-label" for="{{ form.body_template.id_for_label }}">{{ form.body_template.label }}</label>
+        {{ form.body_template }}{{ form.body_template.errors }}
+        <div class="token-note mt-3">برای درج اطلاعات وکیل از متغیرها استفاده کن: <code>[[member.full_name]]</code> نام و نام خانوادگی، <code>[[member.license_number]]</code> شماره پروانه، <code>[[member.national_code]]</code> کد ملی، <code>[[member.mobile]]</code> همراه، <code>[[today]]</code> تاریخ روز و <code>[[field:field_name]]</code> پاسخ یکی از فیلدهای فرم.</div>
+    </section>
+    <section class="editor-section">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><div><h2 class="mb-1">فیلدهای اختصاصی فرم</h2><div class="small text-muted">برای هر فیلد نام فنی انگلیسی، عنوان فارسی، نوع و وضعیت اجباری را مشخص کن.</div></div><button class="btn btn-sm btn-outline-primary" type="button" id="add-template-field">افزودن فیلد</button></div>
+        <div id="template-fields-list"></div>
+        {{ form.fields_schema_json.errors }}
+    </section>
+    <section class="editor-section">
+        <h2>مدارک موردنیاز</h2>
+        <label class="form-label" for="{{ form.required_documents_text.id_for_label }}">{{ form.required_documents_text.label }}</label>
+        {{ form.required_documents_text }}{{ form.required_documents_text.errors }}
+    </section>
+    <div class="d-flex flex-wrap gap-2 justify-content-end mb-4"><a class="btn btn-light" href="{% url 'secretariat:online_request_template_list' %}">انصراف</a><button class="btn btn-primary px-4" type="submit">ذخیره قالب</button></div>
+</form>
+{{ form.fields_schema_json.value|default:'[]'|json_script:"initial-template-fields" }}
+{% endblock %}
+{% block extra_js %}
+<script>
+(() => {
+    const form = document.getElementById('request-template-form');
+    const list = document.getElementById('template-fields-list');
+    const hidden = document.getElementById('id_fields_schema_json');
+    const initialNode = document.getElementById('initial-template-fields');
+    if (!form || !list || !hidden) return;
+    const types = [
+        ['text', 'متن کوتاه'], ['textarea', 'متن چندخطی'], ['number', 'عدد'],
+        ['date', 'تاریخ'], ['select', 'فهرست انتخابی'], ['checkbox', 'تأیید / تیک']
+    ];
+    const make = (tag, cls, text) => { const node = document.createElement(tag); if (cls) node.className = cls; if (text !== undefined) node.textContent = text; return node; };
+    const addField = (data = {}) => {
+        const row = make('div', 'field-row');
+        const grid = make('div', 'field-row-grid');
+        const nameWrap = make('div'); nameWrap.append(make('label','form-label','نام فنی انگلیسی'));
+        const name = make('input','form-control'); name.type='text'; name.placeholder='office_address'; name.value=data.name || ''; name.dir='ltr'; name.autocomplete='off'; nameWrap.append(name);
+        const labelWrap = make('div'); labelWrap.append(make('label','form-label','عنوان قابل نمایش'));
+        const label = make('input','form-control'); label.type='text'; label.placeholder='نشانی جدید دفتر'; label.value=data.label || ''; labelWrap.append(label);
+        const typeWrap = make('div'); typeWrap.append(make('label','form-label','نوع فیلد'));
+        const type = make('select','form-select'); types.forEach(([value,caption]) => { const opt=make('option','',caption); opt.value=value; type.append(opt); }); type.value=data.type || 'text'; typeWrap.append(type);
+        const remove = make('button','btn btn-outline-danger field-remove','حذف فیلد'); remove.type='button'; remove.addEventListener('click', () => row.remove());
+        grid.append(nameWrap,labelWrap,typeWrap,remove); row.append(grid);
+        const optionsWrap = make('div','field-options');
+        const optionsLabel = make('label','form-label','گزینه‌ها (هر خط: value|عنوان)'); optionsWrap.append(optionsLabel);
+        const options = make('textarea','form-control'); options.rows=3; options.dir='auto'; options.placeholder='yes|بله\nno|خیر';
+        if (Array.isArray(data.options)) options.value=data.options.map(item => `${item.value}|${item.label}`).join('\n');
+        optionsWrap.append(options); row.append(optionsWrap);
+        const bottom = make('div','form-check mt-2'); const required=make('input','form-check-input'); required.type='checkbox'; required.checked=Boolean(data.required); required.id=`required-${Math.random().toString(36).slice(2)}`;
+        const requiredLabel=make('label','form-check-label','این فیلد اجباری است'); requiredLabel.htmlFor=required.id; bottom.append(required,requiredLabel); row.append(bottom);
+        const updateOptions = () => { optionsWrap.hidden = type.value !== 'select'; }; type.addEventListener('change',updateOptions); updateOptions();
+        row._fieldControls={name,label,type,options,required}; list.append(row);
+    };
+    let initial=[];
+    try {
+        const encoded = initialNode ? JSON.parse(initialNode.textContent || 'null') : null;
+        initial = typeof encoded === 'string' ? JSON.parse(encoded) : encoded;
+        if (!Array.isArray(initial)) initial = JSON.parse(hidden.value || '[]');
+    } catch (_) {
+        try { initial=JSON.parse(hidden.value || '[]'); } catch (_) { initial=[]; }
+    }
+    if (Array.isArray(initial)) initial.forEach(addField);
+    document.getElementById('add-template-field')?.addEventListener('click', () => addField());
+    form.addEventListener('submit', (event) => {
+        const schema=[]; let invalid='';
+        list.querySelectorAll('.field-row').forEach((row) => {
+            const c=row._fieldControls; if (!c) return;
+            const name=c.name.value.trim(); const label=c.label.value.trim(); const type=c.type.value;
+            if (!name && !label) return;
+            if (!/^[a-z][a-z0-9_]{0,39}$/.test(name)) invalid='نام فنی هر فیلد باید با حرف کوچک انگلیسی شروع شود و فقط حروف کوچک، عدد و زیرخط داشته باشد.';
+            if (!label) invalid='عنوان فارسی هر فیلد را وارد کن.';
+            const item={name,label,type,required:c.required.checked};
+            if (type==='select') {
+                item.options=c.options.value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>{const i=line.indexOf('|');return i<0?{value:line,label:line}:{value:line.slice(0,i).trim(),label:line.slice(i+1).trim()};});
+                if (!item.options.length || item.options.some(option=>!option.value || !option.label)) invalid='برای فیلد انتخابی، گزینه‌ها را با قالب value|عنوان و هر گزینه در یک خط بنویس.';
+            }
+            schema.push(item);
+        });
+        const names=schema.map(item=>item.name); if (new Set(names).size!==names.length) invalid='نام فنی فیلدها نباید تکراری باشد.';
+        if (invalid) { event.preventDefault(); let error=document.getElementById('builder-error'); if(!error){error=make('div','alert alert-danger');error.id='builder-error';list.before(error);} error.textContent=invalid; error.scrollIntoView({behavior:'smooth',block:'center'}); return; }
+        const error=document.getElementById('builder-error'); if(error) error.remove();
+        hidden.value=JSON.stringify(schema);
+    });
+})();
+</script>
+{% endblock %}

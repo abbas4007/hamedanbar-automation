@@ -1,0 +1,981 @@
+from pathlib import Path
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied, SuspiciousFileOperation, ValidationError
+from django.core.paginator import Paginator
+from django.db import IntegrityError
+from django.db.models import Q
+from django.http import FileResponse, Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.views.decorators.http import require_POST
+
+from apps.accounts.managers import EMPLOYEES_GROUP_NAME, MANAGERS_GROUP_NAME
+from apps.members.models import MemberProfile
+from apps.members.utils import member_profile_search_q
+from apps.organizations.models import StaffMembership, UnitAssignment
+from apps.organizations.permissions import has_active_unit_role
+
+from .forms import (
+    AssignDeliveryForm,
+    LetterContentUpdateForm,
+    LetterDraftForm,
+    LetterIntakeForm,
+    RegistrationForm,
+    ReturnDeliveryForm,
+    RouteDeliveryForm,
+)
+from .models import Delivery, Letter
+from .rich_text import sanitize_rich_html
+from .services import (
+    assign_delivery_to_employee,
+    complete_delivery,
+    get_attachment_download_target,
+    create_draft_letter,
+    create_register_and_route_letter,
+    mark_delivery_received,
+    mark_delivery_viewed,
+    record_attachment_download,
+    register_letter,
+    return_delivery,
+    route_delivery_to_unit,
+    start_delivery_work,
+    upload_letter_attachments,
+    update_letter_content,
+)
+
+
+def _active_memberships(user):
+    return StaffMembership.objects.filter(
+        user=user,
+        status=StaffMembership.Status.ACTIVE,
+        ended_at__isnull=True,
+        association__is_active=True,
+    ).select_related("association")
+
+
+def _active_assignments(user):
+    return UnitAssignment.objects.filter(
+        membership__in=_active_memberships(user),
+        is_active=True,
+        ended_at__isnull=True,
+        unit__is_active=True,
+        unit__association__is_active=True,
+    ).select_related("unit", "unit__association", "membership")
+
+
+def _require_active_staff(user):
+    if not getattr(user, "is_active", False):
+        raise PermissionDenied("حساب کاربری فعال نیست.")
+    if MemberProfile.objects.filter(user_id=user.pk).exists():
+        raise PermissionDenied("حساب وکیل یا کارآموز به کارتابل کارکنان دسترسی ندارد.")
+    if not user.groups.filter(name__in=(EMPLOYEES_GROUP_NAME, MANAGERS_GROUP_NAME)).exists():
+        raise PermissionDenied("حساب شما در گروه کارکنان یا مدیران قرار ندارد.")
+    if not _active_memberships(user).exists():
+        raise PermissionDenied("حساب شما همکاری فعال با کانون ندارد.")
+
+
+def _visible_deliveries(user):
+    """Deliveries addressed to the user's units or directly to the user.
+
+    Unit letters are visible to all active members of the recipient unit.
+    Individual assignments are visible only to their exact recipient and only
+    while that user remains assigned to the parent unit context. The legacy
+    confidentiality column is not used by the current workflow.
+    """
+    assignments = _active_assignments(user)
+    unit_ids = assignments.values_list("unit_id", flat=True)
+
+    return Delivery.objects.filter(
+        Q(recipient_unit_id__in=unit_ids)
+        | Q(
+            recipient_user_id=user.pk,
+            parent_delivery__recipient_unit_id__in=unit_ids,
+        )
+    ).select_related(
+        "letter",
+        "letter__association",
+        "recipient_unit",
+        "recipient_user",
+        "assigned_by",
+        "parent_delivery",
+    ).distinct()
+
+
+
+def _visible_delivery_details(user):
+    """Deliveries the user may inspect, including records they issued.
+
+    Issued records are restricted to associations in which the user still
+    has an active staff membership. This does not add those records to inbox.
+    """
+    association_ids = _active_memberships(user).values_list(
+        "association_id",
+        flat=True,
+    )
+
+    visible_deliveries = _visible_deliveries(user).distinct()
+
+    issued_deliveries = Delivery.objects.filter(
+        assigned_by_id=user.pk,
+        letter__association_id__in=association_ids,
+    ).select_related(
+        "letter",
+        "letter__association",
+        "recipient_unit",
+        "recipient_user",
+        "assigned_by",
+        "parent_delivery",
+    ).distinct()
+
+    return (visible_deliveries | issued_deliveries).distinct()
+
+
+def _delivery_context_unit(delivery):
+    current = delivery
+    visited = set()
+    while current is not None:
+        if current.pk in visited:
+            return None
+        visited.add(current.pk)
+        if current.recipient_unit_id:
+            return current.recipient_unit
+        current = current.parent_delivery
+    return None
+
+def _is_tracking_only_delivery(user, delivery):
+
+    return (
+        delivery.parent_delivery_id is not None
+        and delivery.assigned_by_id == user.pk
+    )
+
+def _can_act_on_delivery(user, delivery):
+    if _is_tracking_only_delivery(user, delivery):
+        return False
+
+    unit = _delivery_context_unit(delivery)
+    if unit is None:
+        return False
+    if delivery.recipient_user_id and delivery.recipient_user_id != user.pk:
+        return False
+    if not _active_assignments(user).filter(unit_id=unit.pk).exists():
+        return False
+    return True
+
+
+def _can_manage_delivery(user, delivery):
+    if _is_tracking_only_delivery(user, delivery):
+        return False
+    if not delivery.recipient_unit_id:
+        return False
+    return has_active_unit_role(
+        user,
+        delivery.recipient_unit,
+        UnitAssignment.Role.UNIT_MANAGER,
+    )
+
+
+def _can_handle_workflow_delivery(user, delivery):
+    """Allow inspection only when this user owns the delivery's current workflow stage.
+
+    The workflow service checks the active run, exact current delivery, current
+    stage assignment, association membership, and any delegated assignment.
+    Stale/parent deliveries and users who merely know the URL remain denied.
+    """
+    from .workflow_services import can_user_act_on_workflow_delivery
+
+    return can_user_act_on_workflow_delivery(
+        delivery=delivery,
+        actor=user,
+    ) is True
+
+
+def _get_visible_delivery(user, delivery_id):
+    _require_active_staff(user)
+
+    # Preserve the existing secretariat/unit visibility policy first.
+    delivery = _visible_delivery_details(user).filter(pk=delivery_id).first()
+    if delivery is not None:
+        return delivery
+
+    # Workflow assignees (for example, the Association Internal Manager) may
+    # inspect the exact current delivery even when they are not members of
+    # its recipient unit. This does not grant inbox or general letter access.
+    delivery = Delivery.objects.select_related(
+        "letter",
+        "letter__association",
+        "recipient_unit",
+        "recipient_user",
+        "assigned_by",
+        "parent_delivery",
+    ).filter(pk=delivery_id).first()
+    if delivery is not None and _can_handle_workflow_delivery(user, delivery):
+        return delivery
+
+    raise Http404
+
+
+def _request_metadata(request):
+    return {
+        "ip_address": request.META.get("REMOTE_ADDR") or None,
+        "user_agent": request.META.get("HTTP_USER_AGENT", "")[:500],
+    }
+
+
+def _show_validation_error(request, error):
+    messages.error(request, " ".join(error.messages))
+
+
+def _secretariat_unit_for_user(user, association_id):
+    unit_ids = _active_assignments(user).filter(
+        membership__association_id=association_id,
+        unit__code__iexact="secretariat",
+    ).values_list("unit_id", flat=True)
+    from apps.organizations.models import OrganizationalUnit
+
+    unit = OrganizationalUnit.objects.filter(pk__in=unit_ids).first()
+    if unit is None:
+        raise PermissionDenied("برای ثبت دبیرخانه، انتساب فعال به واحد دبیرخانه لازم است.")
+    return unit
+
+
+@login_required
+def dashboard(request):
+    _require_active_staff(request.user)
+    deliveries = _visible_deliveries(request.user)
+    drafts = Letter.objects.filter(
+        created_by=request.user,
+        status=Letter.Status.DRAFT,
+    ).select_related("association")[:8]
+
+    context = {
+        "pending_count": deliveries.filter(status=Delivery.Status.PENDING).count(),
+        "in_progress_count": deliveries.filter(status=Delivery.Status.IN_PROGRESS).count(),
+        "completed_count": deliveries.filter(status=Delivery.Status.COMPLETED).count(),
+        "recent_deliveries": deliveries.order_by("-sent_at", "-pk")[:8],
+        "drafts": drafts,
+        "active_units": _active_assignments(request.user),
+    }
+    return render(request, "secretariat/dashboard.html", context)
+
+
+@login_required
+def delivery_list(request):
+    """Show actionable deliveries, referrals made by this user, or their full accessible history."""
+    _require_active_staff(request.user)
+    from .delivery_filtering import filter_delivery_sent_date_range
+
+    box_choices = (
+        ("action", "نیازمند اقدام"),
+        ("forwarded", "ارجاع‌های من"),
+        ("history", "همه سوابق"),
+    )
+    selected_box = (request.GET.get("box") or "action").strip()
+    valid_boxes = {value for value, _label in box_choices}
+    if selected_box not in valid_boxes:
+        selected_box = "action"
+
+    if selected_box == "action":
+        # A delivery forwarded/assigned by this user is visible for tracking,
+        # not as a task requiring action from the same user.
+        deliveries = (
+            _visible_deliveries(request.user)
+            .filter(status__in=(
+                Delivery.Status.PENDING,
+                Delivery.Status.RECEIVED,
+                Delivery.Status.READ,
+                Delivery.Status.IN_PROGRESS,
+            ))
+            .exclude(
+                Q(parent_delivery__isnull=False, assigned_by_id=request.user.pk)
+            )
+        )
+    elif selected_box == "forwarded":
+        # _visible_delivery_details scopes issued records to the user's active associations.
+        deliveries = _visible_delivery_details(request.user).filter(
+            assigned_by_id=request.user.pk,
+            parent_delivery__isnull=False,
+        )
+    else:
+        # Includes open and closed records, as well as referrals created by this user.
+        deliveries = _visible_delivery_details(request.user)
+
+    status = (request.GET.get("status") or "").strip()
+    valid_statuses = {value for value, _label in Delivery.Status.choices}
+    if status in valid_statuses:
+        deliveries = deliveries.filter(status=status)
+
+    query = (request.GET.get("q") or "").strip()
+    if query:
+        deliveries = deliveries.filter(
+            Q(letter__subject__icontains=query)
+            | Q(letter__registration_number__icontains=query)
+            | Q(letter__sender_name__icontains=query)
+            | member_profile_search_q(
+                query,
+                prefix="child_deliveries__recipient_user__member_profile__",
+            )
+        ).distinct()
+
+    date_from_value = (request.GET.get("date_from") or "").strip()
+    date_to_value = (request.GET.get("date_to") or "").strip()
+    deliveries, date_filter_errors = filter_delivery_sent_date_range(
+        deliveries,
+        date_from_value,
+        date_to_value,
+    )
+    for error in date_filter_errors:
+        messages.error(request, error)
+
+    paginator = Paginator(deliveries.order_by("-sent_at", "-pk"), 25)
+    page_obj = paginator.get_page(request.GET.get("page"))
+    return render(
+        request,
+        "secretariat/inbox.html",
+        {
+            "page_obj": page_obj,
+            "status_choices": Delivery.Status.choices,
+            "selected_status": status,
+            "query": query,
+            "selected_box": selected_box,
+            "box_choices": box_choices,
+            "date_from": date_from_value,
+            "date_to": date_to_value,
+        },
+    )
+
+@login_required
+def letter_create(request):
+    """One-screen letter intake, with a legacy-compatible draft option."""
+    _require_active_staff(request.user)
+    if request.method == "POST":
+        form = LetterIntakeForm(request.POST, request.FILES, user=request.user)
+        action = (request.POST.get("workflow_action") or "draft").strip()
+        if form.is_valid():
+            data = form.cleaned_data
+            if action == "draft":
+                try:
+                    letter = create_draft_letter(
+                        association_id=form.association.pk,
+                        actor=request.user,
+                        subject=data["subject"],
+                        direction=data["direction"],
+                        priority=data["priority"],
+                        body=data["body"],
+                        confidentiality=Letter.Confidentiality.UNIT,
+                        sender_name=data["sender_name"],
+                        sender_reference_number=data["sender_reference_number"],
+                        sender_date=data["sender_date"],
+                        origin_unit_id=data["origin_unit"].pk if data["origin_unit"] else None,
+                        recipient_name=data["recipient_name"],
+                        recipient_organization=data["recipient_organization"],
+                        recipient_department=data["recipient_department"],
+                        recipient_address=data["recipient_address"],
+                        previous_letter_direction=data["previous_letter_direction"] if data["has_previous_correspondence"] else None,
+                        previous_letter_id=data["previous_letter_id"] if data["has_previous_correspondence"] else None,
+                    )
+                    if data["attachments"]:
+                        upload_letter_attachments(
+                            letter_id=letter.pk,
+                            actor=request.user,
+                            files=data["attachments"],
+                        )
+                    messages.success(request, "پیش‌نویس نامه و پیوست‌های آن ذخیره شد.")
+                    return redirect("secretariat:letter_detail", pk=letter.pk)
+                except ValidationError as exc:
+                    _show_validation_error(request, exc)
+            elif action == "register":
+                can_register_for_association = _active_assignments(request.user).filter(
+                    membership__association_id=form.association.pk,
+                    unit__code__iexact="secretariat",
+                ).exists()
+                if not can_register_for_association:
+                    form.add_error(
+                        None,
+                        "برای ثبت نهایی باید به واحد دبیرخانه سازمان محل انتساب خود دسترسی فعال داشته باشید.",
+                    )
+                elif False:
+                    form.add_error("registration_number", "برای ثبت نهایی، شماره ثبت دبیرخانه الزامی است.")
+                else:
+                    try:
+                        intake_unit = _secretariat_unit_for_user(
+                            request.user,
+                            form.association.pk,
+                        )
+                        letter, intake_delivery, final_delivery = create_register_and_route_letter(
+                            association_id=form.association.pk,
+                            actor=request.user,
+                            subject=data["subject"],
+                            direction=data["direction"],
+                            priority=data["priority"],
+                            body=data["body"],
+                            confidentiality=Letter.Confidentiality.UNIT,
+                            sender_name=data["sender_name"],
+                            sender_reference_number=data["sender_reference_number"],
+                            sender_date=data["sender_date"],
+                            origin_unit_id=data["origin_unit"].pk if data["origin_unit"] else None,
+                            recipient_name=data["recipient_name"],
+                            recipient_organization=data["recipient_organization"],
+                            recipient_department=data["recipient_department"],
+                            recipient_address=data["recipient_address"],
+                            previous_letter_direction=data["previous_letter_direction"] if data["has_previous_correspondence"] else None,
+                            previous_letter_id=data["previous_letter_id"] if data["has_previous_correspondence"] else None,
+                            registration_number="",
+                            intake_unit_id=intake_unit.pk,
+                            recipient_unit_id=data["recipient_unit"].pk if data["recipient_unit"] else None,
+                            internal_note=data["internal_note"],
+                            files=data["attachments"],
+                            **_request_metadata(request),
+                        )
+                        if final_delivery.pk != intake_delivery.pk:
+                            messages.success(
+                                request,
+                                f"نامه با شماره ثبت {letter.registration_number} ثبت و به واحد «{final_delivery.recipient_unit.name}» ارجاع شد.",
+                            )
+                        else:
+                            messages.success(
+                                request,
+                                f"نامه با شماره ثبت {letter.registration_number} ثبت و وارد کارتابل دبیرخانه شد.",
+                            )
+                        return redirect("secretariat:delivery_detail", pk=intake_delivery.pk)
+                    except ValidationError as exc:
+                        _show_validation_error(request, exc)
+                    except IntegrityError:
+                        form.add_error(
+                            "registration_number",
+                            "این شماره ثبت قبلاً برای نامه دیگری در دبیرخانه استفاده شده است.",
+                        )
+            else:
+                form.add_error(None, "عملیات درخواستی معتبر نیست. صفحه را تازه‌سازی و دوباره تلاش کنید.")
+    else:
+        form = LetterIntakeForm(user=request.user)
+
+    association = form.association
+    if association is not None:
+        latest_statuses = (Letter.Status.REGISTERED, Letter.Status.ARCHIVED, Letter.Status.CANCELED)
+        latest_incoming_number = (
+            Letter.objects.filter(
+                association_id=association.pk,
+                direction=Letter.Direction.INCOMING,
+                status__in=latest_statuses,
+                registered_at__isnull=False,
+                registration_number__gt="",
+            ).order_by("-registered_at", "-pk").values_list("registration_number", flat=True).first()
+            or "هنوز نامه‌ای ثبت نشده"
+        )
+        latest_outgoing_number = (
+            Letter.objects.filter(
+                association_id=association.pk,
+                direction=Letter.Direction.OUTGOING,
+                status__in=latest_statuses,
+                registered_at__isnull=False,
+                registration_number__gt="",
+            ).order_by("-registered_at", "-pk").values_list("registration_number", flat=True).first()
+            or "هنوز نامه‌ای ثبت نشده"
+        )
+        letter_association_id = association.pk
+    else:
+        latest_incoming_number = "کانون فعالی برای حساب شما پیدا نشد"
+        latest_outgoing_number = "کانون فعالی برای حساب شما پیدا نشد"
+        letter_association_id = ""
+
+    return render(
+        request,
+        "secretariat/letter_form.html",
+        {
+            "form": form,
+            "title": "ثبت و ارجاع نامه",
+            "can_initial_route": form.has_initial_route_access,
+            "can_register_letter": _active_assignments(request.user).filter(
+                unit__code__iexact="secretariat"
+            ).exists(),
+            "latest_incoming_number": latest_incoming_number,
+            "latest_outgoing_number": latest_outgoing_number,
+            "letter_association_id": letter_association_id,
+        },
+    )
+
+@login_required
+def letter_draft_list(request):
+    """List only the current employee's own unregistered letter drafts."""
+    _require_active_staff(request.user)
+    drafts = (
+        Letter.objects.filter(
+            created_by=request.user,
+            status=Letter.Status.DRAFT,
+        )
+        .select_related("association")
+        .order_by("-created_at", "-pk")
+    )
+    page_obj = Paginator(drafts, 25).get_page(request.GET.get("page"))
+    return render(request, "secretariat/draft_list.html", {"page_obj": page_obj})
+
+
+@login_required
+def letter_detail(request, pk):
+    _require_active_staff(request.user)
+    letter = get_object_or_404(Letter.objects.select_related("association", "created_by"), pk=pk)
+
+    if letter.status == Letter.Status.DRAFT:
+        secretariat_assignments = _active_assignments(request.user).filter(
+            membership__association_id=letter.association_id,
+            unit__code__iexact="secretariat",
+        )
+        can_register = secretariat_assignments.exists()
+        is_creator = letter.created_by_id == request.user.pk
+        if not is_creator:
+            raise PermissionDenied("فقط ایجادکننده پیش‌نویس مجاز به مشاهده آن است.")
+        return render(
+            request,
+            "secretariat/letter_detail.html",
+            {"letter": letter, "can_register": can_register, "attachments": letter.attachments.all()},
+        )
+
+    delivery = _visible_delivery_details(request.user).filter(letter=letter).order_by("-sent_at", "-pk").first()
+    if delivery is None:
+        raise Http404
+    return redirect("secretariat:delivery_detail", pk=delivery.pk)
+
+
+@login_required
+@require_POST
+def letter_upload_attachments(request, pk):
+    _require_active_staff(request.user)
+    letter = get_object_or_404(Letter, pk=pk, created_by=request.user, status=Letter.Status.DRAFT)
+    files = request.FILES.getlist("files")
+    if not files:
+        messages.error(request, "حداقل یک فایل برای بارگذاری انتخاب کنید.")
+        return redirect("secretariat:letter_detail", pk=letter.pk)
+    try:
+        attachments = upload_letter_attachments(
+            letter_id=letter.pk,
+            actor=request.user,
+            files=files,
+        )
+        messages.success(request, f"{len(attachments)} پیوست با موفقیت بارگذاری شد.")
+    except ValidationError as exc:
+        _show_validation_error(request, exc)
+    return redirect("secretariat:letter_detail", pk=letter.pk)
+
+
+@login_required
+def letter_register(request, pk):
+    _require_active_staff(request.user)
+    letter = get_object_or_404(Letter, pk=pk)
+    if letter.status != Letter.Status.DRAFT:
+        messages.info(request, "این نامه قبلاً از وضعیت پیش‌نویس خارج شده است.")
+        return redirect("secretariat:letter_detail", pk=letter.pk)
+
+    if letter.created_by_id != request.user.pk:
+        raise PermissionDenied("فقط ایجادکننده پیش‌نویس مجاز به ثبت آن است.")
+
+    intake_unit = _secretariat_unit_for_user(request.user, letter.association_id)
+    if request.method == "POST":
+        form = RegistrationForm(
+            request.POST,
+            association_id=letter.association_id,
+            letter_id=letter.pk,
+        )
+        if form.is_valid():
+            try:
+                letter, delivery = register_letter(
+                    letter_id=letter.pk,
+                    actor=request.user,
+                    registration_number="",
+                    previous_letter_direction=form.cleaned_data["previous_letter_direction"],
+                    previous_letter_id=form.cleaned_data["previous_letter_id"] if form.cleaned_data["has_previous_correspondence"] else None,
+                    intake_unit_id=intake_unit.pk,
+                    **_request_metadata(request),
+                )
+                messages.success(request, "نامه در دبیرخانه ثبت شد.")
+                return redirect("secretariat:delivery_detail", pk=delivery.pk)
+            except ValidationError as exc:
+                _show_validation_error(request, exc)
+            except IntegrityError:
+                messages.error(
+                    request,
+                    "این شماره ثبت قبلاً استفاده شده یا هم‌زمان توسط کارمند دیگری ثبت شده است. "
+                    "لطفاً شماره دیگری وارد کنید.",
+                )
+    else:
+        form = RegistrationForm(
+            association_id=letter.association_id,
+            letter_id=letter.pk,
+        )
+
+    last_registered_number = ""
+    if letter.direction in (Letter.Direction.INCOMING, Letter.Direction.OUTGOING):
+        last_registered_number = (
+            Letter.objects.filter(
+                association_id=letter.association_id,
+                direction=letter.direction,
+                status__in=(Letter.Status.REGISTERED, Letter.Status.ARCHIVED, Letter.Status.CANCELED),
+                registered_at__isnull=False,
+                registration_number__gt="",
+            )
+            .order_by("-registered_at", "-pk")
+            .values_list("registration_number", flat=True)
+            .first()
+            or ""
+        )
+
+    return render(
+        request,
+        "secretariat/action_form.html",
+        {
+            "form": form,
+            "title": "ثبت نامه در دبیرخانه",
+            "cancel_url": reverse("secretariat:letter_detail", args=(letter.pk,)),
+            "show_last_registered_number": letter.direction in (Letter.Direction.INCOMING, Letter.Direction.OUTGOING),
+            "last_registered_number": last_registered_number,
+            "letter_direction_label": letter.get_direction_display(),
+            "show_letter_history_fields": True,
+            "letter_association_id": letter.association_id,
+        },
+    )
+
+
+
+@login_required
+def delivery_detail(request, pk):
+    delivery = _get_visible_delivery(request.user, pk)
+
+    is_tracking_only = _is_tracking_only_delivery(
+        request.user,
+        delivery,
+    )
+
+    can_act = (
+        _can_act_on_delivery(request.user, delivery)
+        and not is_tracking_only
+    )
+
+    can_manage = (
+        _can_manage_delivery(request.user, delivery)
+        and not is_tracking_only
+    )
+
+    # A current workflow assignee may read the letter and its attachments,
+    # but does not inherit unit-management actions or internal unit history.
+    can_view_workflow_content = _can_handle_workflow_delivery(request.user, delivery)
+    can_view_content = can_act or can_view_workflow_content
+    can_view_internal_history = can_act
+
+    if can_view_internal_history:
+        child_deliveries = (
+            _visible_delivery_details(request.user)
+            .filter(parent_delivery=delivery)
+            .order_by("sent_at")
+        )
+        events = delivery.events.select_related("actor").all()
+        attachments = delivery.letter.attachments.all()
+    else:
+        child_deliveries = Delivery.objects.none()
+        events = delivery.events.none()
+        attachments = delivery.letter.attachments.none()
+
+    is_open = delivery.status not in {
+        Delivery.Status.COMPLETED,
+        Delivery.Status.RETURNED,
+        Delivery.Status.CANCELED,
+    }
+
+    can_edit_letter = (
+        can_view_content
+        and delivery.parent_delivery_id is None
+        and delivery.recipient_unit_id is not None
+        and delivery.recipient_unit.code.casefold() == "secretariat"
+        and delivery.letter.status == Letter.Status.REGISTERED
+        and delivery.status in (
+            Delivery.Status.PENDING,
+            Delivery.Status.RECEIVED,
+            Delivery.Status.READ,
+            Delivery.Status.IN_PROGRESS,
+        )
+        and not delivery.child_deliveries.exists()
+    )
+    letter_edit_form = LetterContentUpdateForm(initial={
+        "subject": delivery.letter.subject,
+        "body": sanitize_rich_html(delivery.letter.body),
+    })
+
+    can_send_to_member = (
+            delivery.recipient_unit_id is not None
+            and _active_assignments(request.user)
+            .filter(unit_id = delivery.recipient_unit_id)
+            .exists()
+            and delivery.recipient_unit.code.casefold() == "secretariat"
+            and delivery.letter.status == Letter.Status.REGISTERED
+            and delivery.status not in {
+                Delivery.Status.COMPLETED,
+                Delivery.Status.RETURNED,
+                Delivery.Status.CANCELED,
+            }
+            and not is_tracking_only
+    )
+
+    context = {
+        "can_send_to_member" : can_send_to_member,
+        "can_edit_letter": can_edit_letter,
+        "letter_edit_form": letter_edit_form,
+        "delivery": delivery,
+        "letter": delivery.letter,
+        "is_tracking_only": is_tracking_only,
+        "child_deliveries": child_deliveries,
+        "events": events,
+        "attachments": attachments,
+        "can_view_content": can_view_content,
+        "can_view_internal_history": can_view_internal_history,
+        "can_download_attachments": can_view_content,
+        "can_receive": (
+            can_act
+            and delivery.status == Delivery.Status.PENDING
+        ),
+        "can_view": (
+            can_act
+            and delivery.status in (
+                Delivery.Status.PENDING,
+                Delivery.Status.RECEIVED,
+                Delivery.Status.READ,
+                Delivery.Status.IN_PROGRESS,
+            )
+        ),
+        "can_start": (
+            can_act
+            and delivery.status in (
+                Delivery.Status.RECEIVED,
+                Delivery.Status.READ,
+            )
+        ),
+        "can_complete": (
+            can_act
+            and delivery.status in (
+                Delivery.Status.RECEIVED,
+                Delivery.Status.READ,
+                Delivery.Status.IN_PROGRESS,
+            )
+        ),
+        "can_return": (
+            can_act
+            and delivery.status in (
+                Delivery.Status.PENDING,
+                Delivery.Status.RECEIVED,
+                Delivery.Status.READ,
+                Delivery.Status.IN_PROGRESS,
+            )
+        ),
+        "can_route": can_manage and is_open,
+        "can_assign": can_manage and is_open,
+    }
+
+    # این return باید در سطح اصلی تابع باشد؛
+    # نباید داخل هیچ شرط if یا else قرار بگیرد.
+    return render(
+        request,
+        "secretariat/delivery_detail.html",
+        context,
+    )
+
+
+
+@login_required
+@require_POST
+def edit_delivery_letter(request, pk):
+    delivery = _get_visible_delivery(request.user, pk)
+    form = LetterContentUpdateForm(request.POST)
+    if not form.is_valid():
+        for errors in form.errors.values():
+            for error in errors:
+                messages.error(request, error)
+        return redirect("secretariat:delivery_detail", pk=delivery.pk)
+
+    try:
+        update_letter_content(
+            delivery_id=delivery.pk,
+            actor=request.user,
+            subject=form.cleaned_data["subject"],
+            body=form.cleaned_data["body"],
+            **_request_metadata(request),
+        )
+        messages.success(request, "متن نامه با موفقیت ذخیره شد و در تاریخچه ثبت گردید.")
+    except ValidationError as exc:
+        _show_validation_error(request, exc)
+    return redirect("secretariat:delivery_detail", pk=delivery.pk)
+
+
+@login_required
+def route_delivery(request, pk):
+    delivery = _get_visible_delivery(request.user, pk)
+    if not delivery.recipient_unit_id:
+        raise PermissionDenied("ارجاع به واحد فقط از کارتابل واحد امکان‌پذیر است.")
+    if not _can_manage_delivery(request.user, delivery):
+        raise PermissionDenied("فقط مسئول همین واحد مجاز به ارجاع نامه است.")
+
+    if request.method == "POST":
+        form = RouteDeliveryForm(request.POST, delivery=delivery)
+        if form.is_valid():
+            try:
+                child = route_delivery_to_unit(
+                    delivery_id=delivery.pk,
+                    recipient_unit_id=form.cleaned_data["recipient_unit"].pk,
+                    actor=request.user,
+                    internal_note=form.cleaned_data["internal_note"],
+                    **_request_metadata(request),
+                )
+                messages.success(request, "نامه به واحد مقصد ارجاع شد.")
+                return redirect("secretariat:delivery_detail", pk=child.pk)
+            except ValidationError as exc:
+                _show_validation_error(request, exc)
+            except IntegrityError:
+                messages.error(request, "ارجاع تکراری است یا اطلاعات مقصد هم‌زمان تغییر کرده است.")
+    else:
+        form = RouteDeliveryForm(delivery=delivery)
+
+    return render(
+        request,
+        "secretariat/action_form.html",
+        {"form": form, "title": "ارجاع به واحد سازمانی", "cancel_url": reverse("secretariat:delivery_detail", args=(delivery.pk,))},
+    )
+
+
+@login_required
+def assign_delivery(request, pk):
+    delivery = _get_visible_delivery(request.user, pk)
+    if not delivery.recipient_unit_id:
+        raise PermissionDenied("تخصیص به کارمند فقط از کارتابل واحد امکان‌پذیر است.")
+    if not _can_manage_delivery(request.user, delivery):
+        raise PermissionDenied("فقط مسئول همین واحد مجاز به تخصیص نامه است.")
+
+    if request.method == "POST":
+        form = AssignDeliveryForm(request.POST, delivery=delivery)
+        if form.is_valid():
+            try:
+                child = assign_delivery_to_employee(
+                    delivery_id=delivery.pk,
+                    recipient_user_id=form.cleaned_data["recipient_user"].pk,
+                    actor=request.user,
+                    internal_note=form.cleaned_data["internal_note"],
+                    **_request_metadata(request),
+                )
+                messages.success(request, "نامه به کارمند انتخاب‌شده تخصیص یافت.")
+                return redirect("secretariat:delivery_detail", pk=child.pk)
+            except ValidationError as exc:
+                _show_validation_error(request, exc)
+            except IntegrityError:
+                messages.error(request, "تخصیص تکراری است یا اطلاعات کارمند هم‌زمان تغییر کرده است.")
+    else:
+        form = AssignDeliveryForm(delivery=delivery)
+
+    return render(
+        request,
+        "secretariat/action_form.html",
+        {"form": form, "title": "تخصیص به کارمند", "cancel_url": reverse("secretariat:delivery_detail", args=(delivery.pk,))},
+    )
+
+
+@login_required
+@require_POST
+def delivery_action(request, pk, action):
+    delivery = _get_visible_delivery(request.user, pk)
+    handlers = {
+        "received": mark_delivery_received,
+        "viewed": mark_delivery_viewed,
+        "start": start_delivery_work,
+        "complete": complete_delivery,
+    }
+    handler = handlers.get(action)
+    if handler is None:
+        raise Http404
+
+    try:
+        kwargs = {
+            "delivery_id": delivery.pk,
+            "actor": request.user,
+            **_request_metadata(request),
+        }
+        if action in {"start", "complete"}:
+            kwargs["description"] = request.POST.get("description", "").strip()
+        handler(**kwargs)
+        messages.success(request, "وضعیت ارجاع به‌روزرسانی شد.")
+    except ValidationError as exc:
+        _show_validation_error(request, exc)
+    return redirect("secretariat:delivery_detail", pk=delivery.pk)
+
+
+@login_required
+def delivery_return(request, pk):
+    delivery = _get_visible_delivery(request.user, pk)
+    if not _can_act_on_delivery(request.user, delivery) :
+        raise PermissionDenied("شما مجاز به عودت این ارجاع نیستید.")
+    if request.method == "POST":
+        form = ReturnDeliveryForm(request.POST)
+        if form.is_valid():
+            try:
+                return_delivery(
+                    delivery_id=delivery.pk,
+                    actor=request.user,
+                    reason=form.cleaned_data["reason"],
+                    **_request_metadata(request),
+                )
+                messages.success(request, "ارجاع با ذکر علت عودت داده شد.")
+                return redirect("secretariat:delivery_detail", pk=delivery.pk)
+            except ValidationError as exc:
+                _show_validation_error(request, exc)
+    else:
+        form = ReturnDeliveryForm()
+
+    return render(
+        request,
+        "secretariat/action_form.html",
+        {"form": form, "title": "عودت ارجاع", "cancel_url": reverse("secretariat:delivery_detail", args=(delivery.pk,))},
+    )
+
+
+@login_required
+@require_POST
+def attachment_download(request, delivery_id, attachment_id):
+    # PRIVATE_ATTACHMENT_DOWNLOAD_HARDENING_V1
+    delivery = _get_visible_delivery(request.user, delivery_id)
+    file_handle = None
+    try:
+        attachment = get_attachment_download_target(
+            delivery_id=delivery.pk,
+            attachment_id=attachment_id,
+            actor=request.user,
+        )
+        # Open the stored object first. An audit event is written only after
+        # storage confirms that the actual file can be opened.
+        file_handle = attachment.file.open("rb")
+        record_attachment_download(
+            delivery_id=delivery.pk,
+            attachment_id=attachment.pk,
+            actor=request.user,
+            **_request_metadata(request),
+        )
+    except ValidationError as exc:
+        if file_handle is not None:
+            file_handle.close()
+        _show_validation_error(request, exc)
+        return redirect("secretariat:delivery_detail", pk=delivery.pk)
+    except (OSError, ValueError, SuspiciousFileOperation):
+        if file_handle is not None:
+            file_handle.close()
+        raise Http404("فایل پیوست در مخزن فایل پیدا نشد.")
+    except Exception:
+        if file_handle is not None:
+            file_handle.close()
+        raise
+
+    filename = attachment.original_name.replace("\\", "/").rsplit("/", 1)[-1] or f"attachment-{attachment.pk}"
+    response = FileResponse(
+        file_handle,
+        as_attachment=True,
+        filename=filename,
+        content_type=attachment.content_type or "application/octet-stream",
+    )
+    response["Cache-Control"] = "private, no-store, max-age=0"
+    response["Pragma"] = "no-cache"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response

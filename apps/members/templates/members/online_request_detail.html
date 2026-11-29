@@ -1,0 +1,50 @@
+{% extends "members/lawyer_portal_base.html" %}
+{% load static jalali_tags rich_text_tags %}
+{% block title %}جزئیات درخواست آنلاین{% endblock %}
+{% block extra_head %}{{ block.super }}<link rel="stylesheet" href="{% static 'secretariat/css/rich-text-display.css' %}"><link rel="stylesheet" href="{% static 'members/css/lawyer-portal.css' %}">{% endblock %}
+{% block content %}
+<div class="lawyer-portal-page"><div class="portal-shell">
+  {% include "members/_lawyer_portal_nav.html" with portal_active="requests" %}
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div><span class="portal-kicker">کد پیگیری {{ online_request.reference_code }}</span><h1 class="h3 fw-bold mb-1">{{ online_request.subject }}</h1><div class="small text-muted">نوع درخواست: {{ online_request.request_type_display }}</div><div class="small text-muted">تاریخ ارسال: {{ online_request.submitted_at|jalali_datetime }}</div></div>
+    <div class="d-flex flex-wrap gap-2"><a href="{% url 'accounts:lawyer_online_requests' %}" class="btn btn-outline-secondary">بازگشت</a><a href="{% url 'accounts:lawyer_online_request_print' online_request.pk %}" class="btn btn-primary">نسخه سربرگ‌دار / چاپ</a>{% if attachments %}<form method="post" action="{% url 'accounts:lawyer_online_request_attachment_archive' online_request.pk %}" class="d-inline">{% csrf_token %}<button type="submit" class="btn btn-outline-primary">دانلود همه پیوست‌ها (ZIP)</button></form>{% endif %}</div>
+  </div>
+
+  <section class="portal-card mb-3"><div class="portal-card-body">
+    <div class="row g-3 align-items-center">
+      <div class="col-md-4"><div class="small text-muted">وضعیت درخواست</div><span class="portal-status {{ online_request.status }} mt-1">{{ online_request.get_status_display }}</span></div>
+      <div class="col-md-4"><div class="small text-muted">شماره ثبت دبیرخانه</div><div class="fw-bold">{{ online_request.registered_letter.registration_number|default:"هنوز ثبت نشده" }}</div></div>
+      <div class="col-md-4"><div class="small text-muted">آخرین به‌روزرسانی</div><div class="fw-semibold">{{ online_request.updated_at|jalali_datetime }}</div></div>
+    </div>
+    {% if online_request.decision_note %}<div class="alert {% if online_request.status == 'rejected' %}alert-danger{% elif online_request.status == 'registered' %}alert-success{% elif online_request.status == 'returned' or online_request.decision_note %}alert-warning{% else %}alert-info{% endif %} mt-3 mb-0"><strong>آخرین توضیح دبیرخانه:</strong><div>{{ online_request.decision_note|linebreaksbr }}</div></div>{% endif %}
+  </div></section>
+
+
+  {% if online_request.status == "returned" %}
+  <section class="portal-card mb-3 border-warning">
+    <div class="portal-card-header"><h2>رفع نقص درخواست</h2></div>
+    <div class="portal-card-body">
+      <div class="alert alert-warning">دبیرخانه درخواست را برای تکمیل اطلاعات یا مدارک بازگردانده است. توضیح دبیرخانه را در بخش وضعیت درخواست بخوانید و پاسخ خود را در همین پرونده ارسال کنید.</div>
+      <form method="post" enctype="multipart/form-data" action="{% url 'accounts:lawyer_online_request_correction' online_request.pk %}">
+        {% csrf_token %}
+        <div class="mb-3"><label class="form-label" for="id_correction_response">پاسخ وکیل به رفع نقص</label><textarea class="form-control" id="id_correction_response" name="response" rows="4" minlength="5" maxlength="500" required placeholder="توضیح دهید چه موردی اصلاح شده یا چه مدرکی پیوست می‌کنید."></textarea><div class="form-text">حداکثر ۵۰۰ نویسه</div></div>
+        <div class="mb-3"><label class="form-label" for="id_correction_attachments">مدارک تکمیلی (اختیاری)</label><input class="form-control" type="file" id="id_correction_attachments" name="attachments" multiple accept=".pdf,.png,.jpg,.jpeg,.docx,.xlsx"><div class="form-text">پیوست‌های قبلی حذف نمی‌شوند. محدودیت تعداد و حجم کل پیوست‌ها مطابق ضوابط فعلی درخواست است.</div></div>
+        <button type="submit" class="btn btn-warning">ارسال پاسخ رفع نقص</button>
+      </form>
+    </div>
+  </section>
+  {% endif %}
+
+  <section class="portal-card mb-3"><div class="portal-card-header"><h2>متن درخواست ثبت‌شده</h2></div><div class="portal-card-body"><div class="rich-document border rounded-3 p-3 p-md-4" style="line-height:2;overflow-wrap:anywhere;">{{ online_request.body_html|sanitize_rich_html }}</div></div></section>
+
+  <section class="portal-card mb-3"><div class="portal-card-header"><h2>پیوست‌های درخواست</h2></div><div class="list-group list-group-flush">
+    {% for attachment in attachments %}<div class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 px-md-4"><div class="min-w-0"><div class="fw-semibold text-break">{{ attachment.original_name }}</div><small class="text-muted">{{ attachment.size|filesizeformat }}</small></div><form method="post" action="{% url 'accounts:lawyer_online_request_attachment_download' online_request.pk attachment.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-primary" type="submit">دانلود</button></form></div>
+    {% empty %}<div class="portal-empty">پیوستی برای این درخواست ثبت نشده است.</div>{% endfor %}
+  </div></section>
+
+  <section class="portal-card"><div class="portal-card-header"><h2>تاریخچه پیگیری درخواست</h2><span class="small text-muted">{{ events|length }} رویداد</span></div><div class="list-group list-group-flush">
+    {% for event in events %}<div class="list-group-item px-3 px-md-4"><div class="d-flex flex-wrap justify-content-between align-items-center gap-2"><strong>{{ event.get_event_type_display }}</strong><small class="text-muted">{{ event.occurred_at|jalali_datetime }}</small></div><div class="text-muted small mt-1">{{ event.description|default:"—" }}</div></div>
+    {% empty %}<div class="portal-empty">سابقه‌ای برای این درخواست ثبت نشده است.</div>{% endfor %}
+  </div></section>
+</div></div>
+{% endblock %}

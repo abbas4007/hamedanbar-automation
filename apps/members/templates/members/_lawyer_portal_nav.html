@@ -1,0 +1,7 @@
+<nav class="portal-quick-nav" aria-label="منوی پنل اختصاصی وکیل">
+    <a href="{% url 'accounts:lawyer_portal_home' %}" class="{% if portal_active == 'home' %}active{% endif %}">داشبورد</a>
+    <a href="{% url 'accounts:lawyer_profile' %}" class="{% if portal_active == 'profile' %}active{% endif %}">پروفایل من</a>
+    <a href="{% url 'accounts:lawyer_inbox' %}" class="{% if portal_active == 'inbox' %}active{% endif %}">ابلاغیه‌های من</a>
+    <a href="{% url 'accounts:lawyer_online_requests' %}" class="{% if portal_active == 'requests' %}active{% endif %}">درخواست‌های من</a>
+    <a href="{% url 'accounts:lawyer_online_request_new' %}" class="{% if portal_active == 'new-request' %}active{% endif %}">ثبت درخواست جدید</a>
+</nav>

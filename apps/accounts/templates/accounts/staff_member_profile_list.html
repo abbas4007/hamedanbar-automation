@@ -1,0 +1,211 @@
+
+{% extends "accounts/staff_management_base.html" %}
+
+{% block title %}پرونده اعضای کانون{% endblock %}
+
+{% block extra_css %}
+<style>
+    .member-card {
+        border: 1px solid #e7ebf1;
+        border-radius: 16px;
+        background: #fff;
+        overflow: hidden;
+    }
+
+    .member-table th {
+        background: #f5f7fb;
+        color: #34445c;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+
+    .member-table td {
+        vertical-align: middle;
+    }
+
+    .member-name {
+        font-weight: 700;
+        color: #1d3557;
+    }
+
+    .filter-box {
+        background: #f7f9fc;
+        border: 1px solid #e8edf4;
+        border-radius: 14px;
+        padding: 16px;
+    }
+
+    .status-pill {
+        display: inline-block;
+        padding: 5px 10px;
+        border-radius: 20px;
+        background: #edf2f7;
+        font-size: 12px;
+        white-space: nowrap;
+    }
+
+    .page-title {
+        color: #193653;
+        font-weight: 800;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h3 class="page-title mb-1">پرونده اعضای کانون</h3>
+        <div class="text-muted small">
+            جست‌وجو، مشاهده و مدیریت اطلاعات وکلا و کارآموزان
+        </div>
+    </div>
+
+    <a href="{% url 'accounts:staff_lawyers' %}" class="btn btn-outline-primary">
+        ورود اطلاعات از اکسل
+    </a>
+</div>
+
+<div class="filter-box mb-4">
+    <form method="get" class="row g-3 align-items-end">
+        <div class="col-lg-5">
+            <label class="form-label">جست‌وجو</label>
+            <input
+                type="text"
+                name="q"
+                value="{{ query }}"
+                class="form-control"
+                placeholder="نام، نام خانوادگی، کد ملی، شماره پروانه یا موبایل"
+            >
+        </div>
+
+        <div class="col-md-3 col-lg-2">
+            <label class="form-label">نوع عضویت</label>
+            <select name="member_type" class="form-select">
+                <option value="">همه</option>
+                {% for value, label in member_types %}
+                    <option value="{{ value }}" {% if member_type == value %}selected{% endif %}>
+                        {{ label }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="col-md-3 col-lg-2">
+            <label class="form-label">وضعیت</label>
+            <select name="status" class="form-select">
+                <option value="">همه</option>
+                {% for value, label in statuses %}
+                    <option value="{{ value }}" {% if status == value %}selected{% endif %}>
+                        {{ label }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="col-md-3 col-lg-3 d-flex gap-2">
+            <button type="submit" class="btn btn-primary flex-grow-1">
+                جست‌وجو
+            </button>
+            <a href="{% url 'accounts:staff_member_profiles' %}" class="btn btn-light">
+                پاک‌کردن
+            </a>
+        </div>
+    </form>
+</div>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <span class="text-muted small">
+        تعداد پرونده‌ها: <strong>{{ total_count }}</strong>
+    </span>
+    <span class="text-muted small">
+        صفحه {{ page_obj.number }} از {{ page_obj.paginator.num_pages|default:1 }}
+    </span>
+</div>
+
+<div class="member-card">
+    <div class="table-responsive">
+        <table class="table table-hover member-table mb-0">
+            <thead>
+                <tr>
+                    <th>ردیف</th>
+                    <th>نام و نام خانوادگی</th>
+                    <th>نوع عضویت</th>
+                    <th>شماره پروانه</th>
+                    <th>کد ملی</th>
+                    <th>موبایل</th>
+                    <th>وضعیت</th>
+                    <th>عملیات</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for profile in page_obj %}
+                <tr>
+                    <td>{{ forloop.counter0|add:page_obj.start_index }}</td>
+
+                    <td>
+                        <div class="member-name">
+                            {{ profile.first_name }} {{ profile.last_name }}
+                        </div>
+                    </td>
+
+                    <td>{{ profile.get_member_type_display|default:"—" }}</td>
+                    <td>{{ profile.license_number|default:"—" }}</td>
+                    <td>{{ profile.national_code|default:"—" }}</td>
+                    <td>{{ profile.user.mobile|default:"—" }}</td>
+
+                    <td>
+                        <span class="status-pill">
+                            {{ profile.get_membership_status_display|default:"—" }}
+                        </span>
+                    </td>
+
+                    <td>
+                        <a
+                            href="{% url 'accounts:staff_member_profile_detail' profile.pk %}"
+                            class="btn btn-sm btn-outline-primary"
+                        >
+                            مشاهده پرونده
+                        </a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="8" class="text-center text-muted py-5">
+                        پرونده‌ای با این مشخصات پیدا نشد.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if page_obj.has_other_pages %}
+<nav class="mt-4" aria-label="صفحه‌بندی">
+    <ul class="pagination justify-content-center">
+        {% if page_obj.has_previous %}
+        <li class="page-item">
+            <a class="page-link"
+               href="?q={{ query|urlencode }}&member_type={{ member_type|urlencode }}&status={{ status|urlencode }}&page={{ page_obj.previous_page_number }}">
+                قبلی
+            </a>
+        </li>
+        {% endif %}
+
+        <li class="page-item active">
+            <span class="page-link">{{ page_obj.number }}</span>
+        </li>
+
+        {% if page_obj.has_next %}
+        <li class="page-item">
+            <a class="page-link"
+               href="?q={{ query|urlencode }}&member_type={{ member_type|urlencode }}&status={{ status|urlencode }}&page={{ page_obj.next_page_number }}">
+                بعدی
+            </a>
+        </li>
+        {% endif %}
+    </ul>
+</nav>
+{% endif %}
+{% endblock %}

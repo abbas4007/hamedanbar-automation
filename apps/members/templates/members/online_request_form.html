@@ -1,0 +1,146 @@
+{% extends "members/lawyer_portal_base.html" %}
+{% load static %}
+{% block title %}ثبت درخواست آنلاین به کانون{% endblock %}
+{% block extra_head %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'members/css/lawyer-portal.css' %}">
+<link rel="stylesheet" href="{% static 'members/vendor/quill/quill.snow.css' %}">
+<style>
+  #online-request-editor { min-height: 260px; background:#fff; direction:rtl; text-align:right; }
+  #online-request-editor .ql-editor { min-height:240px; direction:rtl; text-align:right; font-family:inherit; font-size:1rem; line-height:2; }
+  #online-request-editor .ql-editor.ql-blank::before { right:15px; left:auto; font-style:normal; color:#8993a4; }
+  .ql-toolbar.ql-snow { border-radius:.65rem .65rem 0 0; direction:rtl; }
+  #online-request-editor.ql-container.ql-snow { border-radius:0 0 .65rem .65rem; }
+  html[data-theme="dark"] #online-request-editor { background:#14263d !important; color:#edf3fb; }
+  html[data-theme="dark"] #online-request-editor .ql-editor { background:transparent; color:#edf3fb; }
+  html[data-theme="dark"] .ql-toolbar.ql-snow { background:#1d3048; border-color:#405670; }
+  html[data-theme="dark"] #online-request-editor.ql-container.ql-snow { background:#14263d; border-color:#405670; }
+  html[data-theme="dark"] .ql-snow .ql-stroke { stroke:#cbd7e5; }
+  html[data-theme="dark"] .ql-snow .ql-fill { fill:#cbd7e5; }
+  html[data-theme="dark"] .ql-snow .ql-picker { color:#dce6f2; }
+  html[data-theme="dark"] .ql-snow .ql-picker-options { background:#1d3048; border-color:#405670; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="lawyer-portal-page"><div class="portal-shell">
+  {% include "members/_lawyer_portal_nav.html" with portal_active="new-request" %}
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div><span class="portal-kicker">مکاتبه الکترونیکی</span><h1 class="h3 fw-bold mb-1">ثبت درخواست جدید</h1><p class="text-muted mb-0">درخواست شما با سربرگ خودکار، مشخصات عضویت و امضای ترسیم‌شده ثبت می‌شود.</p></div>
+    <a href="{% url 'accounts:lawyer_online_requests' %}" class="btn btn-outline-secondary">درخواست‌های من</a>
+  </div>
+
+  {% if messages %}{% for message in messages %}<div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} portal-message">{{ message }}</div>{% endfor %}{% endif %}
+
+  <div class="row g-3 align-items-start">
+    <div class="col-xl-8">
+      <section class="portal-card">
+        <div class="portal-card-header"><h2>متن درخواست</h2><span class="small text-muted">فرم رسمی کانون</span></div>
+        <div class="portal-card-body">
+          <form method="post" enctype="multipart/form-data" id="online-request-form" novalidate>
+            {% csrf_token %}
+            {{ form.form_data }}
+            {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+
+            <div class="portal-form-section">
+                          <div class="portal-form-section">
+              <label for="{{ form.request_type.id_for_label }}" class="portal-form-label">{{ form.request_type.label }}</label>
+              {{ form.request_type }}
+              {% for error in form.request_type.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+
+            <div id="online-request-template-panel" class="mt-3" hidden aria-live="polite">
+              <div class="rounded-3 border p-3 mb-3">
+                <div class="fw-bold mb-1" id="online-request-template-title"></div>
+                <div class="small text-muted" id="online-request-template-description"></div>
+              </div>
+              <div id="online-request-dynamic-fields" class="row g-3"></div>
+              <div id="online-request-required-documents" class="small mt-3" hidden></div>
+              <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+                <button type="button" class="btn btn-outline-primary" id="generate-online-request-body">
+                  تولید متن پیشنهادی از پاسخ‌ها
+                </button>
+                <span class="small text-muted">متن پیشنهادی در ویرایشگر قابل ویرایش یا پاک‌کردن است.</span>
+              </div>
+              {% for error in form.form_data.errors %}<div class="text-danger small mt-2">{{ error }}</div>{% endfor %}
+            </div>
+            </div>
+
+<label for="{{ form.subject.id_for_label }}" class="portal-form-label">{{ form.subject.label }}</label>
+              {{ form.subject }}
+              {% for error in form.subject.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+            </div>
+
+            <div class="portal-form-section">
+              <label for="{{ form.body_html.id_for_label }}" class="portal-form-label">{{ form.body_html.label }}</label>
+              <div id="online-request-editor" class="mb-2" aria-label="ویرایشگر متن درخواست" hidden></div>
+              <div id="online-request-fallback">{{ form.body_html }}</div>
+              <div class="portal-help">متن درخواست در سند نهایی با قالب‌بندی انتخاب‌شده و راست‌چین چاپ می‌شود.</div>
+              {% for error in form.body_html.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+            </div>
+
+            <div class="portal-form-section">
+              <label for="{{ form.attachments.id_for_label }}" class="portal-form-label">{{ form.attachments.label }}</label>
+              {{ form.attachments }}
+              <div class="portal-help">حداکثر ۴ پیوست، هر فایل ۱۰ مگابایت و مجموع ۳۰ مگابایت. فرمت‌ها: PDF، PNG، JPG، DOCX و XLSX. امضای وکیل جداگانه ذخیره می‌شود.</div>
+              {% for error in form.attachments.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+            </div>
+
+            <div class="portal-form-section">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <label class="portal-form-label mb-0">امضای وکیل <span class="text-danger">*</span></label>
+                <button class="btn btn-sm btn-outline-secondary" type="button" id="clear-lawyer-signature">پاک‌کردن امضا</button>
+              </div>
+              <div class="portal-signature-wrap">
+                <canvas id="lawyer-signature-canvas" class="portal-signature-canvas" width="1200" height="800" aria-label="کادر ترسیم امضای وکیل"></canvas>
+                <div class="portal-signature-hint">امضای خود را با انگشت، قلم یا ماوس در کادر بالا ترسیم کنید. برای ثبت درخواست، امضا الزامی است.</div>
+              </div>
+              {{ form.signature_data }}
+              {% for error in form.signature_data.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+            </div>
+
+            <div class="d-flex flex-wrap justify-content-end gap-2 pt-2">
+              <a href="{% url 'accounts:lawyer_online_requests' %}" class="btn btn-light">انصراف</a>
+              <button type="submit" class="btn btn-primary px-4" id="submit-online-request">تأیید و ارسال درخواست امضاشده</button>
+            </div>
+          </form>
+        </div>
+      </section>
+    </div>
+
+    <div class="col-xl-4">
+      <section class="portal-card mb-3">
+        <div class="portal-card-header"><h2>پیش‌نمایش سربرگ</h2></div>
+        <div class="portal-card-body">
+          <div class="portal-letterhead-preview">
+            <div class="letterhead-top text-center">
+              <div class="fw-bold">{% if profile.first_name or profile.last_name %}{{ profile.first_name }} {{ profile.last_name }}{% else %}{{ profile.user.username }}{% endif %}</div>
+              <div class="small text-muted">کانون وکلای دادگستری</div>
+              <div class="small text-muted">درخواست الکترونیکی عضو</div>
+            </div>
+            <div class="small mb-2"><strong>نام متقاضی:</strong> {% if profile.first_name or profile.last_name %}{{ profile.first_name }} {{ profile.last_name }}{% else %}{{ profile.user.username }}{% endif %} </div>
+            <div class="small mb-2"><strong>شماره پرونده/پروانه:</strong> {{ profile.license_number|default:"—" }}</div>
+            <div class="small"><strong>تاریخ و کد پیگیری:</strong> پس از ثبت تولید می‌شود.</div>
+          </div>
+          <p class="portal-help mt-3 mb-0">سربرگ نهایی، تاریخ، کد پیگیری، متن و تصویر امضای شما در نسخه آماده چاپ قرار می‌گیرد.</p>
+        </div>
+      </section>
+      <section class="portal-card">
+        <div class="portal-card-header"><h2>قبل از ارسال</h2></div>
+        <div class="portal-card-body small text-muted">
+          <p>پس از ارسال، نسخه ثبت‌شده در سوابق درخواست‌ها باقی می‌ماند.</p>
+          <p>برای بایگانی فیزیکی می‌توانید از صفحه جزئیات، نسخه سربرگ‌دار را چاپ یا به PDF تبدیل کنید.</p>
+          <p class="mb-0">تصویر امضا در فضای خصوصی سامانه نگهداری می‌شود و از مسیر عمومی فایل‌ها قابل دسترسی نیست.</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</div></div>
+{% endblock %}
+{% block extra_js %}
+{{ request_templates|json_script:"online-request-templates-data" }}
+{{ member_template_context|json_script:"online-request-member-data" }}
+
+<script src="{% static 'members/vendor/quill/quill.js' %}"></script>
+<script src="{% static 'members/js/online-request-editor.js' %}" defer></script>
+<script src="{% static 'members/js/online-request-assistant.js' %}?v=20261126-phase3-1" defer></script>
+<script src="{% static 'members/js/online-request-signature.js' %}" defer></script>
+{% endblock %}

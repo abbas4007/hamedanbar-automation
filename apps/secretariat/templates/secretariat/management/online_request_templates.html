@@ -1,0 +1,47 @@
+{% extends "secretariat/base.html" %}
+{% block title %}مدیریت انواع درخواست | سامانه ابلاغ کانون{% endblock %}
+{% block breadcrumb %}مدیریت انواع درخواست{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <div class="text-muted small mb-1">تنظیمات سامانه ابلاغ</div>
+        <h1 class="h3 fw-bold mb-1">مدیریت انواع درخواست</h1>
+        <div class="text-muted">متن رسمی، فیلدهای پویا و مدارک لازم برای درخواست‌های وکلا</div>
+    </div>
+    <a class="btn btn-primary px-4" href="{% url 'secretariat:online_request_template_create' %}">افزودن نوع درخواست</a>
+</div>
+<div class="row g-3 mb-4">
+    <div class="col-12 col-md-4"><div class="card app-card p-3"><div class="text-muted small">همه قالب‌ها</div><div class="fs-3 fw-bold">{{ total_count }}</div></div></div>
+    <div class="col-6 col-md-4"><div class="card app-card p-3"><div class="text-muted small">فعال</div><div class="fs-3 fw-bold text-success">{{ active_count }}</div></div></div>
+    <div class="col-6 col-md-4"><div class="card app-card p-3"><div class="text-muted small">غیرفعال</div><div class="fs-3 fw-bold text-secondary">{{ inactive_count }}</div></div></div>
+</div>
+<section class="card app-card p-3 p-lg-4">
+    <form method="get" class="row g-2 align-items-end mb-3">
+        <div class="col-12 col-lg-5"><label class="form-label" for="id_q">جستجو</label><input class="form-control" id="id_q" name="q" value="{{ search }}" placeholder="عنوان، کد یا توضیح قالب"></div>
+        <div class="col-6 col-lg-3"><label class="form-label" for="id_status">وضعیت</label><select class="form-select" id="id_status" name="status"><option value="all" {% if status == 'all' %}selected{% endif %}>همه</option><option value="active" {% if status == 'active' %}selected{% endif %}>فعال</option><option value="inactive" {% if status == 'inactive' %}selected{% endif %}>غیرفعال</option></select></div>
+        <div class="col-6 col-lg-3"><label class="form-label" for="id_category">دسته‌بندی</label><select class="form-select" id="id_category" name="category"><option value="">همه دسته‌ها</option>{% for value,label in categories %}<option value="{{ value }}" {% if category == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+        <div class="col-12 col-lg-1 d-grid"><button class="btn btn-outline-primary" type="submit">اعمال</button></div>
+    </form>
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead><tr><th>عنوان</th><th>دسته‌بندی</th><th>وضعیت</th><th>فیلدها</th><th>نسخه</th><th class="text-nowrap">عملیات</th></tr></thead>
+            <tbody>
+            {% for item in templates %}
+                <tr>
+                    <td><div class="fw-bold">{{ item.title }}</div><div class="small text-muted" dir="ltr">{{ item.code }}</div>{% if item.description %}<div class="small text-muted mt-1">{{ item.description|truncatechars:90 }}</div>{% endif %}</td>
+                    <td>{{ item.get_category_display }}</td>
+                    <td>{% if item.is_active %}<span class="badge text-bg-success">فعال</span>{% else %}<span class="badge text-bg-secondary">غیرفعال</span>{% endif %}</td>
+                    <td>{{ item.fields_schema|length }}</td>
+                    <td>v{{ item.version }}</td>
+                    <td><div class="d-flex flex-wrap gap-2"><a class="btn btn-sm btn-outline-primary" href="{% url 'secretariat:online_request_template_edit' item.pk %}">ویرایش</a><form method="post" action="{% url 'secretariat:online_request_template_toggle' item.pk %}">{% csrf_token %}<button class="btn btn-sm {% if item.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}" type="submit">{% if item.is_active %}غیرفعال‌سازی{% else %}فعال‌سازی{% endif %}</button></form></div></td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="6" class="text-center text-muted py-5">قالبی با این فیلتر پیدا نشد.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if page_obj.has_other_pages %}<nav class="d-flex justify-content-between align-items-center mt-3" aria-label="صفحه‌بندی"><span class="small text-muted">صفحه {{ page_obj.number }} از {{ page_obj.paginator.num_pages }}</span><div class="d-flex gap-2">{% if page_obj.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="?q={{ search|urlencode }}&status={{ status }}&category={{ category }}&page={{ page_obj.previous_page_number }}">قبلی</a>{% endif %}{% if page_obj.has_next %}<a class="btn btn-sm btn-outline-secondary" href="?q={{ search|urlencode }}&status={{ status }}&category={{ category }}&page={{ page_obj.next_page_number }}">بعدی</a>{% endif %}</div></nav>{% endif %}
+</section>
+<div class="alert alert-info mt-3 mb-0">قالب‌ها حذف فیزیکی نمی‌شوند. غیرفعال‌سازی، نمایش آن‌ها را برای درخواست‌های جدید متوقف می‌کند و سوابق ثبت‌شده قبلی را دست‌نخورده نگه می‌دارد.</div>
+{% endblock %}
