@@ -55,7 +55,7 @@
         </a>
 
         <div class="sidebar-divider"></div>
-        {% load staff_management_tags %}
+        {% load staff_management_tags secretariat_access_tags %}
         <nav class="sidebar-nav" aria-label="منوی دبیرخانه">
             <span class="sidebar-section-label">کارهای من</span>
             <a class="sidebar-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}"
@@ -64,6 +64,13 @@
                 <span class="sidebar-link-icon" aria-hidden="true">⌂</span>
                 <span>میز کار</span>
             </a>
+            <a class="sidebar-link {% if request.resolver_match.url_name == 'workflow_my_tasks' or request.resolver_match.url_name == 'workflow_delivery_action' %}active{% endif %}"
+               href="{% url 'secretariat:workflow_my_tasks' %}"
+               {% if request.resolver_match.url_name == 'workflow_my_tasks' or request.resolver_match.url_name == 'workflow_delivery_action' %}aria-current="page"{% endif %}>
+                <span class="sidebar-link-icon" aria-hidden="true">↻</span>
+                <span>وظایف گردش کار</span>
+            </a>
+{% if request.user|has_active_unit_assignment %}
             <a class="sidebar-link {% if request.resolver_match.url_name == 'inbox' or request.resolver_match.url_name == 'delivery_detail' or request.resolver_match.url_name == 'letter_detail' %}active{% endif %}"
                href="{% url 'secretariat:inbox' %}"
                {% if request.resolver_match.url_name == 'inbox' or request.resolver_match.url_name == 'delivery_detail' or request.resolver_match.url_name == 'letter_detail' %}aria-current="page"{% endif %}>
@@ -84,12 +91,15 @@
                 <span class="sidebar-link-icon" aria-hidden="true">↗</span>
                 <span>دفتر نامه‌های صادره</span>
             </a>
+{% endif %}
+{% if request.user|can_access_online_requests %}
             <a class="sidebar-link {% if request.resolver_match.url_name == 'online_request_list' or request.resolver_match.url_name == 'online_request_detail' %}active{% endif %}"
                href="{% url 'secretariat:online_request_list' %}"
                {% if request.resolver_match.url_name == 'online_request_list' or request.resolver_match.url_name == 'online_request_detail' %}aria-current="page"{% endif %}>
                 <span class="sidebar-link-icon" aria-hidden="true">✉</span>
                 <span>درخواست‌های وکلا</span>
             </a>
+{% endif %}
 
             {% if request.user|can_manage_online_request_templates %}
                 <a class="sidebar-link" href="{% url 'secretariat:online_request_template_list' %}">
@@ -143,6 +153,7 @@
                     </div>
                 </div>
                 <div class="topbar-actions">
+                    {% if request.user|can_access_online_requests %}
                     <div class="dropdown secretariat-notification-menu">
                         <button class="secretariat-notification-trigger" type="button" data-bs-toggle="dropdown"
                                 aria-expanded="false" aria-label="اعلان‌های دبیرخانه" title="اعلان‌های دبیرخانه">
@@ -175,6 +186,7 @@
                             </div>
                         </div>
                     </div>
+                    {% endif %}
                     <button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false"
                             aria-label="تغییر به حالت تاریک" title="تغییر به حالت تاریک">
                         <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true">

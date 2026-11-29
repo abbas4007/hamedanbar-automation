@@ -20,7 +20,8 @@ from .online_request_services import (
     reject_online_request,
     start_online_request_review,
 )
-from .views import _active_assignments, _require_active_staff
+from .views import _require_active_staff
+from .access import active_secretariat_assignments
 from .online_request_filtering import filter_submission_date_range
 from .rich_text import sanitize_rich_html
 
@@ -29,7 +30,7 @@ SIGNATURE_ATTACHMENT_NAME = "امضای وکیل.png"
 
 def _visible_requests(user) :
     _require_active_staff(user)
-    assignments = _active_assignments(user).filter(unit__code__iexact = "secretariat")
+    assignments = active_secretariat_assignments(user)
     if not assignments.exists() :
         raise PermissionDenied("برای مشاهده درخواست‌ها باید به واحد دبیرخانه منتسب باشید.")
     association_ids = assignments.values_list("unit__association_id", flat = True)
