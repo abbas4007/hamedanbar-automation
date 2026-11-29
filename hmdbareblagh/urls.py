@@ -24,3 +24,8 @@ urlpatterns = [
     path('accounts/', include('apps.accounts.urls', namespace = 'accounts')),
     path("secretariat/",include("apps.secretariat.urls", namespace = "secretariat")),
 ]
+
+# Branded error pages for production (DEBUG=False).
+handler403 = "hmdbareblagh.error_views.permission_denied"
+handler404 = "hmdbareblagh.error_views.page_not_found"
+handler500 = "hmdbareblagh.error_views.server_error"
