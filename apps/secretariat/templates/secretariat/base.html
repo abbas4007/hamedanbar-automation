@@ -55,7 +55,7 @@
         </a>
 
         <div class="sidebar-divider"></div>
-        {% load staff_management_tags secretariat_access_tags %}
+        {% load staff_management_tags secretariat_access_tags secretariat_tags %}
         <nav class="sidebar-nav" aria-label="منوی دبیرخانه">
             <span class="sidebar-section-label">کارهای من</span>
             <a class="sidebar-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}"
@@ -107,7 +107,16 @@
                     <span>مدیریت انواع درخواست</span>
                 </a>
             {% endif %}
-        </nav>
+                    {% if request.user|can_access_management_dashboard %}
+                <span class="sidebar-section-label">گزارشها</span>
+                <a class="sidebar-link {% if request.resolver_match.url_name == 'management_dashboard' %}active{% endif %}"
+                   href="{% url 'secretariat:management_dashboard' %}"
+                   {% if request.resolver_match.url_name == 'management_dashboard' %}aria-current="page"{% endif %}>
+                    <span class="sidebar-link-icon" aria-hidden="true">▥</span>
+                    <span>داشبورد مدیریتی</span>
+                </a>
+            {% endif %}
+</nav>
 
         <div class="sidebar-bottom">
             <div class="sidebar-security-note">

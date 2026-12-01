@@ -55,6 +55,99 @@ def active_secretariat_assignments(user):
     )
 
 
+ONLINE_REQUEST_LEADERSHIP_ROLES = (
+    AssociationLeadershipAssignment.Role.PRESIDENT,
+    AssociationLeadershipAssignment.Role.INTERNAL_MANAGER,
+)
+
+
+def active_online_request_reception_assignments(user, association_id=None):
+    """Active Secretariat assignments eligible for online-request reception."""
+    if (
+        not getattr(user, "is_authenticated", False)
+        or not getattr(user, "is_active", False)
+    ):
+        return UnitAssignment.objects.none()
+
+    assignments = active_staff_assignments(user).filter(
+        unit__code__iexact="secretariat"
+    )
+
+    if association_id is not None:
+        assignments = assignments.filter(
+            unit__association_id=association_id
+        )
+
+    return assignments
+
+
+def can_process_online_request(user, online_request) -> bool:
+    """Only the currently assigned, active Secretariat receptionist can act."""
+    if (
+        not getattr(user, "is_authenticated", False)
+        or not getattr(user, "is_active", False)
+        or getattr(user, "is_superuser", False)
+    ):
+        return False
+
+    if MemberProfile.objects.filter(user_id=user.pk).exists():
+        return False
+    # Association leadership has read-only access, not reception privileges.
+    if active_association_leadership(
+        user,
+        online_request.association_id,
+    ).filter(role__in=ONLINE_REQUEST_LEADERSHIP_ROLES).exists():
+        return False
+
+    if online_request.assigned_to_id != user.pk:
+        return False
+
+    return active_online_request_reception_assignments(
+        user,
+        association_id=online_request.association_id,
+    ).exists()
+
+
+def can_view_online_request(user, online_request) -> bool:
+    """Receptionist, association leadership, or global superuser may view."""
+    if (
+        not getattr(user, "is_authenticated", False)
+        or not getattr(user, "is_active", False)
+    ):
+        return False
+
+    if getattr(user, "is_superuser", False):
+        return True
+
+    if MemberProfile.objects.filter(user_id=user.pk).exists():
+        return False
+
+    if can_process_online_request(user, online_request):
+        return True
+
+    return active_association_leadership(
+        user,
+        online_request.association_id,
+    ).filter(role__in=ONLINE_REQUEST_LEADERSHIP_ROLES).exists()
+
+
 def can_access_online_requests(user) -> bool:
-    """Whether this user may access the general lawyer-request queue."""
-    return active_secretariat_assignments(user).exists()
+    """Whether the online-request navigation entry should be available."""
+    if (
+        not getattr(user, "is_authenticated", False)
+        or not getattr(user, "is_active", False)
+    ):
+        return False
+
+    if getattr(user, "is_superuser", False):
+        return True
+
+    if MemberProfile.objects.filter(user_id=user.pk).exists():
+        return False
+
+    if active_online_request_reception_assignments(user).exists():
+        return True
+
+    return active_association_leadership(user).filter(
+        role__in=ONLINE_REQUEST_LEADERSHIP_ROLES
+    ).exists()

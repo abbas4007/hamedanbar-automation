@@ -1,4 +1,4 @@
-
+﻿
 from __future__ import annotations
 
 import csv
@@ -42,8 +42,9 @@ except ImportError:  # pragma: no cover
     load_workbook = None
 
 
-# This command imports lawyers, not trainees.
+# The default remains lawyer for backward compatibility with existing imports.
 MEMBER_TYPE = "lawyer"
+MEMBER_TYPE_LABELS = {"lawyer": "وکیل", "trainee": "کارآموز"}
 
 
 ERROR_LABELS = {
@@ -73,7 +74,7 @@ class ImportRowError(Exception):
 
 class Command(BaseCommand):
     help = (
-        "Import lawyer accounts and their MemberProfile records from Excel. "
+        "Import member accounts and their MemberProfile records from Excel. "
         "Dry-run is the default; pass --commit to write to the database."
     )
 
@@ -82,6 +83,13 @@ class Command(BaseCommand):
             "excel_file",
             type=str,
             help="مسیر فایل Excel",
+        )
+
+        parser.add_argument(
+            "--member-type",
+            choices=tuple(MEMBER_TYPE_LABELS),
+            default=MEMBER_TYPE,
+            help="نوع عضو: lawyer یا trainee؛ پیش‌فرض lawyer",
         )
 
         parser.add_argument(
@@ -169,6 +177,7 @@ class Command(BaseCommand):
         case_number_field=None,
         group_name=MEMBERS_GROUP_NAME,
         report_csv=None,
+        member_type=MEMBER_TYPE,
     ):
         """Validate an Excel file without writing to the database."""
 
@@ -199,9 +208,12 @@ class Command(BaseCommand):
             for value, label in member_type_field.flatchoices
         }
 
-        if MEMBER_TYPE not in allowed_member_types:
+        if member_type not in MEMBER_TYPE_LABELS:
+            raise CommandError("نوع عضو برای واردسازی معتبر نیست.")
+
+        if member_type not in allowed_member_types:
             raise CommandError(
-                f"مقدار {MEMBER_TYPE!r} در choices فیلد member_type "
+                f"مقدار {member_type!r} در choices فیلد member_type "
                 "مدل پرونده عضویت تعریف نشده است."
             )
 
@@ -239,7 +251,7 @@ class Command(BaseCommand):
             config=profile_config,
             group_name=group_name,
             member_type_field=member_type_field,
-            member_type=MEMBER_TYPE,
+            member_type=member_type,
         )
 
         invalid_row_numbers = {
@@ -258,6 +270,7 @@ class Command(BaseCommand):
             "report_path": report_path,
             "profile_config": profile_config,
             "member_type_field": member_type_field,
+            "member_type": member_type,
             "records": records,
             "issues": issues,
             "non_empty_rows": non_empty_rows,
@@ -285,6 +298,9 @@ class Command(BaseCommand):
 
         profile_config = preview["profile_config"]
         member_type_field = preview["member_type_field"]
+        member_type = preview.get("member_type", MEMBER_TYPE)
+        if member_type not in MEMBER_TYPE_LABELS:
+            raise CommandError("نوع عضو در پیش‌نمایش معتبر نیست؛ فایل را دوباره بررسی کنید.")
         valid_records = preview["valid_records"]
         issues = list(preview["issues"])
 
@@ -337,7 +353,7 @@ class Command(BaseCommand):
                                     profile_config=profile_config,
                                     target_group=target_group,
                                     member_type_field=member_type_field,
-                                    member_type=MEMBER_TYPE,
+                                    member_type=member_type,
                                 )
 
                         except IntegrityError:
@@ -349,7 +365,7 @@ class Command(BaseCommand):
                                     profile_config=profile_config,
                                     target_group=target_group,
                                     member_type_field=member_type_field,
-                                    member_type=MEMBER_TYPE,
+                                    member_type=member_type,
                                 )
 
                         created_users += int(result["created_user"])
@@ -431,6 +447,7 @@ class Command(BaseCommand):
 
         preview = self.prepare_import(
             options["excel_file"],
+            member_type=options["member_type"],
             sheet_name=options["sheet_name"],
             mobile_column=options["mobile_column"],
             profile_model=options["profile_model"],
@@ -455,7 +472,9 @@ class Command(BaseCommand):
         self.stdout.write(
             f"مدل پرونده: {profile_config.model._meta.label}"
         )
-        self.stdout.write(f"نوع پرونده: {MEMBER_TYPE}")
+        self.stdout.write(
+            f"نوع پرونده: {MEMBER_TYPE_LABELS[options['member_type']]}"
+        )
         self.stdout.write(f"ردیف‌های داده‌دار: {non_empty_rows}")
         self.stdout.write(f"ردیف‌های آماده ثبت: {len(valid_records)}")
         self.stdout.write(
@@ -622,8 +641,8 @@ class Command(BaseCommand):
             if current_member_type not in (None, "", member_type):
                 raise ImportRowError(
                     "profile_conflict",
-                    "نوع پرونده موجود با نوع وکیل در فایل واردسازی "
-                    "متفاوت است؛ مقدار قبلی بدون تأیید بازنویسی نشد.",
+                    f"نوع پرونده موجود با نوع {MEMBER_TYPE_LABELS[member_type]} "
+                    "در فایل واردسازی متفاوت است؛ مقدار قبلی بدون تأیید بازنویسی نشد.",
                 )
 
         # --------------------------------------------------
@@ -1764,9 +1783,7 @@ class Command(BaseCommand):
                             "membership_number": record.membership_number,
                             "case_number": record.case_number,
                             "reason": (
-                                "نوع پرونده موجود با نوع وکیل در فایل "
-                                "واردسازی متفاوت است؛ مقدار قبلی "
-                                "بازنویسی نخواهد شد."
+                                f"نوع پرونده موجود با نوع {MEMBER_TYPE_LABELS[member_type]} در فایل واردسازی متفاوت است؛ مقدار قبلی بازنویسی نخواهد شد."
                             ),
                         }
                     )

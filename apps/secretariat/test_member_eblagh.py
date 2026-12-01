@@ -319,3 +319,36 @@ class MemberEblaghFlowTests(TestCase):
                     metadata__attachment_id=attachment.pk,
                 ).exists()
             )
+
+    def test_member_search_returns_trainee_type(self) :
+        trainee_user = User.objects.create_user(
+            username = "member_eblagh_trainee",
+            password = "test-password",
+        )
+        trainee_user.groups.add(self.members_group)
+
+        trainee_profile = MemberProfile.objects.create(
+            user = trainee_user,
+            first_name = "کارآموز",
+            last_name = "سوم",
+            license_number = "HAM-3003",
+            member_type = MemberProfile.MemberType.TRAINEE,
+        )
+
+        self.client.force_login(self.manager)
+
+        response = self.client.get(
+            reverse(
+                "secretariat:member_search",
+                args = (self.parent_delivery.pk,),
+            ),
+            {"q" : "کارآموز سوم"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        results = response.json()["results"]
+
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["id"], trainee_profile.pk)
+        self.assertEqual(results[0]["member_type"], "کارآموز")

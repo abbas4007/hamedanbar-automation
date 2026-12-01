@@ -1,6 +1,6 @@
 {% extends 'accounts/staff_management_base.html' %}
 
-{% block title %}مدیریت وکلا | سامانه ابلاغ کانون{% endblock %}
+{% block title %}مدیریت اعضا | سامانه ابلاغ کانون{% endblock %}
 
 {% block content %}
 
@@ -9,7 +9,7 @@
             <a href="{% url 'accounts:staff_users' %}" class="small text-decoration-none">
                 ← بازگشت به مدیریت حساب‌ها
             </a>
-            <h1 class="h4 fw-bold mt-2 mb-1">مدیریت وکلا</h1>
+            <h1 class="h4 fw-bold mt-2 mb-1">مدیریت اعضا</h1>
             <a
                     href="{% url 'accounts:staff_lawyer_photos' %}"
                     class="btn btn-outline-primary"
@@ -17,7 +17,7 @@
                 بارگذاری گروهی عکس وکلا
             </a>
             <p class="text-secondary small mb-0">
-                واردسازی و بررسی اطلاعات اعضای وکیل کانون
+                واردسازی و بررسی اطلاعات وکلا و کارآموزان کانون
             </p>
         </div>
 
@@ -27,11 +27,11 @@
     </div>
 
     <section class="surface p-3 p-lg-4 mb-4">
-        <h2 class="h5 fw-bold mb-2">واردسازی اطلاعات از Excel</h2>
+        <h2 class="h5 fw-bold mb-2">واردسازی اطلاعات اعضا از Excel</h2>
 
         <p class="text-secondary small">
-            فایل اطلاعات وکلا را انتخاب کنید تا پیش از ثبت در پایگاه داده،
-            اطلاعات و خطاهای آن بررسی شوند.
+            نوع عضویت را انتخاب کنید و فایل Excel مربوط به همان گروه را بارگذاری کنید؛
+            اطلاعات و خطاها پیش از ثبت در پایگاه داده بررسی می‌شوند.
         </p>
 
         <div class="alert alert-info border-0 rounded-4 small">
@@ -45,8 +45,17 @@
             {% csrf_token %}
 
             <div class="mb-3">
+                <label for="memberType" class="form-label fw-semibold">نوع عضویت</label>
+                <select name="member_type" id="memberType" class="form-select" required>
+                    <option value="lawyer" {% if selected_member_type == "lawyer" %}selected{% endif %}>وکیل</option>
+                    <option value="trainee" {% if selected_member_type == "trainee" %}selected{% endif %}>کارآموز</option>
+                </select>
+                <div class="form-text">نوع عضویت انتخاب‌شده برای تمام ردیف‌های این فایل اعمال می‌شود.</div>
+            </div>
+
+            <div class="mb-3">
                 <label for="excelFile" class="form-label fw-semibold">
-                    فایل Excel اطلاعات وکلا
+                    فایل Excel اطلاعات اعضا
                 </label>
 
                 <input
@@ -82,6 +91,7 @@
                     <p class="text-secondary small mb-0">
                         فایل: {{ original_name }}
                     </p>
+                    <p class="text-secondary small mb-0">نوع عضویت: <strong>{{ member_type_label }}</strong></p>
                 </div>
 
                 <span class="badge text-bg-warning">
@@ -237,7 +247,7 @@
                                     type="submit"
                                     class="btn btn-success px-4"
                             >
-                                تأیید و ثبت {{ valid_count }} وکیل
+                                تأیید و ثبت {{ valid_count }} {{ member_type_label }}
                             </button>
                         </div>
                     </form>

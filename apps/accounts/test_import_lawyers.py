@@ -885,3 +885,24 @@ class LawyerImportTransactionTests(TestCase):
             )
 
         self.assertFalse(self.User._default_manager.filter(mobile=mobile).exists())
+
+    def test_management_command_can_import_trainees(self):
+        mobile = "09120000091"
+        excel_path = self.make_excel(
+            "trainee_import.xlsx",
+            [[mobile, "کارآموز", "آزمایشی", "1234567806", "TR-IMPORT-091"]],
+        )
+
+        call_command(
+            "import_lawyers",
+            str(excel_path),
+            "--member-type=trainee",
+            "--commit",
+            stdout=StringIO(),
+        )
+
+        user = self.User._default_manager.get(mobile=mobile)
+        profile = self.Profile.objects.get(
+            **{self.profile_config.user_field.name: user}
+        )
+        self.assertEqual(profile.member_type, self.Profile.MemberType.TRAINEE)

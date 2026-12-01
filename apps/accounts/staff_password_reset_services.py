@@ -20,6 +20,9 @@ from .managers import EMPLOYEES_GROUP_NAME, MANAGERS_GROUP_NAME
 from .models import StaffPasswordResetCode
 from .sms import send_otp_sms
 from .utils import normalize_mobile
+import logging
+
+logger = logging.getLogger(__name__)
 
 CODE_LENGTH = 6
 CODE_TTL_SECONDS = 300
@@ -67,7 +70,7 @@ def _normalize_code(value) -> str | None:
         except (TypeError, ValueError):
             converted.append(char)
     normalized = "".join(converted)
-    return normalized if re.fullmatch(rf"\d{{{CODE_LENGTH}}}", normalized) else None
+    return normalized if len(normalized) == CODE_LENGTH and normalized.isascii() and normalized.isdigit() else None
 
 
 def _mobile_digest(mobile: str) -> str:
@@ -100,7 +103,8 @@ def issue_staff_password_reset_code(
     None. Callers must show the same public response for each case.
     """
     username = (username or "").strip()
-    if not username or not session_digest:
+    if not username or not session_digest :
+        logger.warning("RESET_DIAG: missing username/session")
         return None
 
     User = get_user_model()
@@ -116,7 +120,9 @@ def issue_staff_password_reset_code(
             .filter(username=username, is_active=True)
             .first()
         )
-        if not _is_staff_account(user):
+        eligible = bool(user and _is_staff_account(user))
+        logger.warning("RESET_DIAG: user_found=%s eligible=%s", user is not None, eligible)
+        if not eligible :
             return None
 
         try:
@@ -151,18 +157,37 @@ def issue_staff_password_reset_code(
         )
         challenge_id = challenge.pk
 
-    try:
-        # The same configured provider used by lawyer OTP is reused, but the
-        # reset challenge has its own database model, rate limits and verifier.
+    try :
         sender(mobile, raw_code)
-    except Exception:
+
+    except Exception as exc :
+        diagnostic = str(exc)
+
+        for secret in (
+                str(getattr(settings, "GHASEDAK_API_KEY", "") or ""),
+                str(mobile or ""),
+                str(raw_code or ""),
+        ) :
+            if secret :
+                diagnostic = diagnostic.replace(secret, "[REDACTED]")
+
+        diagnostic = " ".join(diagnostic.split())[:500]
+
+        logger.error(
+            "RESET_DIAG: SMS backend failed; type=%s; detail=%s",
+            type(exc).__name__,
+            diagnostic or "[empty]",
+        )
+
         StaffPasswordResetCode.objects.filter(
-            pk=challenge_id,
-            status=StaffPasswordResetCode.Status.ACTIVE,
-        ).update(status=StaffPasswordResetCode.Status.INVALIDATED)
-        # Deliberately do not log the provider exception: it may contain a
-        # recipient number or message payload.
+            pk = challenge_id,
+            status = StaffPasswordResetCode.Status.ACTIVE,
+        ).update(
+            status = StaffPasswordResetCode.Status.INVALIDATED
+        )
+
         return None
+
 
     return challenge_id
 

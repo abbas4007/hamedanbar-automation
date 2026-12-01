@@ -1,4 +1,4 @@
-"""
+﻿"""
 Django settings for hmdbareblagh project.
 
 Local development remains usable with the defaults below. Production secrets,
@@ -187,7 +187,12 @@ MAILERS = {
 # Project settings ----------------------------------------------------------
 AUTH_USER_MODEL = "accounts.User"
 LAWYER_LOGIN_REDIRECT_URL = "/accounts/dashboard/"
-OTP_SMS_BACKEND = "apps.accounts.sms_backends.send_otp_sms"
+GHASEDAK_API_KEY = os.environ.get("GHASEDAK_API_KEY", "").strip()
+GHASEDAK_OTP_TEMPLATE = os.environ.get("GHASEDAK_OTP_TEMPLATE", "").strip()
+GHASEDAK_TIMEOUT = float(os.environ.get("GHASEDAK_TIMEOUT", "15"))
+OTP_SMS_BACKEND = "apps.accounts.sms_backends.send_ghasedak_single_sms"
+# Preserve the existing development-console sender for staff password recovery.
+STAFF_PASSWORD_RESET_SMS_BACKEND = "apps.accounts.sms_backends.send_ghasedak_staff_password_reset_sms"
 STAFF_LOGIN_REDIRECT_URL = "secretariat:inbox"
 LOGIN_URL = "/accounts/staff/login/"
 SECRETARIAT_MAX_ATTACHMENT_SIZE = 20 * 1024 * 1024
@@ -314,3 +319,6 @@ AUDIT_TRUSTED_PROXY_CIDRS = list(globals().get("AUDIT_TRUSTED_PROXY_CIDRS", []))
 AUDIT_LOG_HTTP_MUTATIONS = bool(globals().get("AUDIT_LOG_HTTP_MUTATIONS", True))
 AUDIT_TRACK_READ_ACTIONS = bool(globals().get("AUDIT_TRACK_READ_ACTIONS", True))
 # END HMDB AUDITLOG INSTALLATION V1
+STAFF_PASSWORD_RESET_SMS_BACKEND = (
+    "apps.accounts.sms_backends.send_ghasedak_staff_password_reset_sms"
+)

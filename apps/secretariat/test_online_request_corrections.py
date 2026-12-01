@@ -85,7 +85,11 @@ class OnlineRequestCorrectionServiceTests(TestCase):
         with (
             patch.object(correction_services, "_record_event") as record_event,
             patch.object(correction_services, "notify_online_request_status"),
-        ):
+            patch(
+                "apps.secretariat.online_request_assignment_services."
+                "assign_online_request_to_current_receptionist"
+            ) as assign_receptionist,
+        ) :
             result = correction_services.submit_online_request_correction(
                 request_id=online_request.pk,
                 member_profile=profile,
@@ -95,6 +99,10 @@ class OnlineRequestCorrectionServiceTests(TestCase):
             )
 
         self.assertIs(result, online_request)
+        assign_receptionist.assert_called_once_with(
+            online_request,
+            actor=actor,
+        )
         self.assertEqual(online_request.status, OnlineRequest.Status.SUBMITTED)
         self.assertIsNone(online_request.reviewed_by)
         self.assertIsNone(online_request.reviewed_at)

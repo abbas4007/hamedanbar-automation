@@ -2,156 +2,183 @@
 {% block title %}ارسال ابلاغ به عضو | سامانه ابلاغ{% endblock %}
 {% block breadcrumb %}ارسال ابلاغ به عضو{% endblock %}
 {% block content %}
-<section class="page-heading">
-    <div>
-        <div class="eyebrow"><span class="eyebrow-dot"></span> ابلاغ الکترونیکی اعضا</div>
-        <h1 class="page-title">ارسال ابلاغ به وکیل یا کارآموز</h1>
-        <p class="page-subtitle">نامه ثبت‌شده برای عضو انتخاب‌شده در کارتابل اختصاصی او قرار می‌گیرد.</p>
-    </div>
-    <a class="btn btn-outline-secondary" href="{{ cancel_url }}">بازگشت</a>
-</section>
-
-<section class="card app-card">
-    <div class="card-header section-card-header">
-        <div><span class="section-kicker">نامه آماده ارسال</span><h2 class="section-title">{{ delivery.letter.subject }}</h2></div>
-        <span class="section-icon">✉</span>
-    </div>
-    <div class="card-body p-4">
-        <div class="alert alert-info mb-4">
-            ابلاغ فقط برای حساب عضو انتخاب‌شده قابل مشاهده است. متن و پیوست‌های نامه برای گیرنده نمایش داده می‌شوند؛ یادداشت داخلی دبیرخانه نمایش داده نمی‌شود.
+    <section class="page-heading">
+        <div>
+            <div class="eyebrow"><span class="eyebrow-dot"></span> ابلاغ الکترونیکی اعضا</div>
+            <h1 class="page-title">ارسال ابلاغ به وکیل یا کارآموز</h1>
+            <p class="page-subtitle">نامه ثبت‌شده برای عضو انتخاب‌شده در کارتابل اختصاصی او قرار می‌گیرد.</p>
         </div>
-        <form method="post" novalidate>
-            {% csrf_token %}
-            {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+        <a class="btn btn-outline-secondary" href="{{ cancel_url }}">بازگشت</a>
+    </section>
 
-            <div class="mb-4" id="member-picker" data-search-url="{{ member_search_url }}">
-                <label class="form-label fw-semibold" for="member-search">جستجوی وکیل یا کارآموز گیرنده</label>
-                <div class="form-text mb-2"><strong>شماره پروانه/عضویت</strong> نیز قابل جستجو است؛ شماره پرونده هم در جستجو پشتیبانی می‌شود.</div>
-                <input class="form-control" type="search" id="member-search" autocomplete="off"
-                       placeholder="نام، نام خانوادگی، شماره پرونده یا شماره پروانه را وارد کنید"
-                       aria-describedby="member-search-help" aria-controls="member-search-results">
-                <div class="form-text" id="member-search-help">حداقل دو نویسه وارد کنید. جستجو روی سرور انجام می‌شود و شماره پرونده و شماره پروانه کنار نام نمایش داده می‌شوند.</div>
-                <div id="member-search-status" class="small text-muted mt-2" aria-live="polite"></div>
-                <div id="member-search-results" class="list-group mt-2" role="listbox" aria-label="نتایج جستجوی اعضا"></div>
-                {{ form.member_profile }}
-                <div id="member-selected" class="alert alert-success mt-3 mb-0{% if not form.selected_member %} d-none{% endif %}">
-                    <strong>گیرنده انتخاب‌شده:</strong>
-                    <span id="member-selected-name">{% if form.selected_member %}{{ form.selected_member.user.get_full_name|default:form.selected_member.user.username }}{% endif %}</span>
-                    <span id="member-selected-number">{% if form.selected_member %} — شماره پرونده/پروانه: {{ form.selected_member.license_number|default:"ثبت نشده" }}{% endif %}</span>
-                </div>
-                {% for error in form.member_profile.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+    <section class="card app-card">
+        <div class="card-header section-card-header">
+            <div><span class="section-kicker">نامه آماده ارسال</span>
+                <h2 class="section-title">{{ delivery.letter.subject }}</h2></div>
+            <span class="section-icon">✉</span>
+        </div>
+        <div class="card-body p-4">
+            <div class="alert alert-info mb-4">
+                ابلاغ فقط برای حساب عضو انتخاب‌شده قابل مشاهده است. متن و پیوست‌های نامه برای گیرنده نمایش داده می‌شوند؛
+                یادداشت داخلی دبیرخانه نمایش داده نمی‌شود.
             </div>
+            <form method="post" novalidate>
+                {% csrf_token %}
+                {% if form.non_field_errors %}
+                    <div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
 
-            {% for field in form %}
-                {% if field.name != "member_profile" %}
-                    <div class="mb-4">
-                        <label class="form-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                        {{ field }}
-                        {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
-                        {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                <div class="mb-4" id="member-picker" data-search-url="{{ member_search_url }}">
+                    <label class="form-label fw-semibold" for="member-search">جستجوی وکیل یا کارآموز گیرنده</label>
+                    <div class="form-text mb-2"><strong>شماره پروانه/عضویت</strong> نیز قابل جستجو است؛ شماره پرونده هم
+                        در جستجو پشتیبانی می‌شود.
                     </div>
-                {% endif %}
-            {% endfor %}
-            <div class="d-flex flex-wrap gap-2">
-                <button class="btn btn-primary" type="submit">ارسال ابلاغ</button>
-                <a class="btn btn-outline-secondary" href="{{ cancel_url }}">انصراف</a>
-            </div>
-        </form>
-    </div>
-</section>
+                    <input class="form-control" type="search" id="member-search" autocomplete="off"
+                           placeholder="نام، نام خانوادگی، شماره پرونده یا شماره پروانه را وارد کنید"
+                           aria-describedby="member-search-help" aria-controls="member-search-results">
+                    <div class="form-text" id="member-search-help">حداقل دو نویسه وارد کنید. جستجو روی سرور انجام می‌شود
+                        و شماره پرونده و شماره پروانه کنار نام نمایش داده می‌شوند.
+                    </div>
+                    <div id="member-search-status" class="small text-muted mt-2" aria-live="polite"></div>
+                    <div id="member-search-results" class="list-group mt-2" role="listbox"
+                         aria-label="نتایج جستجوی اعضا"></div>
+                    {{ form.member_profile }}
+                    <div id="member-selected"
+                         class="alert alert-success mt-3 mb-0{% if not form.selected_member %} d-none{% endif %}">
+                        <strong>گیرنده انتخاب‌شده:</strong>
+                        <span id="member-selected-name">{% if form.selected_member %}
+                            {{ form.selected_member.user.get_full_name|default:form.selected_member.user.username }}{% endif %}</span>
+                        <span id="member-selected-number">{% if form.selected_member %} — شماره پرونده/پروانه:
+                            {{ form.selected_member.license_number|default:"ثبت نشده" }}{% endif %}</span>
+                    </div>
+                    {% for error in form.member_profile.errors %}
+                        <div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                </div>
+
+                {% for field in form %}
+                    {% if field.name != "member_profile" %}
+                        <div class="mb-4">
+                            <label class="form-label fw-semibold"
+                                   for="{{ field.id_for_label }}">{{ field.label }}</label>
+                            {{ field }}
+                            {% if field.help_text %}
+                                <div class="form-text">{{ field.help_text }}</div>{% endif %}
+                            {% for error in field.errors %}
+                                <div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                        </div>
+                    {% endif %}
+                {% endfor %}
+                <div class="d-flex flex-wrap gap-2">
+                    <button class="btn btn-primary" type="submit">ارسال ابلاغ</button>
+                    <a class="btn btn-outline-secondary" href="{{ cancel_url }}">انصراف</a>
+                </div>
+            </form>
+        </div>
+    </section>
 {% endblock %}
 
 {% block extra_js %}
-<script>
-(() => {
-    const picker = document.getElementById('member-picker');
-    if (!picker) return;
+    <script>
+        (() => {
+            const picker = document.getElementById('member-picker');
+            if (!picker) return;
 
-    const input = document.getElementById('member-search');
-    const hidden = document.getElementById('id_member_profile');
-    const results = document.getElementById('member-search-results');
-    const status = document.getElementById('member-search-status');
-    const selected = document.getElementById('member-selected');
-    const selectedName = document.getElementById('member-selected-name');
-    const selectedNumber = document.getElementById('member-selected-number');
-    const searchUrl = picker.dataset.searchUrl;
-    let requestController = null;
+            const input = document.getElementById('member-search');
+            const hidden = document.getElementById('id_member_profile');
+            const results = document.getElementById('member-search-results');
+            const status = document.getElementById('member-search-status');
+            const selected = document.getElementById('member-selected');
+            const selectedName = document.getElementById('member-selected-name');
+            const selectedNumber = document.getElementById('member-selected-number');
+            const searchUrl = picker.dataset.searchUrl;
+            let requestController = null;
 
-    const clearResults = () => { results.replaceChildren(); };
+            const clearResults = () => {
+                results.replaceChildren();
+            };
 
-    const showSelected = (member) => {
-        hidden.value = String(member.id);
-        selectedName.textContent = member.name;
-        selectedNumber.textContent = ' — شماره پرونده/پروانه: ' + (member.license_number || 'ثبت نشده');
-        selected.classList.remove('d-none');
-        clearResults();
-        status.textContent = 'گیرنده انتخاب شد. برای تغییر گیرنده دوباره جستجو کنید.';
-    };
+            const showSelected = (member) => {
+                hidden.value = String(member.id);
+                selectedName.textContent = member.name;
+                selectedNumber.textContent =
+                    ' — ' + (member.member_type || 'عضو') +
+                    ' — شماره پرونده/پروانه: ' +
+                    (member.license_number || 'ثبت نشده');
+                selected.classList.remove('d-none');
+                clearResults();
+                status.textContent = 'گیرنده انتخاب شد. برای تغییر گیرنده دوباره جستجو کنید.';
+            };
 
-    const renderResults = (items) => {
-        clearResults();
-        if (!items.length) {
-            status.textContent = 'موردی با این مشخصات پیدا نشد.';
-            return;
-        }
-        status.textContent = items.length === 12
-            ? '۱۲ نتیجه نخست نمایش داده شده است؛ برای محدودتر کردن نتیجه، عبارت دقیق‌تری وارد کنید.'
-            : items.length + ' نتیجه پیدا شد.';
+            const renderResults = (items) => {
+                clearResults();
+                if (!items.length) {
+                    status.textContent = 'موردی با این مشخصات پیدا نشد.';
+                    return;
+                }
+                status.textContent = items.length === 12
+                    ? '۱۲ نتیجه نخست نمایش داده شده است؛ برای محدودتر کردن نتیجه، عبارت دقیق‌تری وارد کنید.'
+                    : items.length + ' نتیجه پیدا شد.';
 
-        for (const member of items) {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'list-group-item list-group-item-action d-flex justify-content-between align-items-center gap-3 text-start';
-            button.setAttribute('role', 'option');
-            const identity = document.createElement('span');
-            identity.className = 'fw-semibold';
-            identity.textContent = member.name;
-            const meta = document.createElement('small');
-            meta.className = 'text-muted text-nowrap';
-            meta.textContent = 'پرونده/پروانه: ' + (member.license_number || 'ثبت نشده');
-            button.append(identity, meta);
-            button.addEventListener('click', () => showSelected(member));
-            results.append(button);
-        }
-    };
+                for (const member of items) {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = 'list-group-item list-group-item-action d-flex justify-content-between align-items-center gap-3 text-start';
+                    button.setAttribute('role', 'option');
+                    const identity = document.createElement('span');
+                    identity.className = 'fw-semibold';
+                    identity.textContent = member.name;
+                    const typeBadge = document.createElement('span');
+                    typeBadge.className =
+                        'badge rounded-pill ' +
+                        (member.member_type === 'کارآموز'
+                            ? 'text-bg-warning'
+                            : 'text-bg-primary');
+                    typeBadge.textContent = member.member_type || 'نوع نامشخص';
+                    const meta = document.createElement('small');
+                    meta.className = 'text-muted text-nowrap';
+                    meta.textContent = 'پرونده/پروانه: ' + (member.license_number || 'ثبت نشده');
+                    button.append(identity, typeBadge, meta);
+                    button.addEventListener('click', () => showSelected(member));
+                    results.append(button);
+                }
+            };
 
-    let debounceHandle = null;
-    input.addEventListener('input', () => {
-        const query = input.value.trim();
-        hidden.value = '';
-        selected.classList.add('d-none');
-        clearResults();
-        window.clearTimeout(debounceHandle);
-        if (requestController) {
-            requestController.abort();
-            requestController = null;
-        }
-        if (query.length < 2) {
-            status.textContent = query ? 'برای جستجو حداقل دو نویسه وارد کنید.' : '';
-            return;
-        }
+            let debounceHandle = null;
+            input.addEventListener('input', () => {
+                const query = input.value.trim();
+                hidden.value = '';
+                selected.classList.add('d-none');
+                clearResults();
+                window.clearTimeout(debounceHandle);
+                if (requestController) {
+                    requestController.abort();
+                    requestController = null;
+                }
+                if (query.length < 2) {
+                    status.textContent = query ? 'برای جستجو حداقل دو نویسه وارد کنید.' : '';
+                    return;
+                }
 
-        debounceHandle = window.setTimeout(async () => {
-            if (requestController) requestController.abort();
-            requestController = new AbortController();
-            status.textContent = 'در حال جستجو…';
-            try {
-                const url = new URL(searchUrl, window.location.origin);
-                url.searchParams.set('q', query);
-                const response = await fetch(url.toString(), {
-                    method: 'GET',
-                    credentials: 'same-origin',
-                    headers: {'Accept': 'application/json'},
-                    signal: requestController.signal,
-                });
-                if (!response.ok) throw new Error('search_failed');
-                const payload = await response.json();
-                renderResults(payload.results || []);
-            } catch (error) {
-                if (error.name !== 'AbortError') status.textContent = 'جستجو انجام نشد؛ دوباره تلاش کنید.';
-            }
-        }, 250);
-    });
-})();
-</script>
+                debounceHandle = window.setTimeout(async () => {
+                    if (requestController) requestController.abort();
+                    requestController = new AbortController();
+                    status.textContent = 'در حال جستجو…';
+                    try {
+                        const url = new URL(searchUrl, window.location.origin);
+                        url.searchParams.set('q', query);
+                        const response = await fetch(url.toString(), {
+                            method: 'GET',
+                            credentials: 'same-origin',
+                            headers: {'Accept': 'application/json'},
+                            signal: requestController.signal,
+                        });
+                        if (!response.ok) throw new Error('search_failed');
+                        const payload = await response.json();
+                        renderResults(payload.results || []);
+                    } catch (error) {
+                        if (error.name !== 'AbortError') status.textContent = 'جستجو انجام نشد؛ دوباره تلاش کنید.';
+                    }
+                }, 250);
+            });
+        })();
+    </script>
 {% endblock %}

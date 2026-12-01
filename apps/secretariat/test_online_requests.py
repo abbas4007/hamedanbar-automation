@@ -12,7 +12,7 @@ from django.test import TestCase
 from apps.members.models import MemberProfile
 from apps.organizations.models import Association, OrganizationalUnit, StaffMembership, UnitAssignment
 
-from .online_request_models import OnlineRequest, OnlineRequestAttachment
+from .online_request_models import OnlineRequest, OnlineRequestAttachment,OnlineRequestReceptionSetting
 from .online_request_services import (
     register_online_request,
     reject_online_request,
@@ -90,7 +90,11 @@ class OnlineRequestWorkflowTests(TestCase):
             mobile="09121112233",
         )
         cls.member_user.groups.add(cls.member_group)
-        cls.member_profile = MemberProfile.objects.create(user=cls.member_user)
+        cls.member_profile = MemberProfile.objects.create(
+            user = cls.member_user,
+            member_type = MemberProfile.MemberType.LAWYER,
+            membership_status = MemberProfile.MembershipStatus.ACTIVE,
+        )
 
         cls.other_member_user = User.objects.create_user(
             username="online-member-other",
@@ -98,7 +102,11 @@ class OnlineRequestWorkflowTests(TestCase):
             mobile="09123334455",
         )
         cls.other_member_user.groups.add(cls.member_group)
-        cls.other_member_profile = MemberProfile.objects.create(user=cls.other_member_user)
+        cls.other_member_profile = MemberProfile.objects.create(
+            user = cls.other_member_user,
+            member_type = MemberProfile.MemberType.LAWYER,
+            membership_status = MemberProfile.MembershipStatus.ACTIVE,
+        )
 
         cls.staff_user = User.objects.create_user(
             username="online-secretariat-staff",
@@ -117,6 +125,11 @@ class OnlineRequestWorkflowTests(TestCase):
             role=UnitAssignment.Role.STAFF,
             is_primary=True,
             is_active=True,
+        )
+        # Configure the fixed online-request receptionist for this association.
+        cls.reception_setting = OnlineRequestReceptionSetting.objects.create(
+            association=cls.association,
+            receptionist=cls.staff_user,
         )
 
     def create_request(self, *, files=None):

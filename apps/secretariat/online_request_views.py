@@ -28,16 +28,74 @@ from .rich_text import sanitize_rich_html
 SIGNATURE_ATTACHMENT_NAME = "امضای وکیل.png"
 
 
-def _visible_requests(user) :
-    _require_active_staff(user)
-    assignments = active_secretariat_assignments(user)
-    if not assignments.exists() :
-        raise PermissionDenied("برای مشاهده درخواست‌ها باید به واحد دبیرخانه منتسب باشید.")
-    association_ids = assignments.values_list("unit__association_id", flat = True)
-    return OnlineRequest.objects.filter(association_id__in = association_ids).select_related(
-        "association", "member_profile__user", "reviewed_by", "registered_letter"
-    ).prefetch_related("attachments")
+def _visible_requests(user):
+    """Return only requests visible to this user's online-request role."""
+    from django.db.models import Q
 
+    from apps.members.models import MemberProfile
+    from apps.organizations.leadership_permissions import (
+        active_association_leadership,
+    )
+
+    from .access import (
+        ONLINE_REQUEST_LEADERSHIP_ROLES,
+        active_online_request_reception_assignments,
+    )
+
+    if (
+        not getattr(user, "is_authenticated", False)
+        or not getattr(user, "is_active", False)
+    ):
+        raise PermissionDenied("حساب کاربری فعال نیست.")
+
+    queryset = OnlineRequest.objects.all()
+
+    # Global superuser: read access across all associations.
+    if getattr(user, "is_superuser", False):
+        return queryset.select_related(
+            "association",
+            "member_profile__user",
+            "reviewed_by",
+            "registered_letter",
+            "assigned_to",
+        ).prefetch_related("attachments")
+
+    # Lawyer/member accounts must not enter the staff request queue.
+    if MemberProfile.objects.filter(user_id=user.pk).exists():
+        raise PermissionDenied("حساب وکیل یا کارآموز به این بخش دسترسی ندارد.")
+
+    leadership = active_association_leadership(user).filter(
+        role__in=ONLINE_REQUEST_LEADERSHIP_ROLES
+    )
+
+    leadership_association_ids = leadership.values_list(
+        "association_id",
+        flat=True,
+    )
+
+    receptionist_assignments = active_online_request_reception_assignments(user)
+
+    receptionist_association_ids = receptionist_assignments.values_list(
+        "unit__association_id",
+        flat=True,
+    )
+
+    if not leadership.exists() and not receptionist_assignments.exists():
+        raise PermissionDenied("برای مشاهده درخواست‌ها مجوز لازم را ندارید.")
+
+    return queryset.filter(
+        Q(association_id__in=leadership_association_ids)
+        | Q(
+            assigned_to_id=user.pk,
+            association_id__in=receptionist_association_ids,
+        )
+    ).select_related(
+        "association",
+        "member_profile__user",
+        "reviewed_by",
+        "registered_letter",
+        "assigned_to",
+    ).prefetch_related("attachments")
 
 def _show_errors(request, exc) :
     if isinstance(exc, ValidationError) :
@@ -96,7 +154,15 @@ def request_list(request) :
 @login_required
 def request_detail(request, pk) :
     online_request = get_object_or_404(_visible_requests(request.user), pk = pk)
-    can_review = online_request.status in (OnlineRequest.Status.SUBMITTED, OnlineRequest.Status.IN_REVIEW)
+    from .access import can_process_online_request
+
+    can_review = (
+            can_process_online_request(request.user, online_request)
+            and online_request.status in (
+                OnlineRequest.Status.SUBMITTED,
+                OnlineRequest.Status.IN_REVIEW,
+            )
+    )
     return render(request, "secretariat/online_request_detail.html", {
         "online_request" : online_request,
         "events" : online_request.events.select_related("actor").all(),

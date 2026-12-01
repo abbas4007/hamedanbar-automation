@@ -1,7 +1,13 @@
 from django.contrib import admin
-
-from .models import Delivery, DeliveryEvent, Letter, LetterAttachment, OnlineRequestTemplate
-
+from django.db import transaction
+from .models import (
+    Delivery,
+    DeliveryEvent,
+    Letter,
+    LetterAttachment,
+    OnlineRequestTemplate,
+    OnlineRequestReceptionSetting,
+)
 
 class ReadOnlyWorkflowAdmin(admin.ModelAdmin):
     """Admin is for inspection; workflow writes go through service functions."""
@@ -109,3 +115,37 @@ class OnlineRequestTemplateAdmin(admin.ModelAdmin):
             if any(getattr(previous, name) != getattr(obj, name) for name in tracked_fields):
                 obj.version = previous.version + 1
         super().save_model(request, obj, form, change)
+@admin.register(OnlineRequestReceptionSetting)
+class OnlineRequestReceptionSettingAdmin(admin.ModelAdmin):
+    list_display = (
+        "association",
+        "receptionist",
+        "updated_by",
+        "updated_at",
+    )
+
+    list_select_related = (
+        "association",
+        "receptionist",
+        "updated_by",
+    )
+
+    readonly_fields = ("updated_at",)
+
+    @transaction.atomic
+    def save_model(self, request, obj, form, change):
+        obj.updated_by = request.user
+        super().save_model(request, obj, form, change)
+
+        from .online_request_assignment_services import (
+            sync_open_online_requests_for_association,
+        )
+
+        sync_open_online_requests_for_association(
+            obj.association_id,
+            actor=request.user,
+        )
+
+    def has_delete_permission(self, request, obj=None):
+        # Reception settings should be changed, not deleted.
+        return False

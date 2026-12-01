@@ -48,34 +48,69 @@ def resolve_active_association() :
     )
 
 
-def _require_secretariat_assignment(*, actor, association_id) :
-    if actor is None or not actor.is_active :
-        raise PermissionDenied("حساب کاربری فعال نیست.")
-    if MemberProfile.objects.filter(user_id = actor.pk).exists() :
-        raise PermissionDenied("حساب وکیل اجازه مدیریت درخواست‌های دبیرخانه را ندارد.")
-    if not actor.groups.filter(name__in = (EMPLOYEES_GROUP_NAME, MANAGERS_GROUP_NAME)).exists() :
-        raise PermissionDenied("حساب شما در گروه کارکنان یا مدیران قرار ندارد.")
-    membership = StaffMembership.objects.select_for_update().filter(
-        user = actor,
-        association_id = association_id,
-        status = StaffMembership.Status.ACTIVE,
-        ended_at__isnull = True,
-    ).first()
-    if membership is None :
-        raise PermissionDenied("همکاری فعال با این کانون ندارید.")
-    assignment = UnitAssignment.objects.select_for_update().filter(
-        membership = membership,
-        unit__code__iexact = "secretariat",
-        unit__association_id = association_id,
-        unit__is_active = True,
-        unit__association__is_active = True,
-        is_active = True,
-        ended_at__isnull = True,
-    ).select_related("unit").first()
-    if assignment is None :
-        raise PermissionDenied("برای دسترسی به درخواست‌ها باید انتساب فعال به دبیرخانه داشته باشید.")
-    return assignment.unit
+def _require_secretariat_assignment(*,
+    actor,
+    association_id,
+    online_request,):
 
+    """
+    Require the active, designated receptionist of this exact request.
+
+    Association leadership and superusers are read-only for online requests.
+    """
+    if actor is None or not actor.is_active:
+        raise PermissionDenied("حساب کاربری فعال نیست.")
+
+    if getattr(actor, "is_superuser", False):
+        raise PermissionDenied("سوپرادمین مجوز اقدام روی درخواست آنلاین ندارد.")
+
+    if MemberProfile.objects.filter(user_id=actor.pk).exists():
+        raise PermissionDenied("حساب وکیل اجازه مدیریت درخواست‌های دبیرخانه را ندارد.")
+
+    if not actor.groups.filter(
+        name__in=(EMPLOYEES_GROUP_NAME, MANAGERS_GROUP_NAME)
+    ).exists():
+        raise PermissionDenied("حساب شما در گروه کارکنان یا مدیران قرار ندارد.")
+
+    if online_request.association_id != association_id:
+        raise PermissionDenied("درخواست متعلق به این کانون نیست.")
+
+    if online_request.assigned_to_id != actor.pk:
+        raise PermissionDenied("این درخواست به شما تخصیص داده نشده است.")
+
+    membership = StaffMembership.objects.select_for_update().filter(
+        user=actor,
+        association_id=association_id,
+        status=StaffMembership.Status.ACTIVE,
+        ended_at__isnull=True,
+    ).first()
+
+    if membership is None:
+        raise PermissionDenied("همکاری فعال با این کانون ندارید.")
+
+    assignment = UnitAssignment.objects.select_for_update().filter(
+        membership=membership,
+        unit__code__iexact="secretariat",
+        unit__association_id=association_id,
+        unit__is_active=True,
+        unit__association__is_active=True,
+        is_active=True,
+        ended_at__isnull=True,
+    ).select_related("unit").first()
+
+    if assignment is None:
+        raise PermissionDenied(
+            "برای اقدام روی درخواست باید انتساب فعال به دبیرخانه داشته باشید."
+        )
+
+    from .access import can_process_online_request
+
+    if not can_process_online_request(actor, online_request):
+        raise PermissionDenied(
+            "مجوز اقدام روی این درخواست را ندارید."
+        )
+
+    return assignment.unit
 
 @transaction.atomic
 def submit_online_request(*, member_profile, actor, subject, body_html, files,
@@ -137,6 +172,14 @@ def submit_online_request(*, member_profile, actor, subject, body_html, files,
         submitter_ip = (request.META.get("REMOTE_ADDR") if request else None) or None,
         submitter_user_agent = ((request.META.get("HTTP_USER_AGENT", "") if request else "") or "")[:500],
     )
+    from .online_request_assignment_services import (
+        assign_online_request_to_current_receptionist,
+    )
+
+    assign_online_request_to_current_receptionist(
+        online_request,
+        actor=actor,
+    )
     _record_event(
         online_request = online_request,
         event_type = OnlineRequestEvent.Type.SUBMITTED,
@@ -185,7 +228,11 @@ def _has_visible_text(html: str) -> bool :
 @transaction.atomic
 def start_online_request_review(*, request_id, actor, request=None) :
     online_request = OnlineRequest.objects.select_for_update().select_related("association").get(pk = request_id)
-    _require_secretariat_assignment(actor = actor, association_id = online_request.association_id)
+    _require_secretariat_assignment(
+        actor = actor,
+        association_id = online_request.association_id,
+        online_request = online_request,
+    )
     if online_request.status == OnlineRequest.Status.SUBMITTED :
         online_request.status = OnlineRequest.Status.IN_REVIEW
         online_request.reviewed_by = actor
@@ -207,7 +254,11 @@ def start_online_request_review(*, request_id, actor, request=None) :
 @transaction.atomic
 def reject_online_request(*, request_id, actor, reason, request=None) :
     online_request = OnlineRequest.objects.select_for_update().select_related("association").get(pk = request_id)
-    _require_secretariat_assignment(actor = actor, association_id = online_request.association_id)
+    _require_secretariat_assignment(
+        actor = actor,
+        association_id = online_request.association_id,
+        online_request = online_request,
+    )
     if online_request.status != OnlineRequest.Status.IN_REVIEW :
         raise ValidationError("برای رد درخواست، ابتدا بررسی آن را آغاز کنید.")
     reason = (reason or "").strip()
@@ -234,7 +285,11 @@ def register_online_request(*, request_id, actor, registration_number, request=N
     online_request = OnlineRequest.objects.select_for_update().select_related(
         "association", "member_profile__user"
     ).get(pk = request_id)
-    intake_unit = _require_secretariat_assignment(actor = actor, association_id = online_request.association_id)
+    intake_unit = _require_secretariat_assignment(
+    actor=actor,
+    association_id=online_request.association_id,
+    online_request=online_request,
+)
     if online_request.status != OnlineRequest.Status.IN_REVIEW :
         raise ValidationError("ابتدا بررسی درخواست را آغاز کنید.")
     if online_request.registered_letter_id :
@@ -324,7 +379,11 @@ def record_online_request_attachment_download(*, online_request, attachment, act
         if actor_profile.pk != online_request.member_profile_id or not actor.groups.filter(name = "Members").exists() :
             raise PermissionDenied("فقط صاحب درخواست می‌تواند پیوست آن را دریافت کند.")
     else :
-        _require_secretariat_assignment(actor = actor, association_id = online_request.association_id)
+        _require_secretariat_assignment(
+            actor = actor,
+            association_id = online_request.association_id,
+            online_request = online_request,
+        )
     _record_event(
         online_request = online_request,
         event_type = OnlineRequestEvent.Type.ATTACHMENT_DOWNLOADED,

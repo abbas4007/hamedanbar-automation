@@ -127,6 +127,8 @@
             <a class="sidebar-link {% if request.resolver_match.url_name == 'lawyer_online_requests' or request.resolver_match.url_name == 'lawyer_online_request_new' or request.resolver_match.url_name == 'lawyer_online_request_detail' or request.resolver_match.url_name == 'lawyer_online_request_attachment_download' or request.resolver_match.url_name == 'lawyer_online_request_print' %}active{% endif %}"
                href="{% url 'accounts:lawyer_online_requests' %}"
                {% if request.resolver_match.url_name == 'lawyer_online_requests' or request.resolver_match.url_name == 'lawyer_online_request_new' or request.resolver_match.url_name == 'lawyer_online_request_detail' or request.resolver_match.url_name == 'lawyer_online_request_attachment_download' or request.resolver_match.url_name == 'lawyer_online_request_print' %}aria-current="page"{% endif %}>
+                {% if request.user.member_profile.member_type == 'lawyer' %}
+
                 <span class="sidebar-link-icon" aria-hidden="true">✉</span>
                 <span>درخواست‌های من</span>
             </a>
@@ -135,6 +137,7 @@
                 <span class="sidebar-link-icon" aria-hidden="true">＋</span>
                 <span>ثبت درخواست جدید</span>
             </a>
+        {% endif %}
             <a class="sidebar-link {% if request.resolver_match.url_name == 'lawyer_notifications' or request.resolver_match.url_name == 'lawyer_notification_open' or request.resolver_match.url_name == 'lawyer_notifications_mark_all_read' %}active{% endif %}"
                href="{% url 'accounts:lawyer_notifications' %}">
                 <span class="sidebar-link-icon" aria-hidden="true">♧</span>

@@ -228,6 +228,7 @@ class StaffLawyerManagementViewTests(TestCase):
             getattr(profile, profile_config.membership_number_field.name),
             "MEM-PREVIEW-061",
         )
+        self.assertEqual(profile.member_type, profile_config.model.MemberType.LAWYER)
 
         self.assertFalse(staged_path.exists())
         self.assertNotIn(SESSION_KEY, self.client.session)
@@ -242,3 +243,47 @@ class StaffLawyerManagementViewTests(TestCase):
             User.objects.filter(mobile="09120000061").count(),
             1,
         )
+
+    def test_trainee_type_is_preserved_from_upload_through_commit(self):
+        User = get_user_model()
+        profile_config = resolve_member_profile_config()
+
+        upload_response = self.client.post(
+            self.url,
+            {
+                "excel_file": self.upload_excel("trainees.xlsx"),
+                "member_type": "trainee",
+            },
+        )
+        self.assertEqual(upload_response.status_code, 302)
+
+        pending = self.client.session[SESSION_KEY]
+        self.assertEqual(pending["member_type"], "trainee")
+
+        preview_response = self.client.get(self.url)
+        self.assertEqual(preview_response.status_code, 200)
+        self.assertContains(preview_response, "کارآموز")
+
+        # A forged value in the commit POST must not override the staged choice.
+        response = self.client.post(
+            reverse("accounts:staff_lawyer_import_commit"),
+            {"confirm_import": "1", "member_type": "lawyer"},
+        )
+        self.assertEqual(response.status_code, 302)
+
+        user = User.objects.get(mobile="09120000061")
+        profile = profile_config.model.objects.get(
+            **{profile_config.user_field.name: user}
+        )
+        self.assertEqual(profile.member_type, profile_config.model.MemberType.TRAINEE)
+
+    def test_invalid_member_type_is_rejected_before_staging_upload(self):
+        response = self.client.post(
+            self.url,
+            {
+                "excel_file": self.upload_excel(),
+                "member_type": "not-a-member-type",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertNotIn(SESSION_KEY, self.client.session)

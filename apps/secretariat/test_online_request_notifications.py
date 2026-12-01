@@ -6,81 +6,131 @@ from django.http import HttpResponse
 from django.test import RequestFactory, SimpleTestCase
 
 from apps.secretariat import notification_signals, notification_services, online_request_notification_views
-from apps.secretariat.models import OnlineRequestEvent
-
+from apps.secretariat.models import OnlineRequestEvent, SecretariatNotification
 
 class SecretariatNotificationServiceTests(SimpleTestCase):
-    @patch("apps.secretariat.notification_services.apps.get_model")
-    @patch.object(notification_services.SecretariatNotification.objects, "get_or_create")
-    @patch.object(notification_services.UnitAssignment.objects, "filter")
-    def test_submitted_event_notifies_only_active_secretariat_assignments(
-        self, assignments_filter, get_or_create, get_model
-    ):
-        recipient_query = MagicMock()
-        recipient_query.values_list.return_value.distinct.return_value = [10, 20]
-        assignments_filter.return_value = recipient_query
-        get_model.return_value.objects.filter.return_value.values_list.return_value = []
+
+
+    @patch.object(notification_services, "_leadership_recipient_ids")
+    @patch.object(notification_services, "_active_receptionist_ids")
+    def test_unassigned_request_notifies_association_leadership(
+            self,
+            active_receptionist_ids,
+            leadership_recipient_ids,
+    ) :
+        active_receptionist_ids.return_value = set()
+        leadership_recipient_ids.return_value = {30, 31}
+
         event = SimpleNamespace(
-            pk=501,
-            event_type=OnlineRequestEvent.Type.SUBMITTED,
-            online_request=SimpleNamespace(
-                pk=701,
-                association_id=31,
-                reference_code="REQ-1405-001",
-                subject="گواهی اشتغال",
+            pk = 504,
+            event_type = OnlineRequestEvent.Type.SUBMITTED,
+            online_request = SimpleNamespace(
+                pk = 701,
+                association_id = 31,
+                assigned_to_id = None,
+                reference_code = "REQ-1405-001",
+                subject = "درخواست آزمایشی",
             ),
         )
-        get_or_create.side_effect = [
-            (SimpleNamespace(), True),
-            (SimpleNamespace(), True),
-        ]
 
-        created = notification_services.notify_secretariat_online_request_event(event)
+        with patch.object(
+                notification_services.SecretariatNotification.objects,
+                "get_or_create",
+                return_value = (SimpleNamespace(), True),
+        ) as get_or_create :
+            created = notification_services.notify_secretariat_online_request_event(
+                event
+            )
 
         self.assertEqual(created, 2)
-        filter_kwargs = assignments_filter.call_args.kwargs
-        self.assertEqual(filter_kwargs["membership__association_id"], 31)
-        self.assertEqual(filter_kwargs["membership__status"], "active")
-        self.assertTrue(filter_kwargs["membership__user__is_active"])
-        self.assertEqual(filter_kwargs["unit__code__iexact"], "secretariat")
-        self.assertEqual(filter_kwargs["unit__association_id"], 31)
-        self.assertTrue(filter_kwargs["is_active"])
+        leadership_recipient_ids.assert_called_once_with(31)
         self.assertEqual(get_or_create.call_count, 2)
-        first_key = get_or_create.call_args_list[0].kwargs["dedupe_key"]
-        second_key = get_or_create.call_args_list[1].kwargs["dedupe_key"]
-        self.assertIn("event:501", first_key)
-        self.assertNotEqual(first_key, second_key)
-        self.assertEqual(
-            get_or_create.call_args_list[0].kwargs["defaults"]["kind"],
-            "request_submitted",
-        )
 
-    @patch("apps.secretariat.notification_services.apps.get_model")
-    @patch.object(notification_services.SecretariatNotification.objects, "get_or_create")
-    @patch.object(notification_services.UnitAssignment.objects, "filter")
-    def test_correction_event_has_distinct_kind_and_event_based_dedupe(
-        self, assignments_filter, get_or_create, get_model
-    ):
-        assignments_filter.return_value.values_list.return_value.distinct.return_value = [10]
-        get_model.return_value.objects.filter.return_value.values_list.return_value = []
-        get_or_create.return_value = (SimpleNamespace(), True)
+    def test_submitted_event_notifies_only_current_receptionist(self) :
         event = SimpleNamespace(
-            pk=502,
-            event_type=OnlineRequestEvent.Type.CORRECTION_SUBMITTED,
-            online_request=SimpleNamespace(
-                pk=701,
-                association_id=31,
-                reference_code="REQ-1405-001",
-                subject="گواهی اشتغال",
+            pk = 501,
+            event_type = OnlineRequestEvent.Type.SUBMITTED,
+            online_request = SimpleNamespace(
+                pk = 701,
+                association_id = 31,
+                assigned_to_id = 10,
+                reference_code = "REQ-1405-001",
+                subject = "گواهی اشتغال",
             ),
         )
 
-        created = notification_services.notify_secretariat_online_request_event(event)
+        with (
+            patch.object(
+                notification_services,
+                "_active_receptionist_ids",
+                return_value = {10},
+            ) as active_receptionist,
+            patch.object(
+                notification_services,
+                "_leadership_recipient_ids",
+            ) as leadership,
+            patch.object(
+                notification_services.SecretariatNotification.objects,
+                "get_or_create",
+                return_value = (SimpleNamespace(), True),
+            ) as get_or_create,
+        ) :
+            created = notification_services.notify_secretariat_online_request_event(
+                event
+            )
 
         self.assertEqual(created, 1)
+        active_receptionist.assert_called_once_with(event.online_request)
+        leadership.assert_not_called()
+        get_or_create.assert_called_once()
+
+        kwargs = get_or_create.call_args.kwargs
+        self.assertEqual(kwargs["defaults"]["recipient_id"], 10)
+        self.assertEqual(kwargs["defaults"]["kind"], "request_submitted")
+        self.assertIn("event:501", kwargs["dedupe_key"])
+
+    def test_correction_event_notifies_current_receptionist(self) :
+        event = SimpleNamespace(
+            pk = 502,
+            event_type = OnlineRequestEvent.Type.CORRECTION_SUBMITTED,
+            online_request = SimpleNamespace(
+                pk = 701,
+                association_id = 31,
+                assigned_to_id = 10,
+                reference_code = "REQ-1405-001",
+                subject = "گواهی اشتغال",
+            ),
+        )
+
+        with (
+            patch.object(
+                notification_services,
+                "_active_receptionist_ids",
+                return_value = {10},
+            ) as active_receptionist,
+            patch.object(
+                notification_services,
+                "_leadership_recipient_ids",
+            ) as leadership,
+            patch.object(
+                notification_services.SecretariatNotification.objects,
+                "get_or_create",
+                return_value = (SimpleNamespace(), True),
+            ) as get_or_create,
+        ) :
+            created = notification_services.notify_secretariat_online_request_event(
+                event
+            )
+
+        self.assertEqual(created, 1)
+        active_receptionist.assert_called_once_with(event.online_request)
+        leadership.assert_not_called()
+        get_or_create.assert_called_once()
+
         defaults = get_or_create.call_args.kwargs["defaults"]
+
+        self.assertEqual(defaults["recipient_id"], 10)
         self.assertEqual(defaults["kind"], "correction_submitted")
-        self.assertIn("دوباره در صف دبیرخانه", defaults["message"])
         self.assertIn("event:502", get_or_create.call_args.kwargs["dedupe_key"])
 
     @patch.object(notification_services.UnitAssignment.objects, "filter")
@@ -118,24 +168,29 @@ class SecretariatNotificationSignalTests(SimpleTestCase):
 
 
 class SecretariatNotificationScopeTests(SimpleTestCase):
-    @patch.object(online_request_notification_views.SecretariatNotification.objects, "filter")
-    @patch.object(online_request_notification_views, "_visible_requests")
-    def test_notification_queryset_is_restricted_to_user_and_visible_requests(
-        self, visible_requests, notifications_filter
-    ):
+
+    def test_notification_queryset_is_restricted_to_user_and_visible_requests(self) :
         request_queryset = MagicMock()
-        request_queryset.values.return_value = "visible-request-subquery"
-        visible_requests.return_value = request_queryset
-        notifications_filter.return_value.select_related.return_value = "scoped-notifications"
-        user = SimpleNamespace(pk=77)
+        request_queryset.values.return_value = [701]
 
-        result = online_request_notification_views._visible_notifications(user)
+        user = SimpleNamespace(pk = 77)
 
-        self.assertEqual(result, "scoped-notifications")
+        with patch.object(
+                online_request_notification_views,
+                "_visible_requests",
+                return_value = request_queryset,
+        ) as visible_requests :
+            result = online_request_notification_views._visible_notifications(user)
+
+        self.assertEqual(result.model, SecretariatNotification)
         visible_requests.assert_called_once_with(user)
-        kwargs = notifications_filter.call_args.kwargs
-        self.assertEqual(kwargs["recipient_id"], 77)
-        self.assertEqual(kwargs["online_request_id__in"], "visible-request-subquery")
+
+        sql, params = result.query.sql_with_params()
+
+        self.assertIn("recipient_id", sql)
+        self.assertIn("online_request_id", sql)
+        self.assertIn(77, params)
+        self.assertIn(701, params)
 
     @patch.object(online_request_notification_views, "_visible_requests", side_effect=PermissionDenied)
     def test_notification_scope_does_not_bypass_secretariat_assignment(self, visible_requests):

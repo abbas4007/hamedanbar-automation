@@ -30,6 +30,7 @@ PENDING_TTL_SECONDS = 30 * 60
 PREVIEW_LIMIT = 100
 CHUNK_SIZE = 64 * 1024
 DEFAULT_MAX_UPLOAD_SIZE = 24 * 1024 * 1024
+MEMBER_TYPE_LABELS = {"lawyer": "وکیل", "trainee": "کارآموز"}
 
 
 def _require_main_admin(request):
@@ -188,7 +189,9 @@ def _reject_macro_enabled_xlsx(uploaded_file):
         uploaded_file.seek(0)
 
 
-def _store_uploaded_file(uploaded_file, user):
+def _store_uploaded_file(uploaded_file, user, *, member_type="lawyer"):
+    if member_type not in MEMBER_TYPE_LABELS:
+        raise ValidationError("نوع عضو برای واردسازی معتبر نیست.")
     original_name = str(getattr(uploaded_file, "name", "") or "")
 
     if Path(original_name).suffix.lower() != ".xlsx":
@@ -274,6 +277,7 @@ def _store_uploaded_file(uploaded_file, user):
     return {
         "token": token,
         "owner_id": user.pk,
+        "member_type": member_type,
         "created_at": int(time.time()),
         "original_name": metadata["original_name"],
         "size": copied_size,
@@ -286,6 +290,18 @@ def _get_pending_file(request):
 
     if not isinstance(pending, dict):
         return None
+
+    # Older staged sessions without a type are treated as lawyer imports.
+    member_type = pending.get("member_type", "lawyer")
+    if member_type not in MEMBER_TYPE_LABELS:
+        _delete_pending_file(pending.get("token"))
+        request.session.pop(SESSION_KEY, None)
+        request.session.modified = True
+        return None
+    if "member_type" not in pending:
+        pending["member_type"] = member_type
+        request.session[SESSION_KEY] = pending
+        request.session.modified = True
 
     if pending.get("owner_id") != request.user.pk:
         request.session.pop(SESSION_KEY, None)
@@ -351,7 +367,7 @@ def staff_lawyer_management(request):
         return render(
             request,
             "accounts/staff_lawyer_management.html",
-            {"has_preview": False},
+            {"has_preview": False, "selected_member_type": "lawyer"},
         )
 
     if request.method == "POST":
@@ -361,10 +377,16 @@ def staff_lawyer_management(request):
             messages.error(request, "ابتدا فایل Excel را انتخاب کنید.")
             return redirect("accounts:staff_lawyers")
 
+        member_type = (request.POST.get("member_type") or "lawyer").strip()
+        if member_type not in MEMBER_TYPE_LABELS:
+            messages.error(request, "نوع عضو انتخاب‌شده معتبر نیست.")
+            return redirect("accounts:staff_lawyers")
+
         try:
             new_pending = _store_uploaded_file(
                 uploaded_file,
                 request.user,
+                member_type=member_type,
             )
 
         except ValidationError as exc:
@@ -410,14 +432,17 @@ def staff_lawyer_management(request):
         return render(
             request,
             "accounts/staff_lawyer_management.html",
-            {"has_preview": False},
+            {"has_preview": False, "selected_member_type": "lawyer"},
         )
 
     pending, path = pending_result
 
     try:
         command = ImportLawyersCommand()
-        preview = command.prepare_import(path)
+        preview = command.prepare_import(
+            path,
+            member_type=pending["member_type"],
+        )
 
     except (CommandError, ValidationError, OSError, ValueError) as exc:
         logger.warning(
@@ -445,6 +470,8 @@ def staff_lawyer_management(request):
     context = {
         "has_preview": True,
         "original_name": pending["original_name"],
+        "selected_member_type": pending["member_type"],
+        "member_type_label": MEMBER_TYPE_LABELS[pending["member_type"]],
         "file_size": pending["size"],
         "expires_in_minutes": PENDING_TTL_SECONDS // 60,
         "total_rows": preview["non_empty_rows"],
@@ -463,6 +490,7 @@ def staff_lawyer_management(request):
         "accounts/staff_lawyer_management.html",
         context,
     )
+
 @login_required(login_url="accounts:staff_login")
 @require_http_methods(["POST"])
 def staff_lawyer_import_commit(request):
@@ -494,7 +522,10 @@ def staff_lawyer_import_commit(request):
     try:
         # Always rebuild the preview immediately before committing.
         command = ImportLawyersCommand()
-        preview = command.prepare_import(path)
+        preview = command.prepare_import(
+            path,
+            member_type=pending["member_type"],
+        )
 
         if preview["issues"]:
             messages.error(

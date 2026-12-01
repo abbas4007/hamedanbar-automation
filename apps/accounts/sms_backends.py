@@ -1,3 +1,9 @@
+﻿import os
+from urllib.parse import urlencode
+import json
+import uuid
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
@@ -20,3 +26,295 @@ def send_otp_sms(*, mobile, code):
     print(f"Mobile: {masked_mobile}")
     print(f"OTP Code: {code}")
     print("=" * 45 + "\n", flush=True)
+
+# Ghasedak OTP backend (legacy verify API)
+def send_ghasedak_otp_sms(*, mobile, code):
+    """Send a member login OTP using Ghasedak's template verify API.
+
+    This matches the legacy endpoint documented in the user's Ghasedak panel:
+    POST /v2/verification/send/simple?agent=python with form fields receptor, type, template and param1.
+    """
+    api_key = getattr(settings, "GHASEDAK_API_KEY", "").strip()
+    template_name = getattr(settings, "GHASEDAK_OTP_TEMPLATE", "").strip()
+    timeout = float(getattr(settings, "GHASEDAK_TIMEOUT", 15))
+
+    if not api_key:
+        raise ImproperlyConfigured("GHASEDAK_API_KEY تنظیم نشده است.")
+    if not template_name:
+        raise ImproperlyConfigured("GHASEDAK_OTP_TEMPLATE تنظیم نشده است.")
+
+    form_data = urlencode(
+        {
+            "receptor": mobile,
+            "type": "1",  # 1 = text SMS, 2 = voice according to the panel docs.
+            "template": template_name,
+            "param1": str(code),
+        }
+    ).encode("utf-8")
+
+    request = Request(
+        "https://api.smsapp.ir/v2/send/verify",
+        data=form_data,
+        headers={
+            "apikey": api_key,
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Accept": "application/json",
+        },
+        method="POST",
+    )
+
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            status_code = getattr(response, "status", response.getcode())
+            response_body = response.read().decode("utf-8", errors="replace")
+    except (HTTPError, URLError, TimeoutError, OSError) as exc:
+        # Never include the API key, mobile number, or OTP in the exception.
+        raise RuntimeError("ارتباط با وب‌سرویس پیامکی قاصدک برقرار نشد.") from exc
+
+    if not 200 <= status_code < 300:
+        raise RuntimeError("قاصدک درخواست ارسال پیامک را نپذیرفت.")
+
+    try:
+        result = json.loads(response_body)
+    except (json.JSONDecodeError, TypeError) as exc:
+        raise RuntimeError("پاسخ وب‌سرویس قاصدک قابل‌خواندن نیست.") from exc
+
+    # The legacy verify API normally returns a `result` field. Some API
+    # deployments may return differently-cased or newer success fields, so
+    # normalize keys but never treat HTTP 200 alone as a successful send.
+    normalized_result = (
+        {str(key).casefold(): value for key, value in result.items()}
+        if isinstance(result, dict)
+        else {}
+    )
+    provider_result = normalized_result.get("result")
+    provider_success = (
+        str(provider_result).strip().casefold() in {"success", "successful"}
+        or normalized_result.get("issuccess") is True
+    )
+
+    if not provider_success:
+        diagnostic = {
+            "http_status": status_code,
+            "response_type": type(result).__name__,
+            "response_keys": sorted(normalized_result.keys()),
+            "result": provider_result,
+            "status": normalized_result.get("status"),
+            "status_code": normalized_result.get("statuscode"),
+            "code": normalized_result.get("code"),
+            "message": normalized_result.get("message"),
+            "error": normalized_result.get("error"),
+        }
+        diagnostic_text = json.dumps(diagnostic, ensure_ascii=False, default=str)
+        # Do not leak the mobile number or one-time code into application logs.
+        for sensitive_value in (mobile, str(code)):
+            if sensitive_value:
+                diagnostic_text = diagnostic_text.replace(
+                    sensitive_value, "[REDACTED]"
+                )
+        raise RuntimeError(
+            "قاصدک ارسال پیامک OTP را تأیید نکرد؛ پاسخ غیرحساس: "
+            + diagnostic_text[:1000]
+        )
+
+    return result
+
+# Dedicated single-SMS backend for MEMBER LOGIN OTP only.
+def send_ghasedak_single_sms(*, mobile, code):
+    """Send a Django-generated OTP from the association's dedicated line.
+
+    The OTP lifecycle remains in apps.accounts.services. This function only
+    submits the message to Ghasedak's single-SMS endpoint.
+    """
+    api_key = getattr(settings, "GHASEDAK_API_KEY", "").strip()
+    sender_number = os.environ.get("GHASEDAK_SENDER_NUMBER", "").strip()
+    timeout = float(getattr(settings, "GHASEDAK_TIMEOUT", 15))
+    endpoint = "https://api.ghasedaksms.com/v2/sms/send/simple"
+
+    if not api_key:
+        raise ImproperlyConfigured("GHASEDAK_API_KEY تنظیم نشده است.")
+    if not sender_number:
+        raise ImproperlyConfigured("GHASEDAK_SENDER_NUMBER تنظیم نشده است.")
+
+    message = (
+        f"کد ورود شما به سامانه ابلاغ کانون وکلای دادگستری همدان: {code}\n"
+        "این کد تا ۲ دقیقه معتبر است. آن را در اختیار دیگران قرار ندهید.\n"
+        "لغو11"
+    )
+    form_data = urlencode(
+        {
+            "message": message,
+            "sender": sender_number,
+            "receptor": mobile,
+        }
+    ).encode("utf-8")
+    request = Request(
+        endpoint,
+        data=form_data,
+        headers={
+            "apikey": api_key,
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Accept": "application/json",
+            "Cache-Control": "no-cache",
+        },
+        method="POST",
+    )
+
+    def safe_text(value):
+        diagnostic = str(value or "")
+        for secret in (api_key, mobile, str(code), message):
+            if secret:
+                diagnostic = diagnostic.replace(secret, "[REDACTED]")
+        return diagnostic[:1000]
+
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            http_status = getattr(response, "status", response.getcode())
+            response_body = response.read().decode("utf-8", errors="replace")
+    except HTTPError as exc:
+        try:
+            provider_body = exc.read().decode("utf-8", errors="replace")
+        except Exception:
+            provider_body = ""
+        raise RuntimeError(
+            f"قاصدک ارسال تکی را با HTTP {exc.code} رد کرد؛ پاسخ: {safe_text(provider_body)}"
+        ) from exc
+    except (URLError, TimeoutError, OSError) as exc:
+        raise RuntimeError("ارتباط با وب‌سرویس ارسال تکی قاصدک برقرار نشد.") from exc
+
+    if not 200 <= http_status < 300:
+        raise RuntimeError(f"قاصدک ارسال تکی را با HTTP {http_status} رد کرد.")
+
+    try:
+        result = json.loads(response_body)
+    except (json.JSONDecodeError, TypeError) as exc:
+        raise RuntimeError(
+            "پاسخ وب‌سرویس ارسال تکی قاصدک قابل‌خواندن نیست: " + safe_text(response_body)
+        ) from exc
+
+    if not isinstance(result, dict):
+        raise RuntimeError("ساختار پاسخ وب‌سرویس ارسال تکی قاصدک نامعتبر است.")
+
+    provider_result = str(result.get("result", "")).strip().casefold()
+    try:
+        message_id = int(result.get("messageids"))
+    except (TypeError, ValueError):
+        message_id = None
+
+    # Ghasedak's v2 single-send documentation defines messageids > 1000
+    # as an accepted send; lower values are provider error codes.
+    if provider_result != "success" or message_id is None or message_id <= 1000:
+        diagnostic = {
+            "result": result.get("result"),
+            "messageids": result.get("messageids"),
+            "message": result.get("message"),
+        }
+        raise RuntimeError(
+            "قاصدک ارسال پیامک را تأیید نکرد؛ پاسخ غیرحساس: "
+            + safe_text(json.dumps(diagnostic, ensure_ascii=False, default=str))
+        )
+
+    return result
+
+
+def send_ghasedak_staff_password_reset_sms(*, mobile, code):
+    """Send staff password-reset codes from the association's dedicated line.
+
+    This is deliberately separate from member-login OTP: the sender and API
+    transport are shared, but the message text identifies the staff reset flow.
+    OTP generation, hashing, expiry and attempt limits remain in the service.
+    """
+    api_key = getattr(settings, "GHASEDAK_API_KEY", "").strip()
+    sender_number = os.environ.get("GHASEDAK_SENDER_NUMBER", "").strip()
+    timeout = float(getattr(settings, "GHASEDAK_TIMEOUT", 15))
+    endpoint = "https://api.ghasedaksms.com/v2/sms/send/simple"
+
+    if not api_key:
+        raise ImproperlyConfigured("GHASEDAK_API_KEY تنظیم نشده است.")
+    if not sender_number:
+        raise ImproperlyConfigured("GHASEDAK_SENDER_NUMBER تنظیم نشده است.")
+
+    message = (
+        f"کد بازیابی رمز عبور کارکنان سامانه ابلاغ کانون وکلای دادگستری همدان: {code}\n"
+        "این کد تا ۵ دقیقه معتبر است. آن را در اختیار دیگران قرار ندهید.\n"
+        "لغو11"
+    )
+    form_data = urlencode(
+        {
+            "message": message,
+            "sender": sender_number,
+            "receptor": mobile,
+        }
+    ).encode("utf-8")
+    request = Request(
+        endpoint,
+        data=form_data,
+        headers={
+            "apikey": api_key,
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Accept": "application/json",
+            "Cache-Control": "no-cache",
+        },
+        method="POST",
+    )
+
+    def _safe_provider_text(value):
+        diagnostic = str(value or "")
+        for secret in (api_key, mobile, str(code), message):
+            if secret:
+                diagnostic = diagnostic.replace(secret, "[REDACTED]")
+        return diagnostic[:1000]
+
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            http_status = getattr(response, "status", response.getcode())
+            response_body = response.read().decode("utf-8", errors="replace")
+    except HTTPError as exc:
+        try:
+            provider_body = exc.read().decode("utf-8", errors="replace")
+        except Exception:
+            provider_body = ""
+        raise RuntimeError(
+            f"قاصدک ارسال پیامک بازیابی رمز را با HTTP {exc.code} رد کرد؛ "
+            f"پاسخ: {_safe_provider_text(provider_body)}"
+        ) from exc
+    except (URLError, TimeoutError, OSError) as exc:
+        raise RuntimeError("ارتباط با وب‌سرویس ارسال تکی قاصدک برقرار نشد.") from exc
+
+    if not 200 <= http_status < 300:
+        raise RuntimeError(
+            f"قاصدک ارسال پیامک بازیابی رمز را با HTTP {http_status} رد کرد."
+        )
+
+    try:
+        result = json.loads(response_body)
+    except (json.JSONDecodeError, TypeError) as exc:
+        raise RuntimeError(
+            "پاسخ وب‌سرویس ارسال تکی قاصدک قابل‌خواندن نیست: "
+            + _safe_provider_text(response_body)
+        ) from exc
+
+    if not isinstance(result, dict):
+        raise RuntimeError("ساختار پاسخ وب‌سرویس ارسال تکی قاصدک نامعتبر است.")
+
+    provider_result = str(result.get("result", "")).strip().casefold()
+    try:
+        message_id = int(result.get("messageids"))
+    except (TypeError, ValueError):
+        message_id = None
+
+    if provider_result != "success" or message_id is None or message_id <= 1000:
+        diagnostic = {
+            "result": result.get("result"),
+            "messageids": result.get("messageids"),
+            "message": result.get("message"),
+        }
+        raise RuntimeError(
+            "قاصدک ارسال پیامک بازیابی رمز را تأیید نکرد؛ پاسخ غیرحساس: "
+            + _safe_provider_text(
+                json.dumps(diagnostic, ensure_ascii=False, default=str)
+            )
+        )
+
+    return result
+

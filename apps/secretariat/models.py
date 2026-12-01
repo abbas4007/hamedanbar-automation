@@ -550,9 +550,10 @@ from .notification_models import SecretariatNotification  # noqa: F401
 from . import notification_signals  # noqa: F401
 
 # Register versioned secretariat workflow models with Django.
-from .workflow_models import (  # noqa: E402,F401
-    WorkflowDefinition,
-    WorkflowVersion,
-    WorkflowStage,
-    WorkflowRun,
+from .online_request_models import (
+    OnlineRequestTemplate,
+    OnlineRequest,
+    OnlineRequestAttachment,
+    OnlineRequestEvent,
+    OnlineRequestReceptionSetting,
 )
