@@ -57,5 +57,4 @@
 </div></div>
 {% endif %}
 
-<div class="card"><div class="card-header">تاریخچه اقدامات</div><div class="list-group list-group-flush">{% for event in events %}<div class="list-group-item"><div class="d-flex flex-wrap justify-content-between gap-2"><strong>{{ event.get_event_type_display }}</strong><small class="text-muted">{{ event.occurred_at|jalali_datetime }}</small></div><div>{{ event.description }}</div><small class="text-muted">{{ event.actor.get_full_name|default:event.actor.username|default:'سامانه' }}</small></div>{% empty %}<div class="list-group-item text-muted">رویدادی ثبت نشده است.</div>{% endfor %}</div></div>
-{% endblock %}
+<small class="text-muted">{% if event.actor %}{{ event.actor.get_full_name|default:event.actor.username }}{% else %}سامانه{% endif %}</small>{% endblock %}

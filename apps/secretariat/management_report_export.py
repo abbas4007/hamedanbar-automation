@@ -5,7 +5,7 @@ bodies, senders, attachments, and individual online-request details are never
 exported from this endpoint.
 """
 from __future__ import annotations
-
+from .management_report_access import get_management_report_scope
 from datetime import datetime, time
 from io import BytesIO
 
@@ -140,83 +140,8 @@ def _jalali_date_label(report_date_filter) -> str:
 
 
 def _get_authorized_scope(user):
-    """Return exactly the organizational scope used by the dashboard."""
-    if not user.is_active:
-        raise PermissionDenied("حساب کاربری فعال نیست.")
-
-    if MemberProfile.objects.filter(user_id=user.pk).exists():
-        raise PermissionDenied(
-            "حساب وکیل یا کارآموز به گزارش مدیریتی کارکنان دسترسی ندارد."
-        )
-
-    if not user.groups.filter(
-        name__in=(EMPLOYEES_GROUP_NAME, MANAGERS_GROUP_NAME)
-    ).exists():
-        raise PermissionDenied(
-            "دسترسی به گزارش مدیریتی برای این حساب مجاز نیست."
-        )
-
-    active_memberships = StaffMembership.objects.filter(
-        user=user,
-        status=StaffMembership.Status.ACTIVE,
-        ended_at__isnull=True,
-        association__is_active=True,
-    )
-
-    if not active_memberships.exists():
-        raise PermissionDenied(
-            "همکاری فعال با کانون برای این حساب پیدا نشد."
-        )
-
-    is_global_manager = user.groups.filter(
-        name=MANAGERS_GROUP_NAME
-    ).exists()
-    active_association_ids = active_memberships.values_list(
-        "association_id",
-        flat=True,
-    )
-
-    if is_global_manager:
-        units = OrganizationalUnit.objects.filter(
-            association_id__in=active_association_ids,
-            association__is_active=True,
-            is_active=True,
-        )
-        scope_label = "تمام واحدهای کانون‌های دارای همکاری فعال"
-    else:
-        manager_unit_ids = UnitAssignment.objects.filter(
-            membership__in=active_memberships,
-            role=UnitAssignment.Role.UNIT_MANAGER,
-            is_active=True,
-            ended_at__isnull=True,
-            unit__is_active=True,
-            unit__association__is_active=True,
-        ).values_list("unit_id", flat=True)
-
-        if not manager_unit_ids.exists():
-            raise PermissionDenied(
-                "برای مشاهده گزارش، مسئولیت فعال یک واحد لازم است."
-            )
-
-        units = OrganizationalUnit.objects.filter(
-            pk__in=manager_unit_ids,
-            is_active=True,
-            association__is_active=True,
-        )
-        scope_label = "واحدهای تحت مسئولیت شما"
-
-    units = units.select_related("association").distinct().order_by(
-        "association__name",
-        "name",
-    )
-
-    return {
-        "is_global_manager": is_global_manager,
-        "active_association_ids": active_association_ids,
-        "units": units,
-        "unit_ids": units.values_list("pk", flat=True),
-        "scope_label": scope_label,
-    }
+    """Return the shared and authorized management report scope."""
+    return get_management_report_scope(user)
 
 
 def _write_summary_sheet(

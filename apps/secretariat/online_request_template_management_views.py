@@ -27,22 +27,17 @@ TRACKED_FIELDS = (
 
 
 def _require_template_manager(user):
-    """Only active global managers with an active bar-association membership."""
-    if not user.is_authenticated or not user.is_active:
+    """Only active superusers may manage online request templates."""
+    if (
+        not getattr(user, "is_authenticated", False)
+        or not getattr(user, "is_active", False)
+    ):
         raise PermissionDenied("حساب کاربری فعال نیست.")
-    if user.is_superuser:
-        return
-    if MemberProfile.objects.filter(user_id=user.pk).exists():
-        raise PermissionDenied("حساب وکیل یا کارآموز به مدیریت قالب درخواست‌ها دسترسی ندارد.")
-    if not user.groups.filter(name=MANAGERS_GROUP_NAME).exists():
-        raise PermissionDenied("فقط مدیران کانون مجاز به مدیریت قالب درخواست‌ها هستند.")
-    if not StaffMembership.objects.filter(
-        user=user,
-        status=StaffMembership.Status.ACTIVE,
-        ended_at__isnull=True,
-        association__is_active=True,
-    ).exists():
-        raise PermissionDenied("همکاری فعال با کانون برای این حساب پیدا نشد.")
+
+    if not getattr(user, "is_superuser", False):
+        raise PermissionDenied(
+            "مدیریت انواع درخواست فقط در اختیار ابرمدیر سامانه است."
+        )
 
 
 class OnlineRequestTemplateManagementForm(forms.ModelForm):
