@@ -22,7 +22,7 @@ def notify_new_member_delivery(delivery):
     )[0]
 
 
-def notify_online_request_status(online_request):
+def notify_online_request_status(online_request, *, event=None):
     """Notify the request owner after a meaningful Secretariat status change."""
     status = online_request.status
     if status == online_request.Status.IN_REVIEW:
@@ -44,6 +44,13 @@ def notify_online_request_status(online_request):
         kind = MemberNotification.Kind.REQUEST_REJECTED
         title = "نتیجه بررسی درخواست شما مشخص شد"
         message = f"درخواست «{online_request.subject}» رد شده است. برای مشاهده توضیحات وارد سامانه شوید."
+    elif status == online_request.Status.RETURNED:
+        kind = MemberNotification.Kind.REQUEST_RETURNED
+        title = "درخواست شما برای رفع نقص عودت شد"
+        message = (
+            f"درخواست «{online_request.subject}» برای رفع نقص به شما عودت شد. "
+            "برای مشاهده توضیحات و تکمیل مدارک وارد سامانه شوید."
+        )
     else:
         return None
 
@@ -51,8 +58,21 @@ def notify_online_request_status(online_request):
     if not recipient_id:
         return None
 
+    dedupe_key = f"online-request:{online_request.pk}:{status}"
+    if status == online_request.Status.RETURNED:
+        return_event_id = getattr(event, "pk", None)
+        if return_event_id is None:
+            event_manager = getattr(online_request, "events", None)
+            if event_manager is not None:
+                latest_return = event_manager.filter(
+                    event_type="returned"
+                ).order_by("-occurred_at", "-pk").first()
+                return_event_id = getattr(latest_return, "pk", None)
+        if return_event_id is not None:
+            dedupe_key = f"online-request:{online_request.pk}:returned:{return_event_id}"
+
     return MemberNotification.objects.get_or_create(
-        dedupe_key=f"online-request:{online_request.pk}:{status}",
+        dedupe_key=dedupe_key,
         defaults={
             "recipient_id": recipient_id,
             "kind": kind,

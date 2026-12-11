@@ -18,7 +18,13 @@ from apps.organizations.models import (
 )
 from apps.organizations.permissions import has_active_unit_role
 
-from .models import Delivery, DeliveryEvent, Letter, LetterAttachment
+from .models import (
+    Delivery,
+    DeliveryEvent,
+    Letter,
+    LetterAttachment,
+    LetterCancellation,
+)
 from .rich_text import rich_html_has_text, sanitize_rich_html
 from .file_validation import validate_uploaded_attachment
 from .normalization import (
@@ -36,6 +42,10 @@ from django.db.models import Q
 from apps.organizations.models import Association
 from .models import LetterRegistryCounter
 from .normalization import normalize_registration_number
+from .confidentiality import (
+    can_view_confidential_delivery_content,
+    require_letter_confidentiality_authority,
+)
 
 # SECRETARIAT_AUTO_REGISTRY_V4_HELPERS
 _PERSIAN_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
@@ -140,7 +150,7 @@ def _require_unit_manager_assignment(*, user, unit):
         raise ValidationError("فقط مسئول تعیین‌شده همین واحد مجاز به ارجاع یا تخصیص نامه است.")
 
 
-def _require_active_staff_assignment(*, user, unit):
+def _require_active_staff_assignment(*, user, unit, allow_association_manager=True):
     """Return the active membership for a user assigned to ``unit``."""
     if user is None or not getattr(user, "is_active", False):
         raise ValidationError("حساب کاربری فعال نیست.")
@@ -167,6 +177,11 @@ def _require_active_staff_assignment(*, user, unit):
     if membership is None:
         raise ValidationError("کاربر همکاری فعال با این کانون ندارد.")
 
+    if allow_association_manager:
+        from apps.organizations.permissions import has_association_wide_management_access
+        if has_association_wide_management_access(user, unit.association_id):
+            return membership
+
     assignment = UnitAssignment.objects.select_for_update().filter(
         membership=membership,
         unit=unit,
@@ -179,11 +194,7 @@ def _require_active_staff_assignment(*, user, unit):
     return membership
 
 
-def _get_active_unit(unit_id):
-    unit = OrganizationalUnit.objects.select_for_update().select_related(
-        "association", "parent"
-    ).get(pk=unit_id)
-
+def _validate_active_unit(unit):
     if not unit.is_active or not unit.association.is_active:
         raise ValidationError("واحد یا کانون مقصد غیرفعال است.")
 
@@ -196,18 +207,76 @@ def _get_active_unit(unit_id):
         if not ancestor.is_active:
             raise ValidationError("یکی از واحدهای بالادستی غیرفعال است.")
         ancestor = ancestor.parent
-
     return unit
 
 
+def _get_active_units(unit_ids):
+    """Lock multiple units in stable PK order without serializing the whole association."""
+    ids = sorted({int(unit_id) for unit_id in unit_ids if unit_id is not None})
+    if not ids:
+        return {}
+
+    units = list(
+        OrganizationalUnit.objects.select_for_update(of=("self",))
+        .select_related("association", "parent")
+        .filter(pk__in=ids)
+        .order_by("pk")
+    )
+    by_id = {unit.pk: unit for unit in units}
+    if len(by_id) != len(ids):
+        raise ValidationError("یکی از واحدهای سازمانی انتخاب‌شده پیدا نشد.")
+    for unit in units:
+        _validate_active_unit(unit)
+    return by_id
+
+
+def _get_active_unit(unit_id):
+    """Lock one unit row; association-level mutations use their own aggregate lock."""
+    try:
+        return _get_active_units((unit_id,))[int(unit_id)]
+    except (TypeError, ValueError) as exc:
+        raise ValidationError("شناسه واحد سازمانی معتبر نیست.") from exc
+
+
 def _get_locked_delivery(delivery_id):
-    return Delivery.objects.select_for_update().select_related(
-        "letter",
-        "recipient_unit__association",
-        "recipient_user",
-        "parent_delivery__recipient_unit",
-        "parent_delivery__recipient_user",
-    ).get(pk=delivery_id)
+    """Lock only this letter's aggregate: Letter -> WorkflowRun -> Delivery."""
+    try:
+        letter_id = Delivery.objects.only("letter_id").get(pk=delivery_id).letter_id
+    except Delivery.DoesNotExist as exc:
+        raise ValidationError("ارجاع موردنظر پیدا نشد.") from exc
+
+    # The Letter row is the serialization point shared by registration,
+    # workflow creation, cancellation and legacy delivery mutations. Avoid an
+    # Association-wide lock here so unrelated letters can progress in parallel.
+    try:
+        Letter.objects.select_for_update(of=("self",)).only("pk").get(pk=letter_id)
+    except Letter.DoesNotExist as exc:
+        raise ValidationError("نامه مرتبط با این ارجاع پیدا نشد.") from exc
+
+    from .workflow_models import WorkflowRun
+
+    # One live run is the invariant, but lock all if legacy/corrupt data violates it.
+    list(
+        WorkflowRun.objects.select_for_update(of=("self",))
+        .filter(
+            letter_id=letter_id,
+            status__in=(WorkflowRun.Status.RUNNING, WorkflowRun.Status.ON_HOLD),
+        )
+        .order_by("pk")
+        .values_list("pk", flat=True)
+    )
+
+    try:
+        return Delivery.objects.select_for_update(of=("self",)).select_related(
+            "letter",
+            "recipient_unit__association",
+            "recipient_user",
+            "parent_delivery__recipient_unit",
+            "parent_delivery__recipient_user",
+        ).get(pk=delivery_id)
+    except Delivery.DoesNotExist as exc:
+        raise ValidationError("ارجاع موردنظر پیدا نشد.") from exc
+
 
 
 def _get_delivery_unit(delivery):
@@ -233,17 +302,45 @@ def _get_delivery_unit(delivery):
 
 
 def _ensure_delivery_is_open(delivery):
+    if delivery.letter.status == Letter.Status.CANCELED:
+        raise ValidationError(
+            "این نامه باطل شده و امکان ارجاع یا تخصیص مجدد آن وجود ندارد."
+        )
+
     if delivery.status not in ROUTABLE_DELIVERY_STATUSES:
-        raise ValidationError("این ارجاع در وضعیت فعلی قابل ادامه نیست.")
+        raise ValidationError(
+            "این ارجاع در وضعیت فعلی قابل ادامه نیست."
+        )
 
 
 def _authorize_delivery_recipient(*, delivery, actor):
-    """Authorize an active member of the destination unit or exact user.
+    """Authorize legacy delivery actions or the exact active workflow assignee.
 
-    For individual deliveries, only the named recipient can mark receipt,
-    view or download. For unit deliveries, an active staff member assigned
-    to that unit can act on the unit's shared inbox record.
+    Once a letter has an active workflow, membership in the delivery's unit
+    is not enough. Only the actor authorized for the current stage and exact
+    current delivery may perform receipt/view/status operations. This is the
+    central guard used by the legacy service entry points.
     """
+    from .workflow_services import can_user_act_on_workflow_delivery
+
+    workflow_access = can_user_act_on_workflow_delivery(
+        delivery=delivery,
+        actor=actor,
+    )
+    if workflow_access is not None:
+        if workflow_access is not True:
+            raise ValidationError(
+                "این ارجاع تحت کنترل گردش کار است؛ فقط مسئول مجاز مرحله جاری می‌تواند اقدام کند."
+            )
+        if not can_view_confidential_delivery_content(
+            actor=actor,
+            delivery=delivery,
+        ):
+            raise ValidationError(
+                "مجوز مشاهده یا اقدام روی محتوای این نامه محرمانه را ندارید."
+            )
+        return _get_delivery_unit(delivery)
+
     if (
         delivery.parent_delivery_id is not None
         and delivery.assigned_by_id == actor.pk
@@ -253,12 +350,37 @@ def _authorize_delivery_recipient(*, delivery, actor):
         )
     unit = _get_delivery_unit(delivery)
 
-    if delivery.recipient_user_id:
-        if delivery.recipient_user_id != actor.pk:
-            raise ValidationError("این ابلاغیه به حساب کاربری شما تحویل نشده است.")
-
+    if delivery.recipient_user_id and delivery.recipient_user_id != actor.pk:
+        raise ValidationError("این ابلاغیه به حساب کاربری شما تحویل نشده است.")
+    if not can_view_confidential_delivery_content(actor=actor, delivery=delivery):
+        raise ValidationError(
+            "مجوز مشاهده یا اقدام روی محتوای این نامه محرمانه را ندارید."
+        )
     _require_active_staff_assignment(user=actor, unit=unit)
     return unit
+
+
+def _authorize_delivery_content_access(*, delivery, actor):
+    """Authorize content access under the same recipient/workflow policy.
+
+    Confidential letters are checked by the dedicated confidentiality policy.
+    Ordinary letters still require the actual recipient or current workflow
+    assignee. There is no secondary fallback path that can bypass that check.
+    """
+    if actor is None or not getattr(actor, "is_active", False):
+        raise ValidationError("حساب کاربری فعال نیست.")
+
+    if delivery.letter.confidentiality == Letter.Confidentiality.CONFIDENTIAL:
+        if not can_view_confidential_delivery_content(
+            actor=actor,
+            delivery=delivery,
+        ):
+            raise ValidationError(
+                "شما مجاز به مشاهده محتوای این نامه محرمانه نیستید."
+            )
+        return
+
+    _authorize_delivery_recipient(delivery=delivery, actor=actor)
 
 
 def _record_event(
@@ -302,6 +424,13 @@ def create_draft_letter(
     recipient_organization="",
     recipient_department="",
     recipient_address="",
+    recipient_title="",
+    issue_date=None,
+    beneficiary_name="",
+    beneficiary_license_number="",
+    signatory_name="",
+    signatory_title="",
+    registry_note="",
     previous_letter_direction=None,
     previous_letter_id=None,
     confidentiality=Letter.Confidentiality.UNIT,
@@ -313,34 +442,29 @@ def create_draft_letter(
     if actor is None or not getattr(actor, "is_active", False):
         raise ValidationError("حساب کاربری فعال نیست.")
 
-    membership = StaffMembership.objects.select_for_update().filter(
-        user_id=actor.pk,
-        association=association,
-        status=StaffMembership.Status.ACTIVE,
-        ended_at__isnull=True,
-    ).first()
-    if membership is None:
-        raise ValidationError("کاربر همکاری فعال با این کانون ندارد.")
-
-    origin_unit = None
-    if origin_unit_id is not None:
-        origin_unit = _get_active_unit(origin_unit_id)
-        if origin_unit.association_id != association.pk:
-            raise ValidationError("واحد صادرکننده متعلق به کانون انتخاب‌شده نیست.")
-        _require_active_staff_assignment(user=actor, unit=origin_unit)
-
     # LETTER_CREATE_HISTORY_UI_V3_SERVICE
     previous_letter = None
     if previous_letter_id not in (None, ""):
         try:
-            previous_letter = Letter.objects.select_for_update().get(pk=previous_letter_id)
+            previous_association_id = Letter.objects.filter(
+                pk=previous_letter_id
+            ).values_list("association_id", flat=True).first()
+            if previous_association_id is None:
+                raise Letter.DoesNotExist
+            # Reject cross-association links before waiting on a foreign Letter
+            # lock. Otherwise two invalid cross-association submissions could
+            # each hold their own Association/Letter and deadlock on the other.
+            if previous_association_id != association.pk:
+                raise ValidationError("نامه سابقه باید متعلق به همین کانون باشد.")
+            previous_letter = Letter.objects.select_for_update(of=("self",)).get(
+                pk=previous_letter_id,
+                association_id=association.pk,
+            )
         except (Letter.DoesNotExist, TypeError, ValueError) as exc:
             raise ValidationError("نامه سابقه انتخاب‌شده پیدا نشد.") from exc
-        if previous_letter.association_id != association.pk:
-            raise ValidationError("نامه سابقه باید متعلق به همین کانون باشد.")
         if previous_letter.direction not in (Letter.Direction.INCOMING, Letter.Direction.OUTGOING):
             raise ValidationError("سابقه باید از دفتر وارده یا صادره انتخاب شود.")
-        if False:
+        if previous_letter_direction and previous_letter.direction != previous_letter_direction:
             raise ValidationError("دفتر انتخاب‌شده با نوع نامه سابقه مطابقت ندارد.")
         if (
             previous_letter.status not in (Letter.Status.REGISTERED, Letter.Status.ARCHIVED)
@@ -356,11 +480,43 @@ def create_draft_letter(
         ).exists():
             raise ValidationError("نامه سابقه در محدوده دسترسی شما نیست.")
 
-    # Confidentiality is disabled in the current Secretariat workflow.
-    # Keep the model column for historical compatibility, but normalize new
-    # letters to ordinary unit visibility.
-    confidentiality = Letter.Confidentiality.UNIT
+    # Lock organizational unit before staff membership/assignment rows. This
+    # matches delivery routing and appointment administration lock order.
+    origin_unit = _get_active_unit(origin_unit_id) if origin_unit_id is not None else None
+    if origin_unit is not None:
+        if origin_unit.association_id != association.pk:
+            raise ValidationError("واحد صادرکننده متعلق به کانون انتخاب‌شده نیست.")
 
+    membership = StaffMembership.objects.select_for_update(of=("self",)).filter(
+        user_id=actor.pk,
+        association=association,
+        status=StaffMembership.Status.ACTIVE,
+        ended_at__isnull=True,
+    ).first()
+    if membership is None:
+        raise ValidationError("کاربر همکاری فعال با این کانون ندارد.")
+
+    if origin_unit is not None:
+        _require_active_staff_assignment(user=actor, unit=origin_unit)
+
+    if confidentiality == Letter.Confidentiality.CONFIDENTIAL :
+        origin_unit = None
+
+        if origin_unit_id :
+            origin_unit = OrganizationalUnit.objects.filter(
+                pk = origin_unit_id,
+                association_id = association.pk,
+                is_active = True,
+            ).first()
+
+        require_letter_confidentiality_authority(
+            actor = actor,
+            association_id = association.pk,
+            direction = direction,
+            origin_unit = origin_unit,
+        )
+
+    clean_body = sanitize_rich_html(body or "")
     letter = Letter(
         association=association,
         direction=direction,
@@ -368,7 +524,7 @@ def create_draft_letter(
         priority=priority,
         confidentiality=confidentiality,
         subject=subject,
-        body=body,
+        body=clean_body,
         sender_name=sender_name,
         sender_reference_number=sender_reference_number,
         sender_date=sender_date,
@@ -377,6 +533,13 @@ def create_draft_letter(
         recipient_organization=(recipient_organization or "").strip(),
         recipient_department=(recipient_department or "").strip(),
         recipient_address=(recipient_address or "").strip(),
+        recipient_title=(recipient_title or "").strip(),
+        issue_date=issue_date,
+        beneficiary_name=(beneficiary_name or "").strip(),
+        beneficiary_license_number=(beneficiary_license_number or "").strip(),
+        signatory_name=(signatory_name or "").strip(),
+        signatory_title=(signatory_title or "").strip(),
+        registry_note=(registry_note or "").strip(),
         previous_letter=previous_letter,
         created_by=actor,
     )
@@ -402,53 +565,125 @@ def update_letter_content(
     frozen so that downstream recipients never see a silently changed notice.
     """
     delivery = _get_locked_delivery(delivery_id)
-    unit = _authorize_delivery_recipient(delivery=delivery, actor=actor)
 
+    # Only the original delivery can be edited.
     if delivery.parent_delivery_id is not None or not delivery.recipient_unit_id:
-        raise ValidationError("ویرایش متن فقط از کارتابل اصلی دبیرخانه امکان‌پذیر است.")
-    if unit.code.casefold() != "secretariat":
-        raise ValidationError("ویرایش متن نامه فقط در واحد دبیرخانه مجاز است.")
+        raise ValidationError(
+            "ویرایش متن فقط از کارتابل اصلی دبیرخانه امکان‌پذیر است."
+        )
+
+    # Resolve the actual organizational unit.
+    unit = delivery.recipient_unit
+
+    if unit is None or unit.code.casefold() != "secretariat":
+        raise ValidationError(
+            "ویرایش متن نامه فقط در واحد دبیرخانه مجاز است."
+        )
+
+    # Editing requires an active assignment to this delivery.
+    # Workflow-only content access is not sufficient for editing.
+    _authorize_delivery_recipient(
+        delivery=delivery,
+        actor=actor,
+    )
+
     if delivery.status not in (
         Delivery.Status.PENDING,
         Delivery.Status.RECEIVED,
         Delivery.Status.READ,
         Delivery.Status.IN_PROGRESS,
     ):
-        raise ValidationError("این نامه در وضعیت فعلی قابل ویرایش نیست.")
-    if delivery.letter.status != Letter.Status.REGISTERED:
-        raise ValidationError("فقط نامه ثبت‌شده در دبیرخانه قابل ویرایش است.")
-    if delivery.child_deliveries.exists():
-        raise ValidationError("پس از ارجاع نامه یا ارسال آن به وکیل، ویرایش متن مجاز نیست.")
+        raise ValidationError(
+            "این نامه در وضعیت فعلی قابل ویرایش نیست."
+        )
 
-    letter = Letter.objects.select_for_update().get(pk=delivery.letter_id)
+    if delivery.letter.status != Letter.Status.REGISTERED:
+        raise ValidationError(
+            "فقط نامه ثبت‌شده در دبیرخانه قابل ویرایش است."
+        )
+
+    if delivery.child_deliveries.exists():
+        raise ValidationError(
+            "پس از ارجاع نامه یا ارسال آن به وکیل، ویرایش متن مجاز نیست."
+        )
+
+    letter = Letter.objects.select_for_update().get(
+        pk=delivery.letter_id
+    )
+    from .online_request_models import OnlineRequest
+
+    if OnlineRequest.objects.filter(
+            registered_letter_id = letter.pk
+    ).exists() :
+        raise ValidationError(
+            "موضوع و متن نامه‌های ایجادشده از درخواست آنلاین وکیل قابل ویرایش نیست."
+        )
+
     if letter.status != Letter.Status.REGISTERED:
-        raise ValidationError("فقط نامه ثبت‌شده در دبیرخانه قابل ویرایش است.")
+        raise ValidationError(
+            "فقط نامه ثبت‌شده در دبیرخانه قابل ویرایش است."
+        )
+
     clean_subject = (subject or "").strip()
+
     if not clean_subject:
-        raise ValidationError({"subject": "موضوع نامه الزامی است."})
+        raise ValidationError({
+            "subject": "موضوع نامه الزامی است."
+        })
+
     if len(clean_subject) > 300:
-        raise ValidationError({"subject": "موضوع نامه نباید بیش از ۳۰۰ نویسه باشد."})
+        raise ValidationError({
+            "subject": "موضوع نامه نباید بیش از ۳۰۰ نویسه باشد."
+        })
 
     raw_body = body or ""
-    max_body_length = int(getattr(settings, "SECRETARIAT_MAX_LETTER_BODY_LENGTH", 50_000))
+
+    max_body_length = int(
+        getattr(
+            settings,
+            "SECRETARIAT_MAX_LETTER_BODY_LENGTH",
+            50_000,
+        )
+    )
+
     if len(raw_body) > max_body_length:
-        raise ValidationError({"body": "متن نامه بیش از حد مجاز است."})
+        raise ValidationError({
+            "body": "متن نامه بیش از حد مجاز است."
+        })
+
     clean_body = sanitize_rich_html(raw_body)
+
     if len(clean_body) > max_body_length * 6:
-        raise ValidationError({"body": "متن نامه بیش از حد مجاز است."})
+        raise ValidationError({
+            "body": "متن نامه بیش از حد مجاز است."
+        })
+
     if not clean_body or not rich_html_has_text(clean_body):
-        raise ValidationError({"body": "متن نامه را وارد کنید."})
+        raise ValidationError({
+            "body": "متن نامه را وارد کنید."
+        })
 
     old_subject = letter.subject
     old_body = letter.body or ""
+
     subject_changed = old_subject != clean_subject
     body_changed = old_body != clean_body
+
     if not subject_changed and not body_changed:
-        raise ValidationError("تغییری برای ذخیره وجود ندارد.")
+        raise ValidationError(
+            "تغییری برای ذخیره وجود ندارد."
+        )
 
     letter.subject = clean_subject
     letter.body = clean_body
-    letter.save(update_fields=("subject", "body", "updated_at"))
+
+    letter.save(
+        update_fields=(
+            "subject",
+            "body",
+            "updated_at",
+        )
+    )
 
     _record_event(
         delivery=delivery,
@@ -460,10 +695,15 @@ def update_letter_content(
         metadata={
             "subject_changed": subject_changed,
             "body_changed": body_changed,
-            "previous_body_sha256": hashlib.sha256(old_body.encode("utf-8")).hexdigest(),
-            "current_body_sha256": hashlib.sha256(clean_body.encode("utf-8")).hexdigest(),
+            "previous_body_sha256": hashlib.sha256(
+                old_body.encode("utf-8")
+            ).hexdigest(),
+            "current_body_sha256": hashlib.sha256(
+                clean_body.encode("utf-8")
+            ).hexdigest(),
         },
     )
+
     return letter
 
 
@@ -480,15 +720,20 @@ def register_letter(
     user_agent="",
 ):
     """Register a draft letter and place it in the secretariat intake unit."""
-    letter = Letter.objects.select_for_update().select_related(
-        "association", "origin_unit"
-    ).get(pk=letter_id)
+    association_id = Letter.objects.only("association_id").get(
+        pk=letter_id
+    ).association_id
+    Association.objects.select_for_update().get(pk=association_id)
+    letter = Letter.objects.select_for_update(
+        of=("self",)
+    ).select_related("association", "origin_unit").get(pk=letter_id)
 
     if letter.status != Letter.Status.DRAFT:
         raise ValidationError("فقط نامه پیش‌نویس قابل ثبت در دبیرخانه است.")
 
     if not letter.association.is_active:
         raise ValidationError("کانون غیرفعال است.")
+
 
     number = str(registration_number or "").strip()
     if not number:
@@ -517,11 +762,20 @@ def register_letter(
 
     previous_letter = None
     if previous_letter_id is not None:
-        previous_letter = Letter.objects.select_for_update().filter(pk=previous_letter_id).first()
+        previous_association_id = Letter.objects.filter(
+            pk=previous_letter_id
+        ).values_list("association_id", flat=True).first()
+        if previous_association_id is None:
+            raise ValidationError("نامه سابقه انتخاب‌شده پیدا نشد.")
+        # Do not lock another association's letter while holding this letter.
+        if previous_association_id != letter.association_id:
+            raise ValidationError("نامه سابقه باید متعلق به همین کانون باشد.")
+        previous_letter = Letter.objects.select_for_update(of=("self",)).filter(
+            pk=previous_letter_id,
+            association_id=letter.association_id,
+        ).first()
         if previous_letter is None:
             raise ValidationError("نامه سابقه انتخاب‌شده پیدا نشد.")
-        if previous_letter.association_id != letter.association_id:
-            raise ValidationError("نامه سابقه باید متعلق به همین کانون باشد.")
         if previous_letter.direction not in (Letter.Direction.INCOMING, Letter.Direction.OUTGOING):
             raise ValidationError("سابقه باید از دفتر وارده یا صادره باشد.")
         if previous_letter_direction and previous_letter.direction != previous_letter_direction:
@@ -538,18 +792,21 @@ def register_letter(
             status__in=(Letter.Status.REGISTERED, Letter.Status.ARCHIVED),
         ).exists():
             raise ValidationError("نامه سابقه در محدوده دسترسی شما نیست.")
-    intake_unit = _get_active_unit(intake_unit_id)
+    unit_ids = [intake_unit_id]
+    if letter.origin_unit_id:
+        unit_ids.append(letter.origin_unit_id)
+    locked_units = _get_active_units(unit_ids)
+    intake_unit = locked_units[int(intake_unit_id)]
     if intake_unit.association_id != letter.association_id:
         raise ValidationError("واحد دبیرخانه باید متعلق به کانون نامه باشد.")
+
+    origin_unit = locked_units.get(letter.origin_unit_id) if letter.origin_unit_id else None
+    if origin_unit is not None and origin_unit.association_id != letter.association_id:
+        raise ValidationError("واحد صادرکننده متعلق به کانون نامه نیست.")
 
     _require_active_staff_assignment(user=actor, unit=intake_unit)
     if letter.created_by_id != actor.pk:
         raise ValidationError("فقط ایجادکننده پیش‌نویس مجاز به ثبت آن است.")
-
-    if letter.origin_unit_id:
-        origin_unit = _get_active_unit(letter.origin_unit_id)
-        if origin_unit.association_id != letter.association_id:
-            raise ValidationError("واحد صادرکننده متعلق به کانون نامه نیست.")
 
     now = timezone.now()
     letter.registration_number = number
@@ -624,9 +881,193 @@ def register_letter(
     # The version is immutable; later edits will not rewrite this letter's history.
     from .workflow_services import start_letter_workflow_if_configured
 
-    start_letter_workflow_if_configured(letter=letter, actor=actor)
+    start_letter_workflow_if_configured(
+        letter=letter,
+        actor=actor,
+        delivery=intake_delivery,
+    )
 
     return letter, intake_delivery
+
+@transaction.atomic
+def cancel_registered_letter(
+    *,
+    letter_id,
+    actor,
+    reason,
+    ip_address=None,
+    user_agent="",
+):
+    """
+    Officially cancel a registered or archived letter.
+
+    The letter, registration number and historical records are preserved.
+    All non-terminal deliveries are canceled and the active workflow is closed.
+    """
+
+    from .workflow_models import WorkflowRun
+
+    # 1. Validate actor and cancellation reason.
+    if actor is None or not getattr(actor, "is_active", False):
+        raise ValidationError("حساب کاربری فعال نیست.")
+
+    reason = (reason or "").strip()
+    if not reason:
+        raise ValidationError("ثبت علت ابطال الزامی است.")
+
+    # 2. Cancellation is a registry-level operation: lock Association first,
+    # then Letter -> WorkflowRun -> Delivery. Per-delivery actions do not take
+    # the Association lock and therefore remain concurrent across other letters.
+    try:
+        association_id = Letter.objects.only("association_id").get(
+            pk=letter_id
+        ).association_id
+        Association.objects.select_for_update().get(pk=association_id)
+        letter = (
+            Letter.objects.select_for_update(of=("self",))
+            .select_related("association")
+            .get(pk=letter_id)
+        )
+    except Letter.DoesNotExist as exc:
+        raise ValidationError("نامه موردنظر پیدا نشد.") from exc
+
+    workflow_run = (
+        WorkflowRun.objects.select_for_update(of=("self",))
+        .filter(
+            letter_id=letter.pk,
+            status__in=(WorkflowRun.Status.RUNNING, WorkflowRun.Status.ON_HOLD),
+        )
+        .order_by("pk")
+        .first()
+    )
+
+    if not letter.association.is_active:
+        raise ValidationError("کانون مربوط به این نامه فعال نیست.")
+
+    # 4. Only registered or archived letters may be canceled.
+    if letter.status not in (
+        Letter.Status.REGISTERED,
+        Letter.Status.ARCHIVED,
+    ):
+        raise ValidationError(
+            "فقط نامه ثبت‌شده یا بایگانی‌شده قابل ابطال است."
+        )
+
+    if not letter.registration_number or not letter.registered_at:
+        raise ValidationError(
+            "اطلاعات ثبت دبیرخانه نامه کامل نیست."
+        )
+
+    if LetterCancellation.objects.filter(letter_id=letter.pk).exists():
+        raise ValidationError("برای این نامه قبلاً سابقه ابطال ثبت شده است.")
+
+    # 5. Determine the authorized unit.
+    if letter.direction == Letter.Direction.INCOMING:
+        secretariat_unit_id = (
+            OrganizationalUnit.objects.filter(
+                association_id=letter.association_id,
+                code__iexact="secretariat",
+            )
+            .values_list("pk", flat=True)
+            .first()
+        )
+
+        if secretariat_unit_id is None:
+            raise ValidationError(
+                "واحد دبیرخانه این کانون پیدا نشد."
+            )
+
+        authorization_unit = _get_active_unit(secretariat_unit_id)
+
+    else:
+        if not letter.origin_unit_id:
+            raise ValidationError(
+                "واحد صادرکننده نامه مشخص نشده است."
+            )
+
+        authorization_unit = _get_active_unit(letter.origin_unit_id)
+
+        if authorization_unit.association_id != letter.association_id:
+            raise ValidationError(
+                "واحد صادرکننده متعلق به کانون این نامه نیست."
+            )
+
+    # 6. Only the active manager of the authorized unit may cancel.
+    _require_active_staff_assignment(
+        user=actor,
+        unit=authorization_unit,
+    )
+    _require_unit_manager_assignment(
+        user=actor,
+        unit=authorization_unit,
+    )
+
+    now = timezone.now()
+
+    # 7. Lock all non-terminal deliveries.
+    deliveries = list(
+        Delivery.objects.select_for_update()
+        .filter(letter_id=letter.pk)
+        .exclude(status__in=TERMINAL_DELIVERY_STATUSES)
+        .order_by("pk")
+    )
+
+    # 8. Create the immutable cancellation record.
+    cancellation = LetterCancellation(
+        letter=letter,
+        reason=reason,
+        previous_status=letter.status,
+        canceled_by=actor,
+        ip_address=ip_address,
+        user_agent=(user_agent or "")[:500],
+    )
+    cancellation.full_clean()
+    cancellation.save()
+
+    # 9. Change the letter status without touching its registration number.
+    letter.status = Letter.Status.CANCELED
+    letter.save(update_fields=("status", "updated_at"))
+
+    # 10. Cancel all non-terminal deliveries and append audit events.
+    for delivery in deliveries :
+        previous_delivery_status = delivery.status
+        delivery.status = Delivery.Status.CANCELED
+        delivery.completed_at = now
+        delivery.save(update_fields=("status", "completed_at"))
+
+        _record_event(
+            delivery=delivery,
+            event_type=DeliveryEvent.Type.CANCELED,
+            actor=actor,
+            description="نامه به‌صورت رسمی باطل شد.",
+            ip_address=ip_address,
+            user_agent=user_agent,
+            metadata={
+                "cancellation_id": cancellation.pk,
+                "letter_id": letter.pk,
+                "previous_delivery_status" : previous_delivery_status,            },
+        )
+
+    # 11. Stop an active workflow, if one exists.
+    if (
+        workflow_run is not None
+        and workflow_run.status in (
+            WorkflowRun.Status.RUNNING,
+            WorkflowRun.Status.ON_HOLD,
+        )
+    ):
+        workflow_run.status = WorkflowRun.Status.CANCELED
+        workflow_run.completed_at = now
+        workflow_run.current_due_at = None
+        workflow_run.save(
+            update_fields=(
+                "status",
+                "completed_at",
+                "current_due_at",
+            )
+        )
+
+    return letter, cancellation
 
 
 @transaction.atomic
@@ -648,6 +1089,13 @@ def create_register_and_route_letter(
     recipient_organization="",
     recipient_department="",
     recipient_address="",
+    recipient_title="",
+    issue_date=None,
+    beneficiary_name="",
+    beneficiary_license_number="",
+    signatory_name="",
+    signatory_title="",
+    registry_note="",
     previous_letter_direction=None,
     previous_letter_id=None,
     confidentiality=Letter.Confidentiality.UNIT,
@@ -680,6 +1128,13 @@ def create_register_and_route_letter(
         recipient_organization=recipient_organization,
         recipient_department=recipient_department,
         recipient_address=recipient_address,
+        recipient_title=recipient_title,
+        issue_date=issue_date,
+        beneficiary_name=beneficiary_name,
+        beneficiary_license_number=beneficiary_license_number,
+        signatory_name=signatory_name,
+        signatory_title=signatory_title,
+        registry_note=registry_note,
         previous_letter_direction=previous_letter_direction,
         previous_letter_id=previous_letter_id,
         confidentiality=confidentiality,
@@ -695,7 +1150,26 @@ def create_register_and_route_letter(
     )
 
     final_delivery = intake_delivery
-    if recipient_unit_id:
+    from .workflow_models import WorkflowRun
+    active_run = (
+        WorkflowRun.objects.filter(
+            letter_id=registered_letter.pk,
+            status__in=(WorkflowRun.Status.RUNNING, WorkflowRun.Status.ON_HOLD),
+        )
+        .select_related("current_stage", "current_delivery")
+        .first()
+    )
+    if active_run is not None:
+        # The published first stage defines the initial recipient. A manual
+        # target is accepted only when it matches that stage's organizational unit.
+        if recipient_unit_id:
+            requested_unit_id = getattr(recipient_unit_id, "pk", recipient_unit_id)
+            if active_run.current_stage is None or active_run.current_stage.target_unit_id != requested_unit_id:
+                raise ValidationError(
+                    "برای این نامه گردش کار فعال است؛ مقصد اولیه باید از مرحله اول گردش کار تعیین شود."
+                )
+        final_delivery = active_run.current_delivery or intake_delivery
+    elif recipient_unit_id:
         final_delivery = route_delivery_to_unit(
             delivery_id=intake_delivery.pk,
             recipient_unit_id=recipient_unit_id,
@@ -717,6 +1191,7 @@ def create_register_and_route_letter(
     return registered_letter, intake_delivery, final_delivery
 
 
+
 @transaction.atomic
 def route_delivery_to_unit(
     *,
@@ -726,15 +1201,46 @@ def route_delivery_to_unit(
     internal_note="",
     ip_address=None,
     user_agent="",
+    allow_initial_secretariat_staff=False,
 ):
     """Forward a live delivery from its current unit context to another unit."""
     parent = _get_locked_delivery(delivery_id)
     _ensure_delivery_is_open(parent)
-    source_unit = _get_delivery_unit(parent)
-    _require_active_staff_assignment(user=actor, unit=source_unit)
-    _require_unit_manager_assignment(user=actor, unit=source_unit)
+    from .workflow_services import is_workflow_controlled_delivery
+    if is_workflow_controlled_delivery(parent):
+        raise ValidationError(
+            "این نامه دارای گردش کار فعال است؛ ارجاع به واحد بعدی فقط از اقدام مرحله جاری گردش کار مجاز است."
+        )
+    source_unit_ref = _get_delivery_unit(parent)
+    locked_units = _get_active_units((source_unit_ref.pk, recipient_unit_id))
+    source_unit = locked_units[source_unit_ref.pk]
+    target_unit = locked_units[int(recipient_unit_id)]
 
-    target_unit = _get_active_unit(recipient_unit_id)
+    _require_active_staff_assignment(user=actor, unit=source_unit)
+    if not can_view_confidential_delivery_content(actor=actor, delivery=parent):
+        raise ValidationError("برای ارجاع این نامه، مجوز مشاهده محتوای آن را ندارید.")
+
+    # The default service contract stays manager-only. The dedicated HTTP
+    # intake flow may opt into a tightly-scoped, two-person Secretariat
+    # handoff; this can never authorize self-forwarding or later-unit routing.
+    initial_secretariat_staff_handoff = (
+        allow_initial_secretariat_staff is True
+        and parent.parent_delivery_id is None
+        and parent.letter.direction == Letter.Direction.INCOMING
+        and (source_unit.code or "").casefold() == "secretariat"
+        and parent.status in {
+            Delivery.Status.PENDING,
+            Delivery.Status.RECEIVED,
+            Delivery.Status.READ,
+            Delivery.Status.IN_PROGRESS,
+        }
+        and parent.assigned_by_id != actor.pk
+        and has_active_unit_role(actor, source_unit, UnitAssignment.Role.STAFF)
+    )
+    if not initial_secretariat_staff_handoff:
+        _require_unit_manager_assignment(user=actor, unit=source_unit)
+    if not target_unit.is_routable:
+        raise ValidationError("این عنوان سازمانی مقصد قابل ارجاع نامه نیست.")
     if target_unit.association_id != parent.letter.association_id:
         raise ValidationError("واحد مقصد متعلق به کانون نامه نیست.")
     if target_unit.pk == source_unit.pk:
@@ -779,6 +1285,7 @@ def route_delivery_to_unit(
     return child
 
 
+
 @transaction.atomic
 def assign_delivery_to_employee(
     *,
@@ -792,6 +1299,11 @@ def assign_delivery_to_employee(
     """Create an individual child delivery from a unit inbox delivery."""
     parent = _get_locked_delivery(delivery_id)
     _ensure_delivery_is_open(parent)
+    from .workflow_services import is_workflow_controlled_delivery
+    if is_workflow_controlled_delivery(parent):
+        raise ValidationError(
+            "این نامه دارای گردش کار فعال است؛ واگذاری به کارمند فقط از اقدام واگذاری مرحله جاری مجاز است."
+        )
 
     if not parent.recipient_unit_id:
         raise ValidationError("تخصیص مستقیم به کارمند باید از کارتابل یک واحد انجام شود.")
@@ -803,7 +1315,7 @@ def assign_delivery_to_employee(
     from django.contrib.auth import get_user_model
     User = get_user_model()
     recipient = User.objects.select_for_update().get(pk=recipient_user_id)
-    _require_active_staff_assignment(user=recipient, unit=unit)
+    _require_active_staff_assignment(user=recipient, unit=unit, allow_association_manager=False)
 
     if parent.child_deliveries.filter(recipient_user=recipient).exists():
         raise ValidationError("این نامه قبلاً از همین ارجاع به این کارمند تخصیص یافته است.")
@@ -857,7 +1369,6 @@ def assign_delivery_to_employee(
 def mark_delivery_received(*, delivery_id, actor, ip_address=None, user_agent=""):
     delivery = _get_locked_delivery(delivery_id)
     _authorize_delivery_recipient(delivery=delivery, actor=actor)
-
     if delivery.status == Delivery.Status.PENDING:
         now = timezone.now()
         delivery.status = Delivery.Status.RECEIVED
@@ -927,7 +1438,6 @@ def mark_delivery_viewed(*, delivery_id, actor, ip_address=None, user_agent=""):
 def start_delivery_work(*, delivery_id, actor, description="", ip_address=None, user_agent=""):
     delivery = _get_locked_delivery(delivery_id)
     _authorize_delivery_recipient(delivery=delivery, actor=actor)
-
     if delivery.status == Delivery.Status.IN_PROGRESS:
         return delivery
     if delivery.status not in (Delivery.Status.RECEIVED, Delivery.Status.READ):
@@ -949,6 +1459,12 @@ def start_delivery_work(*, delivery_id, actor, description="", ip_address=None, 
 @transaction.atomic
 def complete_delivery(*, delivery_id, actor, description="", ip_address=None, user_agent=""):
     delivery = _get_locked_delivery(delivery_id)
+    from .workflow_services import is_workflow_controlled_delivery
+
+    if is_workflow_controlled_delivery(delivery):
+        raise ValidationError(
+            "مختومه‌کردن نامه دارای گردش فعال فقط از طریق اقدام مرحله جاری گردش کار مجاز است."
+        )
     _authorize_delivery_recipient(delivery=delivery, actor=actor)
 
     if delivery.status == Delivery.Status.COMPLETED:
@@ -977,8 +1493,13 @@ def complete_delivery(*, delivery_id, actor, description="", ip_address=None, us
 @transaction.atomic
 def return_delivery(*, delivery_id, actor, reason, ip_address=None, user_agent=""):
     delivery = _get_locked_delivery(delivery_id)
-    _authorize_delivery_recipient(delivery=delivery, actor=actor)
+    from .workflow_services import is_workflow_controlled_delivery
 
+    if is_workflow_controlled_delivery(delivery):
+        raise ValidationError(
+            "عودت نامه دارای گردش فعال فقط از طریق اقدام مرحله جاری گردش کار مجاز است."
+        )
+    _authorize_delivery_recipient(delivery=delivery, actor=actor)
     if delivery.status not in (
         Delivery.Status.PENDING,
         Delivery.Status.RECEIVED,
@@ -1003,7 +1524,40 @@ def return_delivery(*, delivery_id, actor, reason, ip_address=None, user_agent="
     )
     return delivery
 
+def _ensure_attachment_is_not_lawyer_signature(attachment):
+    from apps.members.online_request_forms import SIGNATURE_ATTACHMENT_NAME
 
+    filename = (
+        (attachment.original_name or "")
+        .replace("\\", "/")
+        .rsplit("/", 1)[-1]
+    )
+
+    if (
+        filename == SIGNATURE_ATTACHMENT_NAME
+        or filename.startswith("__lawyer_signature__")
+    ):
+        raise ValidationError("فایل امضای وکیل قابل دانلود نیست.")
+
+def _authorize_delivery_attachment_access(*, delivery, actor):
+    from apps.secretariat.models import OnlineRequest
+    from apps.secretariat.access import can_view_online_request
+    from .confidentiality import can_view_confidential_delivery_content
+
+    linked_request = OnlineRequest.objects.filter(
+        registered_letter_id=delivery.letter_id,
+    ).first()
+
+    if (
+            linked_request is not None
+            and can_view_online_request(actor, linked_request)
+    ) :
+        return
+
+    _authorize_delivery_content_access(
+        delivery=delivery,
+        actor=actor,
+    )
 @transaction.atomic
 def get_attachment_download_target(*, delivery_id, attachment_id, actor):
     """Authorize a download and return its attachment without writing an audit event.
@@ -1012,13 +1566,17 @@ def get_attachment_download_target(*, delivery_id, attachment_id, actor):
     download event. This avoids audit records for missing or broken files.
     """
     delivery = _get_locked_delivery(delivery_id)
-    _authorize_delivery_recipient(delivery=delivery, actor=actor)
-
+    _authorize_delivery_attachment_access(
+        delivery = delivery,
+        actor = actor,
+    )
     try:
-        return LetterAttachment.objects.select_for_update().get(
-            pk=attachment_id,
-            letter_id=delivery.letter_id,
+        attachment = LetterAttachment.objects.select_for_update().get(
+            pk = attachment_id,
+            letter_id = delivery.letter_id,
         )
+        _ensure_attachment_is_not_lawyer_signature(attachment)
+        return attachment
     except LetterAttachment.DoesNotExist as exc:
         raise ValidationError("پیوست متعلق به این نامه نیست یا پیدا نشد.") from exc
 
@@ -1033,7 +1591,10 @@ def record_attachment_download(
     user_agent="",
 ):
     delivery = _get_locked_delivery(delivery_id)
-    _authorize_delivery_recipient(delivery=delivery, actor=actor)
+    _authorize_delivery_attachment_access(
+        delivery = delivery,
+        actor = actor,
+    )
 
     try:
         attachment = LetterAttachment.objects.select_for_update().get(
@@ -1042,7 +1603,7 @@ def record_attachment_download(
         )
     except LetterAttachment.DoesNotExist as exc:
         raise ValidationError("پیوست متعلق به این نامه نیست یا پیدا نشد.") from exc
-
+    _ensure_attachment_is_not_lawyer_signature(attachment)
     _record_event(
         delivery=delivery,
         event_type=DeliveryEvent.Type.ATTACHMENT_DOWNLOADED,
@@ -1064,7 +1625,7 @@ def upload_letter_attachments(*, letter_id, actor, files, allow_registered=False
         raise ValidationError("حساب کاربری فعال نیست.")
 
     letter = (
-        Letter.objects.select_for_update()
+        Letter.objects.select_for_update(of=("self",))
         .select_related("association", "created_by")
         .get(pk=letter_id)
     )
@@ -1146,3 +1707,4 @@ def upload_letter_attachments(*, letter_id, actor, files, allow_registered=False
             if attachment.file and attachment.file.name:
                 attachment.file.storage.delete(attachment.file.name)
         raise
+

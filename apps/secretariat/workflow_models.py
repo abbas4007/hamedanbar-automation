@@ -568,6 +568,11 @@ class WorkflowActionLog(models.Model):
         indexes = [
             models.Index(fields=("workflow_run", "occurred_at"), name="sec_wf_action_run_time_idx"),
             models.Index(fields=("created_delivery", "action"), name="sec_wf_action_child_idx"),
+            # Supports the exact latest-actor lookup for a workflow stage.
+            models.Index(
+                fields=("workflow_run", "to_stage", "-occurred_at", "-id"),
+                name="sec_wf_prev_actor_idx",
+            ),
         ]
 
     def clean(self):

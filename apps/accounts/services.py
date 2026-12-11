@@ -159,7 +159,6 @@ def issue_login_otp(mobile, *, sms_sender=None):
         )
 
         raw_code = _generate_otp()
-        print(f'otp:{raw_code}')
         otp = OTPCode.objects.create(
             user=user,
             mobile=normalized_mobile,
@@ -168,7 +167,6 @@ def issue_login_otp(mobile, *, sms_sender=None):
                 seconds=OTP_EXPIRY_SECONDS
             ),
         )
-        print(f'otp:{raw_code}')
 
     try:
         sender(normalized_mobile, raw_code)

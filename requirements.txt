@@ -7,3 +7,5 @@ openpyxl==3.1.5
 pillow==13.0.0
 sqlparse==0.6.1
 tzdata==2026.6
+celery[redis]==5.7.0
+psycopg[binary]==3.3.9

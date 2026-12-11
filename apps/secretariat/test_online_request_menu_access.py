@@ -102,11 +102,15 @@ class StaffMenuAccessTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "میز کار")
         self.assertContains(response, "وظایف گردش کار")
-        self.assertNotContains(response, "کارتابل نامه‌ها")
+        self.assertContains(response, "کارتابل مکاتبات")
         self.assertNotContains(response, "دفتر نامه‌های وارده")
         self.assertNotContains(response, "دفتر نامه‌های صادره")
-        self.assertContains(response, "درخواست‌های وکلا")
+        self.assertNotContains(response, "درخواست‌های وکلا")
         self.assertContains(response, "اعلان‌های دبیرخانه")
+        self.assertEqual(
+            self.client.get(reverse("secretariat:inbox")).status_code,
+            200,
+        )
         self.assertEqual(
             self.client.get(reverse("secretariat:workflow_my_tasks")).status_code,
             200,
@@ -126,8 +130,13 @@ class StaffMenuAccessTests(TestCase):
 
         dashboard = self.client.get(reverse("secretariat:dashboard"))
         self.assertEqual(dashboard.status_code, 200)
-        self.assertContains(dashboard, "درخواست‌های وکلا")
+        self.assertContains(dashboard, "کارتابل مکاتبات")
+        self.assertNotContains(dashboard, "درخواست‌های وکلا")
         self.assertContains(dashboard, "اعلان‌های دبیرخانه")
+        self.assertEqual(
+            self.client.get(reverse("secretariat:inbox")).status_code,
+            200,
+        )
         self.assert_lawyer_request_views_readable()
 
     def test_secretariat_staff_sees_and_can_open_lawyer_request_menu(self):
@@ -135,10 +144,10 @@ class StaffMenuAccessTests(TestCase):
         dashboard = self.client.get(reverse("secretariat:dashboard"))
 
         self.assertEqual(dashboard.status_code, 200)
-        self.assertContains(dashboard, "کارتابل نامه‌ها")
+        self.assertContains(dashboard, "کارتابل مکاتبات")
         self.assertContains(dashboard, "دفتر نامه‌های وارده")
         self.assertContains(dashboard, "دفتر نامه‌های صادره")
-        self.assertContains(dashboard, "درخواست‌های وکلا")
+        self.assertNotContains(dashboard, "درخواست‌های وکلا")
         self.assertContains(dashboard, "اعلان‌های دبیرخانه")
         self.assertEqual(
             self.client.get(reverse("secretariat:online_request_list")).status_code,

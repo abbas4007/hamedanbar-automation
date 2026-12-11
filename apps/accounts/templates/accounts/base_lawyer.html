@@ -1,12 +1,18 @@
+{% load static %}
 {% extends 'base.html' %}
+{% load member_notifications %}
 {% block body_class %}lawyer-body{% endblock %}
 {% block content %}
     <div class="lawyer-app">
         <header class="lawyer-topbar"><a href="{% url 'lawyer_dashboard' %}" class="lawyer-brand"><span
                 class="lawyer-brand-mark"><i class="bi bi-bank2"></i></span><span><b>کانون وکلای دادگستری</b><small>سامانه ابلاغ الکترونیکی</small></span></a>
             <div class="lawyer-top-actions">
-                <button class="lawyer-icon-button" aria-label="اعلان‌ها"><i class="bi bi-bell"></i><span></span>
-                </button>
+                {% member_notification_summary request.user as member_summary %}
+                <!-- HMB_LAWYER_NOTIFICATION_BELL_V1 -->
+                <a class="lawyer-icon-button" href="{% url 'accounts:lawyer_notifications' %}" aria-label="اعلان‌ها، {{ member_summary.unread_count }} خوانده‌نشده" title="اعلان‌ها">
+                    <i class="bi bi-bell"></i>
+                    {% if member_summary.unread_count %}<span class="lawyer-notification-count">{{ member_summary.unread_count }}</span>{% endif %}
+                </a>
                 <div class="lawyer-profile"><span class="lawyer-profile-avatar"><i
                         class="bi bi-person"></i></span><span><b>{{ request.user.get_full_name|default:'وکیل گرامی' }}</b><small>کارتابل شخصی</small></span>
                 </div>

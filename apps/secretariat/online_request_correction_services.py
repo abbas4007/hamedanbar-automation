@@ -27,7 +27,7 @@ def return_online_request_for_correction(
     """Return an in-review request to its owner without rejecting or closing it."""
 
     online_request = (
-        OnlineRequest.objects.select_for_update()
+        OnlineRequest.objects.select_for_update(of=("self",))
         .select_related("association")
         .get(pk=request_id)
     )
@@ -71,7 +71,7 @@ def return_online_request_for_correction(
         )
     )
 
-    _record_event(
+    return_event = _record_event(
         online_request=online_request,
         event_type=OnlineRequestEvent.Type.RETURNED,
         actor=actor,
@@ -79,7 +79,15 @@ def return_online_request_for_correction(
         request=request,
     )
 
-    notify_online_request_status(online_request)
+    notify_online_request_status(online_request, event=return_event)
+
+    from .online_request_returned_sms_services import ensure_online_request_returned_sms_outbox
+
+    ensure_online_request_returned_sms_outbox(
+        online_request=online_request,
+        event=return_event,
+    )
+
 
     return online_request
 
@@ -108,7 +116,7 @@ def submit_online_request_correction(
         )
 
     online_request = (
-        OnlineRequest.objects.select_for_update()
+        OnlineRequest.objects.select_for_update(of=("self",))
         .select_related("association")
         .get(pk=request_id)
     )

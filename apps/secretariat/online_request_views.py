@@ -13,7 +13,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from .models import OnlineRequest, OnlineRequestAttachment
-from .online_request_forms import OnlineRequestRegistrationForm, OnlineRequestRejectionForm
+from .online_request_forms import OnlineRequestRejectionForm, OnlineRequestRouteForm
+from .online_request_routing_services import route_online_request_to_unit
 from .online_request_services import (
     record_online_request_attachment_download,
     register_online_request,
@@ -28,7 +29,7 @@ from .rich_text import sanitize_rich_html
 SIGNATURE_ATTACHMENT_NAME = "امضای وکیل.png"
 
 
-def _visible_requests(user):
+def _visible_requests(user) :
     """Return only requests visible to this user's online-request role."""
     from django.db.models import Q
 
@@ -40,62 +41,71 @@ def _visible_requests(user):
     from .access import (
         ONLINE_REQUEST_LEADERSHIP_ROLES,
         active_online_request_reception_assignments,
+        active_staff_assignments,
     )
 
     if (
-        not getattr(user, "is_authenticated", False)
-        or not getattr(user, "is_active", False)
-    ):
+            not getattr(user, "is_authenticated", False)
+            or not getattr(user, "is_active", False)
+    ) :
         raise PermissionDenied("حساب کاربری فعال نیست.")
 
     queryset = OnlineRequest.objects.all()
 
     # Global superuser: read access across all associations.
-    if getattr(user, "is_superuser", False):
+    if getattr(user, "is_superuser", False) :
         return queryset.select_related(
             "association",
             "member_profile__user",
             "reviewed_by",
             "registered_letter",
             "assigned_to",
+            "current_unit",
         ).prefetch_related("attachments")
 
     # Lawyer/member accounts must not enter the staff request queue.
-    if MemberProfile.objects.filter(user_id=user.pk).exists():
+    if MemberProfile.objects.filter(user_id = user.pk).exists() :
         raise PermissionDenied("حساب وکیل یا کارآموز به این بخش دسترسی ندارد.")
 
     leadership = active_association_leadership(user).filter(
-        role__in=ONLINE_REQUEST_LEADERSHIP_ROLES
+        role__in = ONLINE_REQUEST_LEADERSHIP_ROLES
     )
 
     leadership_association_ids = leadership.values_list(
         "association_id",
-        flat=True,
+        flat = True,
     )
 
     receptionist_assignments = active_online_request_reception_assignments(user)
+    unit_assignments = active_staff_assignments(user)
 
     receptionist_association_ids = receptionist_assignments.values_list(
         "unit__association_id",
-        flat=True,
+        flat = True,
     )
+    routed_unit_ids = unit_assignments.values_list("unit_id", flat=True)
 
-    if not leadership.exists() and not receptionist_assignments.exists():
+    has_routed_work = queryset.filter(current_unit_id__in=routed_unit_ids).exists()
+    if not leadership.exists() and not receptionist_assignments.exists() and not has_routed_work:
         raise PermissionDenied("برای مشاهده درخواست‌ها مجوز لازم را ندارید.")
 
     return queryset.filter(
-        Q(association_id__in=leadership_association_ids)
+        Q(association_id__in = leadership_association_ids)
         | Q(
-            assigned_to_id=user.pk,
-            association_id__in=receptionist_association_ids,
+            assigned_to_id = user.pk,
+            association_id__in = receptionist_association_ids,
+            current_unit__isnull=True,
         )
+        | Q(current_unit_id__in=routed_unit_ids)
     ).select_related(
         "association",
         "member_profile__user",
         "reviewed_by",
         "registered_letter",
         "assigned_to",
+        "current_unit",
     ).prefetch_related("attachments")
+
 
 def _show_errors(request, exc) :
     if isinstance(exc, ValidationError) :
@@ -154,21 +164,29 @@ def request_list(request) :
 @login_required
 def request_detail(request, pk) :
     online_request = get_object_or_404(_visible_requests(request.user), pk = pk)
-    from .access import can_process_online_request
+    from .access import can_process_online_request, can_route_online_request
 
     can_review = (
-            can_process_online_request(request.user, online_request)
-            and online_request.status in (
-                OnlineRequest.Status.SUBMITTED,
-                OnlineRequest.Status.IN_REVIEW,
-            )
+        can_process_online_request(request.user, online_request)
+        and online_request.status in (
+            OnlineRequest.Status.SUBMITTED,
+            OnlineRequest.Status.IN_REVIEW,
+        )
     )
+    can_route = can_route_online_request(request.user, online_request)
+    route_form = OnlineRequestRouteForm(
+        association_id=online_request.association_id,
+        current_unit_id=online_request.current_unit_id,
+    ) if can_route else None
     return render(request, "secretariat/online_request_detail.html", {
         "online_request" : online_request,
         "events" : online_request.events.select_related("actor").all(),
-        "register_form" : OnlineRequestRegistrationForm(),
         "reject_form" : OnlineRequestRejectionForm(),
+        "route_form": route_form,
         "can_review" : can_review,
+        "can_route": can_route,
+        "rejection_sms_outbox" : _get_rejection_sms_outbox(online_request),
+        "can_retry_rejection_sms" : _can_retry_rejection_sms(request.user, online_request),
     })
 
 
@@ -208,28 +226,67 @@ def start_review(request, pk) :
 
 @login_required
 @require_POST
-def register_request(request, pk) :
-    online_request = get_object_or_404(_visible_requests(request.user), pk = pk)
-    form = OnlineRequestRegistrationForm(request.POST)
-    if not form.is_valid() :
-        for errors in form.errors.values() :
-            for error in errors :
-                messages.error(request, error)
-        return redirect("secretariat:online_request_detail", pk = pk)
-    try :
-        register_online_request(
-            request_id = online_request.pk,
-            actor = request.user,
-            registration_number = form.cleaned_data["registration_number"],
-            request = request,
-        )
-        messages.success(request, "درخواست تأیید و به نامه وارده دبیرخانه تبدیل شد.")
-    except (ValidationError, PermissionDenied) as exc :
-        _show_errors(request, exc)
-    except IntegrityError :
-        messages.error(request, "شماره ثبت تکراری است یا درخواست هم‌زمان توسط کاربر دیگری ثبت شده است.")
-    return redirect("secretariat:online_request_detail", pk = pk)
+def route_request(request, pk):
+    online_request = get_object_or_404(_visible_requests(request.user), pk=pk)
+    from .access import can_route_online_request
 
+    if not can_route_online_request(request.user, online_request):
+        raise PermissionDenied("مجوز ارجاع این درخواست را ندارید.")
+
+    form = OnlineRequestRouteForm(
+        request.POST,
+        association_id=online_request.association_id,
+        current_unit_id=online_request.current_unit_id,
+    )
+    if not form.is_valid():
+        for errors in form.errors.values():
+            for error in errors:
+                messages.error(request, error)
+        return redirect("secretariat:online_request_detail", pk=pk)
+
+    try:
+        route_online_request_to_unit(
+            request_id=online_request.pk,
+            recipient_unit_id=form.cleaned_data["recipient_unit"].pk,
+            internal_note=form.cleaned_data["internal_note"],
+            actor=request.user,
+            request=request,
+        )
+        messages.success(request, "درخواست بدون ایجاد نامهٔ وارده، به واحد مقصد ارجاع شد.")
+    except (ValidationError, PermissionDenied) as exc:
+        _show_errors(request, exc)
+    except IntegrityError:
+        messages.error(request, "ارجاع هم‌زمان انجام نشد؛ وضعیت درخواست را دوباره بررسی کنید.")
+    return redirect("secretariat:online_request_detail", pk=pk)
+
+
+@login_required
+@require_POST
+def register_request(request, pk):
+    online_request = get_object_or_404(
+        _visible_requests(request.user),
+        pk=pk,
+    )
+
+    try:
+        register_online_request(
+            request_id=online_request.pk,
+            actor=request.user,
+            request=request,
+        )
+        messages.success(
+            request,
+            "درخواست تأیید و با شماره ثبت خودکار به نامه وارده دبیرخانه تبدیل شد.",
+        )
+    except (ValidationError, PermissionDenied) as exc:
+        _show_errors(request, exc)
+    except IntegrityError:
+        messages.error(
+            request,
+            "خطا در ثبت هم‌زمان درخواست؛ لطفاً وضعیت درخواست را بررسی کنید.",
+        )
+
+    return redirect("secretariat:online_request_detail", pk=pk)
 
 @login_required
 @require_POST
@@ -292,3 +349,40 @@ def download_attachment(request, pk, attachment_id) :
     response["Pragma"] = "no-cache"
     response["X-Content-Type-Options"] = "nosniff"
     return response
+
+
+def _get_rejection_sms_outbox(online_request):
+    if online_request.status != OnlineRequest.Status.REJECTED:
+        return None
+    from .rejection_sms_outbox_models import OnlineRequestRejectionSMSOutbox
+    return OnlineRequestRejectionSMSOutbox.objects.filter(online_request=online_request).first()
+
+
+def _can_retry_rejection_sms(user, online_request):
+    if online_request.status != OnlineRequest.Status.REJECTED:
+        return False
+    from .access import can_process_online_request
+    from .rejection_sms_outbox_models import OnlineRequestRejectionSMSOutbox
+    outbox = OnlineRequestRejectionSMSOutbox.objects.filter(online_request=online_request).first()
+    return bool(
+        outbox
+        and outbox.status == OnlineRequestRejectionSMSOutbox.Status.FAILED
+        and can_process_online_request(user, online_request)
+    )
+
+
+@login_required
+@require_POST
+def retry_rejection_sms(request, pk):
+    online_request = get_object_or_404(_visible_requests(request.user), pk=pk)
+    from .access import can_process_online_request
+    if not can_process_online_request(request.user, online_request):
+        raise PermissionDenied("اجازه تلاش مجدد برای این درخواست را ندارید.")
+    from .online_request_rejection_sms_services import retry_online_request_rejection_sms
+    try:
+        retry_online_request_rejection_sms(online_request_id=online_request.pk, actor=request.user)
+    except (ValidationError, PermissionDenied) as exc:
+        _show_errors(request, exc)
+    else:
+        messages.success(request, "درخواست تلاش مجدد برای ارسال پیامک در صف قرار گرفت.")
+    return redirect("secretariat:online_request_detail", pk=pk)

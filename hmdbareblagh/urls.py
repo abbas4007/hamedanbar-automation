@@ -16,6 +16,7 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import path, include
+from apps.secretariat import pwa_views
 
 urlpatterns = [
     path("audit/", include("apps.auditlog.urls")),
@@ -23,6 +24,14 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('accounts/', include('apps.accounts.urls', namespace = 'accounts')),
     path("secretariat/",include("apps.secretariat.urls", namespace = "secretariat")),
+    # HMB_PWA_URLS_V1
+    path("", pwa_views.app_entry, name="pwa_app_entry"),
+    path("service-worker.js", pwa_views.service_worker, name="pwa_service_worker"),
+    path("pwa/manifest.webmanifest", pwa_views.manifest, name="pwa_manifest"),
+    path("pwa/config/", pwa_views.config, name="pwa_config"),
+    path("pwa/subscriptions/", pwa_views.subscribe, name="pwa_subscribe"),
+    path("pwa/subscriptions/delete/", pwa_views.unsubscribe, name="pwa_unsubscribe"),
+
 ]
 
 # Branded error pages for production (DEBUG=False).

@@ -1,8 +1,8 @@
 {% extends 'secretariat/base.html' %}
 {% load jalali_tags static %}
 
-{% block title %}کارتابل نامه‌ها | سامانه ابلاغ{% endblock %}
-{% block breadcrumb %}کارتابل نامه‌ها{% endblock %}
+{% block title %}کارتابل مکاتبات | سامانه ابلاغ{% endblock %}
+{% block breadcrumb %}کارتابل مکاتبات{% endblock %}
 
 {% block extra_head %}
     {{ block.super }}
@@ -14,21 +14,23 @@
     <section class="inbox-hero" aria-labelledby="inbox-page-title">
         <div class="inbox-hero-copy">
             <div class="inbox-eyebrow"><span class="inbox-eyebrow-dot"></span> دبیرخانه · گردش مکاتبات</div>
-            <h1 id="inbox-page-title">کارتابل نامه‌ها</h1>
-            <p>نامه‌های ارجاع‌شده به واحدهای شما یا ارجاع‌های اختصاصی به حساب کاربری‌تان</p>
+            <h1 id="inbox-page-title">کارتابل مکاتبات</h1>
+            <p>درخواست‌های برخط و نامه‌های رسمی، بر اساس نقش و دسترسی سازمانی شما</p>
             <div class="inbox-hero-meta">
                 <span><strong>{{ page_obj.paginator.count }}</strong> پرونده در نتایج</span>
                 <span class="inbox-meta-divider" aria-hidden="true"></span>
                 <span>صفحه {{ page_obj.number }} از {{ page_obj.paginator.num_pages }}</span>
             </div>
         </div>
-        <a class="inbox-create-btn" href="{% url 'secretariat:letter_create' %}">
-            <span aria-hidden="true">＋</span> ثبت و ارجاع نامه
-        </a>
+        {% if can_create_letters %}
+            <a class="inbox-create-btn" href="{% url 'secretariat:letter_create' %}">
+                <span aria-hidden="true">＋</span> ثبت و ارجاع نامه
+            </a>
+        {% endif %}
         <span class="inbox-hero-watermark" aria-hidden="true">✦</span>
     </section>
 
-    <nav class="inbox-tabs" aria-label="دسته‌بندی کارتابل نامه‌ها">
+    <nav class="inbox-tabs" aria-label="دسته‌بندی کارتابل مکاتبات">
         <a class="inbox-tab {% if selected_box == 'action' %}is-active{% endif %}"
            href="?box=action&amp;q={{ query|urlencode }}&amp;status={{ selected_status|urlencode }}&amp;date_from={{ date_from|urlencode }}&amp;date_to={{ date_to|urlencode }}">
             <span class="inbox-tab-mark" aria-hidden="true">●</span> نیازمند اقدام
@@ -48,7 +50,7 @@
             <span class="inbox-panel-icon" aria-hidden="true">⌕</span>
             <div>
                 <h2 id="inbox-filter-title">جست‌وجو و پالایش</h2>
-                <p>برای رسیدن سریع‌تر به نامه موردنظر، عبارت یا وضعیت آن را مشخص کنید.</p>
+                <p>موضوع، شماره ثبت، کد پیگیری، مشخصات درخواست‌دهنده یا وضعیت پرونده را جست‌وجو کنید.</p>
             </div>
         </div>
         <form method="get" class="inbox-filter-form">
@@ -58,11 +60,11 @@
                 <div class="inbox-input-wrap">
                     <span aria-hidden="true">⌕</span>
                     <input class="form-control" id="q" name="q" value="{{ query }}"
-                           placeholder="موضوع، شماره ثبت، فرستنده یا شماره پرونده/پروانه وکیل" autocomplete="off">
+                           placeholder="موضوع، شماره ثبت، کد پیگیری، فرستنده یا شماره پرونده/پروانه وکیل" autocomplete="off">
                 </div>
             </div>
             <div class="inbox-status-field">
-                <label for="status">وضعیت نامه</label>
+                <label for="status">نوع و وضعیت</label>
                 <select class="form-select" name="status" id="status">
                     <option value="">همه وضعیت‌ها</option>
                     {% for value,label in status_choices %}
@@ -71,7 +73,7 @@
                 </select>
             </div>
             <div class="inbox-date-field">
-                <label for="date-from">از تاریخ ارجاع</label>
+                <label for="date-from">از تاریخ ارسال / ارجاع</label>
                 <input class="form-control jalali-date-input" id="date-from" name="date_from"
                        value="{{ date_from }}" type="text" data-jdp data-jdp-only-date
                        autocomplete="off" inputmode="numeric" dir="ltr" placeholder="۱۴۰۵/۰۸/۲۵">
@@ -95,14 +97,14 @@
         <div class="inbox-results-heading">
             <div>
                 <span class="inbox-section-kicker">فهرست مکاتبات</span>
-                <h2 id="inbox-results-title">{% if selected_box == 'forwarded' %}ارجاع‌های ثبت‌شده توسط من{% elif selected_box == 'history' %}همه سوابق قابل مشاهده{% else %}نامه‌های نیازمند اقدام{% endif %}</h2>
-                <p>{% if selected_box == 'forwarded' %}ارجاع‌هایی که از طرف شما به واحد یا کارمند دیگری ارسال شده‌اند{% elif selected_box == 'history' %}تمام نامه‌های قابل مشاهده، شامل ارجاع‌ها و پرونده‌های مختومه{% else %}نامه‌های فعال واحدها و ارجاع‌های اختصاصی که هنوز نیازمند پیگیری هستند{% endif %}</p>
+                <h2 id="inbox-results-title">{% if selected_box == 'forwarded' %}ارجاع‌های ثبت‌شده توسط من{% elif selected_box == 'history' %}همه سوابق قابل مشاهده{% else %}موارد نیازمند بررسی و اقدام{% endif %}</h2>
+                <p>{% if selected_box == 'forwarded' %}ارجاع‌هایی که از طرف شما به واحد یا کارمند دیگری ارسال شده‌اند{% elif selected_box == 'history' %}نامه‌ها و درخواست‌های قابل مشاهده، با حفظ سطح دسترسی هر پرونده{% else %}نامه‌های فعال و درخواست‌های برخط در محدوده دسترسی شما{% endif %}</p>
             </div>
             <span class="inbox-result-count"><strong>{{ page_obj.paginator.count }}</strong> مورد</span>
         </div>
 
         <div class="inbox-list-head" aria-hidden="true">
-            <span>نامه و مشخصات</span>
+            <span>نامه و مشخصات / درخواست برخط</span>
             <span>گیرنده</span>
             <span>اولویت و وضعیت</span>
             <span>زمان‌بندی</span>
@@ -110,74 +112,128 @@
         </div>
 
         <div class="inbox-entries">
-            {% for delivery in page_obj %}
-                <article class="inbox-entry">
-                    <div class="inbox-entry-letter">
-                        <div class="inbox-entry-topline">
-                            <span class="inbox-registration">شماره ثبت: {{ delivery.letter.registration_number|default:'ثبت‌نشده' }}</span>
-                            <span class="inbox-direction inbox-direction-{{ delivery.letter.direction }}">{{ delivery.letter.get_direction_display }}</span>
+            {% for entry in page_obj %}
+                {% if entry.kind == 'online_request' %}
+                    <article class="inbox-entry inbox-entry-online-request">
+                        <div class="inbox-entry-letter">
+                            <div class="inbox-entry-topline">
+                                <span class="inbox-registration">کد پیگیری: {{ entry.online_request.reference_code }}</span>
+                                <span class="inbox-direction">درخواست برخط</span>
+                            </div>
+                            <h3>{{ entry.online_request.subject }}</h3>
+                            <p class="inbox-sender">
+                                <span>درخواست‌دهنده:</span>
+                                {% if entry.online_request.member_profile.first_name or entry.online_request.member_profile.last_name %}
+                                    {{ entry.online_request.member_profile.first_name }} {{ entry.online_request.member_profile.last_name }}
+                                {% else %}
+                                    {{ entry.online_request.member_profile.user.get_full_name|default:entry.online_request.member_profile.user.username }}
+                                {% endif %}
+                                {% if entry.online_request.member_profile.license_number %}
+                                    <span> · شماره پروانه:</span> {{ entry.online_request.member_profile.license_number }}
+                                {% endif %}
+                            </p>
+                            <p class="inbox-sender"><span>نوع درخواست:</span> {{ entry.online_request.request_type_display }}</p>
                         </div>
-                        <h3>{{ delivery.letter.subject }}</h3>
-                        <p class="inbox-sender">
-                            {% if delivery.letter.direction == 'incoming' %}
-                                <span>فرستنده:</span> {{ delivery.letter.sender_name|default:'مشخص نشده' }}
-                            {% else %}
-                                <span>واحد صادرکننده:</span> {{ delivery.letter.origin_unit.name|default:'مشخص نشده' }}
-                            {% endif %}
-                        </p>
-                    </div>
 
-                    <div class="inbox-entry-recipient">
-                        <span class="inbox-field-label">گیرنده</span>
-                        <strong>
-                            {% if delivery.recipient_unit_id %}
-                                {{ delivery.recipient_unit.name }}
-                            {% elif delivery.recipient_user_id %}
-                                {{ delivery.recipient_user.get_full_name|default:delivery.recipient_user.username }}
-                            {% else %}
-                                —
-                            {% endif %}
-                        </strong>
-                    </div>
-
-                    <div class="inbox-entry-state">
-                        <span class="inbox-field-label">اولویت و وضعیت</span>
-                        <div class="inbox-badge-stack">
-                            {% if delivery.letter.priority == 'immediate' %}
-                                <span class="inbox-priority inbox-priority-immediate">آنی</span>
-                            {% elif delivery.letter.priority == 'urgent' %}
-                                <span class="inbox-priority inbox-priority-urgent">فوری</span>
-                            {% else %}
-                                <span class="inbox-priority inbox-priority-normal">عادی</span>
-                            {% endif %}
-                            <span class="status-pill {% if delivery.status == 'pending' %}status-pending{% elif delivery.status == 'received' or delivery.status == 'read' %}status-received{% elif delivery.status == 'in_progress' or delivery.status == 'forwarded' %}status-progress{% elif delivery.status == 'completed' %}status-completed{% elif delivery.status == 'returned' or delivery.status == 'canceled' %}status-closed{% else %}status-neutral{% endif %}">{{ delivery.get_status_display }}</span>
+                        <div class="inbox-entry-recipient">
+                            <span class="inbox-field-label">مسیر رسیدگی</span>
+                            <strong>دبیرخانه</strong>
                         </div>
-                    </div>
 
-                    <div class="inbox-entry-time">
-                        <span class="inbox-field-label">زمان ارجاع</span>
-                        <strong>{{ delivery.sent_at|jalali_datetime }}</strong>
-</div>
+                        <div class="inbox-entry-state">
+                            <span class="inbox-field-label">وضعیت</span>
+                            <div class="inbox-badge-stack">
+                                <span class="status-pill {% if entry.online_request.status == 'submitted' %}status-pending{% elif entry.online_request.status == 'in_review' %}status-progress{% elif entry.online_request.status == 'returned' %}status-closed{% elif entry.online_request.status == 'rejected' %}status-closed{% else %}status-neutral{% endif %}">
+                                    {% if entry.online_request.status == 'submitted' %}در انتظار بررسی دبیرخانه{% else %}{{ entry.online_request.get_status_display }}{% endif %}
+                                </span>
+                            </div>
+                        </div>
 
-                    <div class="inbox-entry-action">
-                        <a href="{% url 'secretariat:delivery_detail' delivery.pk %}" aria-label="مشاهده نامه {{ delivery.letter.subject }}">
-                            مشاهده پرونده <span aria-hidden="true">←</span>
-                        </a>
-                    </div>
-                </article>
+                        <div class="inbox-entry-time">
+                            <span class="inbox-field-label">آخرین تغییر</span>
+                            <strong>{{ entry.online_request.updated_at|jalali_datetime }}</strong>
+                        </div>
+
+                        <div class="inbox-entry-action">
+                            <a href="{% url 'secretariat:online_request_detail' entry.online_request.pk %}" aria-label="مشاهده درخواست {{ entry.online_request.reference_code }}">
+                                {% if entry.can_process %}بررسی درخواست{% else %}مشاهده پرونده{% endif %} <span aria-hidden="true">←</span>
+                            </a>
+                        </div>
+                    </article>
+                {% else %}
+                    {% with delivery=entry.delivery %}
+                        <article class="inbox-entry">
+                            <div class="inbox-entry-letter">
+                                <div class="inbox-entry-topline">
+                                    <span class="inbox-registration">شماره ثبت: {{ delivery.letter.registration_number|default:'ثبت‌نشده' }}</span>
+                                    <span class="inbox-direction inbox-direction-{{ delivery.letter.direction }}">{{ delivery.letter.get_direction_display }}</span>
+                                </div>
+                                <h3>{{ delivery.letter.subject }}</h3>
+                                <p class="inbox-sender">
+                                    {% if delivery.letter.direction == 'incoming' %}
+                                        <span>فرستنده:</span> {{ delivery.letter.sender_name|default:'مشخص نشده' }}
+                                    {% else %}
+                                        <span>واحد صادرکننده:</span> {{ delivery.letter.origin_unit.name|default:'مشخص نشده' }}
+                                    {% endif %}
+                                </p>
+                                {% if delivery.letter.sender_reference_number %}
+                                    <p class="inbox-sender"><span>شماره مرجع / کد پیگیری مبدأ:</span> {{ delivery.letter.sender_reference_number }}</p>
+                                {% endif %}
+                            </div>
+
+                            <div class="inbox-entry-recipient">
+                                <span class="inbox-field-label">گیرنده</span>
+                                <strong>
+                                    {% if delivery.recipient_unit_id %}
+                                        {{ delivery.recipient_unit.name }}
+                                    {% elif delivery.recipient_user_id %}
+                                        {{ delivery.recipient_user.get_full_name|default:delivery.recipient_user.username }}
+                                    {% else %}
+                                        —
+                                    {% endif %}
+                                </strong>
+                            </div>
+
+                            <div class="inbox-entry-state">
+                                <span class="inbox-field-label">اولویت و وضعیت</span>
+                                <div class="inbox-badge-stack">
+                                    {% if delivery.letter.priority == 'immediate' %}
+                                        <span class="inbox-priority inbox-priority-immediate">آنی</span>
+                                    {% elif delivery.letter.priority == 'urgent' %}
+                                        <span class="inbox-priority inbox-priority-urgent">فوری</span>
+                                    {% else %}
+                                        <span class="inbox-priority inbox-priority-normal">عادی</span>
+                                    {% endif %}
+                                    <span class="status-pill {% if delivery.status == 'pending' %}status-pending{% elif delivery.status == 'received' or delivery.status == 'read' %}status-received{% elif delivery.status == 'in_progress' or delivery.status == 'forwarded' %}status-progress{% elif delivery.status == 'completed' %}status-completed{% elif delivery.status == 'returned' or delivery.status == 'canceled' %}status-closed{% else %}status-neutral{% endif %}">{{ delivery.get_status_display }}</span>
+                                </div>
+                            </div>
+
+                            <div class="inbox-entry-time">
+                                <span class="inbox-field-label">زمان ارجاع</span>
+                                <strong>{{ delivery.sent_at|jalali_datetime }}</strong>
+                            </div>
+
+                            <div class="inbox-entry-action">
+                                <a href="{% url 'secretariat:delivery_detail' delivery.pk %}" aria-label="مشاهده نامه {{ delivery.letter.subject }}">
+                                    مشاهده پرونده <span aria-hidden="true">←</span>
+                                </a>
+                            </div>
+                        </article>
+                    {% endwith %}
+                {% endif %}
             {% empty %}
                 <div class="inbox-empty-state">
                     <span class="inbox-empty-mark" aria-hidden="true">▤</span>
-                    <strong>نامه‌ای برای نمایش وجود ندارد</strong>
-                    <p>عبارت جست‌وجو یا وضعیت انتخاب‌شده را تغییر دهید.</p>
+                    <strong>موردی برای نمایش وجود ندارد</strong>
+                    <p>عبارت جست‌وجو، نوع پرونده یا وضعیت انتخاب‌شده را تغییر دهید.</p>
                     {% if query or selected_status %}
-                        <a href="{% url 'secretariat:inbox' %}">نمایش همه نامه‌ها</a>
+                        <a href="{% url 'secretariat:inbox' %}?box={{ selected_box|urlencode }}">نمایش همه موارد</a>
                     {% endif %}
                 </div>
             {% endfor %}
         </div>
 
-        {% include "secretariat/_pagination.html" with pagination_label="صفحه‌بندی کارتابل نامه‌ها" %}
+        {% include "secretariat/_pagination.html" with pagination_label="صفحه‌بندی کارتابل مکاتبات" %}
     </section>
 </div>
 {% endblock %}

@@ -12,6 +12,7 @@ class SecretariatNotification(models.Model):
     class Kind(models.TextChoices):
         REQUEST_SUBMITTED = "request_submitted", "درخواست آنلاین جدید"
         CORRECTION_SUBMITTED = "correction_submitted", "ارسال پاسخ رفع نقص"
+        ROUTED_TO_UNIT = "routed_to_unit", "ارجاع درخواست به واحد"
 
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL,

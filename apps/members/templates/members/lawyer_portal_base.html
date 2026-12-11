@@ -80,6 +80,16 @@
     <link rel="stylesheet"
           href="https://cdn.jsdelivr.net/npm/@majidh1/jalalidatepicker@1.0.0/dist/jalalidatepicker.min.css">
     <link href="{% static 'secretariat/css/jalali-datepicker.css' %}" rel="stylesheet">
+
+    {% if request.user.is_authenticated %}
+    <!-- HMB_IN_APP_TOAST_V1_CSS -->
+    <link rel="stylesheet" href="{% static 'secretariat/pwa/in-app-toast.css' %}?v=in-app-toast-v2">
+    {% endif %}
+
+    <link rel="manifest" href="/pwa/manifest.webmanifest">
+    <link rel="stylesheet" href="{% static 'secretariat/pwa/pwa.css' %}">
+    <link rel="apple-touch-icon" href="{% static 'secretariat/pwa/icons/icon-192-v5.png' %}">
+    <meta name="csrf-token" content="{{ csrf_token }}">
 </head>
 <body class="secretariat-app member-portal-app">
 <a class="skip-link" href="#main-content">رفتن به محتوای اصلی</a>
@@ -274,5 +284,19 @@
 {% block extra_js %}{% endblock %}
 <script src="https://cdn.jsdelivr.net/npm/@majidh1/jalalidatepicker@1.0.0/dist/jalalidatepicker.min.js"></script>
 <script src="{% static 'secretariat/js/jalali-datepicker-init.js' %}" defer></script>
+
+{% if request.user.is_authenticated %}
+<!-- HMB_IN_APP_TOAST_V1_JS -->
+<script src="{% static 'secretariat/pwa/in-app-toast.js' %}?v=in-app-toast-v2" defer></script>
+{% endif %}
+
+<!-- HMB_LAWYER_PWA_WIDGET_V1 -->
+<div class="pwa-controls" data-pwa-controls data-authenticated="{% if request.user.is_authenticated %}1{% else %}0{% endif %}" hidden>
+    <button type="button" data-pwa-install hidden>نصب سامانه</button>
+    <button type="button" data-pwa-enable hidden>فعال‌سازی اعلان‌ها</button>
+    <button type="button" data-pwa-disable hidden>غیرفعال‌سازی اعلان‌ها</button>
+    <small data-pwa-status role="status" aria-live="polite"></small>
+</div>
+<script src="{% static 'secretariat/pwa/pwa.js' %}?v=lawyer-pwa-v1" defer></script>
 </body>
 </html>

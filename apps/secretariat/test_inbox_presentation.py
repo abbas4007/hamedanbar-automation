@@ -4,9 +4,11 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.accounts.managers import EMPLOYEES_GROUP_NAME
+from apps.accounts.managers import EMPLOYEES_GROUP_NAME, MANAGERS_GROUP_NAME, MEMBERS_GROUP_NAME
+from apps.members.models import MemberProfile
+from apps.organizations.leadership_models import AssociationLeadershipAssignment
 from apps.organizations.models import Association, OrganizationalUnit, StaffMembership, UnitAssignment
-from .models import Delivery, Letter
+from .models import Delivery, Letter, OnlineRequest
 
 User = get_user_model()
 
@@ -36,6 +38,181 @@ class SecretariatInboxPresentationTests(TestCase):
             is_active=True,
         )
         self.client.force_login(self.user)
+
+
+    def create_online_request(self, *, status=OnlineRequest.Status.SUBMITTED, assigned_to=None, registered_letter=None):
+        member_group, _ = Group.objects.get_or_create(name=MEMBERS_GROUP_NAME)
+        member_user = User.objects.create_user(
+            username=f"inbox-member-{User.objects.count()}",
+            password="test-password",
+        )
+        member_user.groups.add(member_group)
+        profile = MemberProfile.objects.create(
+            user=member_user,
+            member_type=MemberProfile.MemberType.LAWYER,
+            license_number=f"INBOX-LIC-{User.objects.count()}",
+        )
+        return OnlineRequest.objects.create(
+            association=self.association,
+            member_profile=profile,
+            assigned_to=assigned_to or self.user,
+            assigned_at=timezone.now() if (assigned_to or self.user) else None,
+            subject="درخواست برخط آزمون کارتابل",
+            body_html="<p>متن درخواست آزمایشی</p>",
+            status=status,
+            registered_letter=registered_letter,
+        )
+
+    def test_assigned_online_request_is_visible_in_the_same_inbox(self):
+        online_request = self.create_online_request()
+
+        response = self.client.get(reverse("secretariat:inbox"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "کارتابل مکاتبات")
+        self.assertContains(response, "درخواست برخط آزمون کارتابل")
+        self.assertContains(response, online_request.reference_code)
+        self.assertContains(
+            response,
+            reverse("secretariat:online_request_detail", args=[online_request.pk]),
+        )
+        self.assertContains(response, "بررسی درخواست")
+
+    def test_returned_request_is_not_in_action_box_but_is_in_history(self):
+        online_request = self.create_online_request(
+            status=OnlineRequest.Status.RETURNED,
+        )
+
+        action_response = self.client.get(reverse("secretariat:inbox"))
+        history_response = self.client.get(
+            reverse("secretariat:inbox"),
+            {"box": "history"},
+        )
+
+        self.assertNotContains(action_response, online_request.subject)
+        self.assertContains(history_response, online_request.subject)
+
+    def test_registered_request_is_represented_by_its_letter_not_a_duplicate_row(self):
+        letter = Letter.objects.create(
+            association=self.association,
+            direction=Letter.Direction.INCOMING,
+            status=Letter.Status.REGISTERED,
+            registration_number="INBOX-REG-ONLINE-01",
+            subject="نامه حاصل از درخواست برخط",
+            sender_name="وکیل آزمایشی",
+            created_by=self.user,
+            registered_by=self.user,
+            registered_at=timezone.now(),
+        )
+        online_request = self.create_online_request(
+            status=OnlineRequest.Status.REGISTERED,
+            registered_letter=letter,
+        )
+        letter.sender_reference_number = online_request.reference_code
+        letter.save(update_fields=("sender_reference_number",))
+        Delivery.objects.create(
+            letter=letter,
+            recipient_unit=self.unit,
+            assigned_by=self.user,
+            status=Delivery.Status.PENDING,
+        )
+
+        response = self.client.get(
+            reverse("secretariat:inbox"),
+            {"box": "history"},
+        )
+
+        self.assertContains(response, "نامه حاصل از درخواست برخط")
+        self.assertEqual(
+            response.content.decode("utf-8").count(online_request.reference_code),
+            1,
+        )
+
+    def test_finance_employee_does_not_see_another_users_online_request(self):
+        online_request = self.create_online_request()
+        finance_unit = OrganizationalUnit.objects.create(
+            association=self.association,
+            name="امور مالی",
+            code="finance",
+        )
+        finance_user = User.objects.create_user(
+            username="inbox-finance-user",
+            password="test-password",
+        )
+        finance_user.groups.add(Group.objects.get(name=EMPLOYEES_GROUP_NAME))
+        membership = StaffMembership.objects.create(
+            user=finance_user,
+            association=self.association,
+            joined_at=timezone.localdate(),
+        )
+        UnitAssignment.objects.create(
+            membership=membership,
+            unit=finance_unit,
+            title="کارشناس مالی",
+            is_primary=True,
+            is_active=True,
+        )
+        self.client.force_login(finance_user)
+
+        response = self.client.get(reverse("secretariat:inbox"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, online_request.subject)
+        self.assertNotContains(response, online_request.reference_code)
+
+    def test_association_leadership_can_monitor_requests_without_gaining_processing_access(self):
+        online_request = self.create_online_request()
+        manager_group, _ = Group.objects.get_or_create(name=MANAGERS_GROUP_NAME)
+        manager = User.objects.create_user(
+            username="inbox-readonly-manager",
+            password="test-password",
+        )
+        manager.groups.add(manager_group)
+        membership = StaffMembership.objects.create(
+            user=manager,
+            association=self.association,
+            status=StaffMembership.Status.ACTIVE,
+        )
+        AssociationLeadershipAssignment.objects.create(
+            association=self.association,
+            membership=membership,
+            role=AssociationLeadershipAssignment.Role.INTERNAL_MANAGER,
+        )
+        self.client.force_login(manager)
+
+        response = self.client.get(reverse("secretariat:inbox"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, online_request.subject)
+        self.assertContains(response, "مشاهده پرونده")
+        self.assertNotContains(response, "بررسی درخواست")
+        self.assertNotContains(response, "ثبت و ارجاع نامه")
+
+    def test_unified_inbox_keeps_confidential_delivery_hidden_from_regular_unit_staff(self):
+        letter = Letter.objects.create(
+            association=self.association,
+            direction=Letter.Direction.INCOMING,
+            status=Letter.Status.REGISTERED,
+            confidentiality=Letter.Confidentiality.CONFIDENTIAL,
+            registration_number="INBOX-CONFIDENTIAL-01",
+            subject="نامه محرمانه نباید در کارتابل کارمند عادی دیده شود",
+            sender_name="مرجع محرمانه",
+            created_by=self.user,
+            registered_by=self.user,
+            registered_at=timezone.now(),
+        )
+        Delivery.objects.create(
+            letter=letter,
+            recipient_unit=self.unit,
+            assigned_by=self.user,
+            status=Delivery.Status.PENDING,
+        )
+
+        response = self.client.get(reverse("secretariat:inbox"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, letter.subject)
+        self.assertNotContains(response, letter.registration_number)
 
     def test_inbox_uses_rich_staff_layout_and_shows_priority(self):
         letter = Letter.objects.create(

@@ -107,7 +107,7 @@
                                 {% endif %}
                             </td>
                         {% endif %}
-                        <td class="text-nowrap"><a class="btn btn-sm btn-outline-secondary" href="{% url 'secretariat:letter_detail' letter.pk %}">مشاهده نامه</a></td>
+                        <td class="text-nowrap"><div class="d-flex flex-wrap gap-1"><a class="btn btn-sm btn-outline-secondary" href="{% url 'secretariat:letter_detail' letter.pk %}">مشاهده نامه</a>{% if is_outgoing and letter.status != "canceled" %}<a class="btn btn-sm btn-outline-primary" href="{% url 'secretariat:letter_print' letter.pk %}" target="_blank" rel="noopener">چاپ سربرگ</a>{% endif %}</div></td>
                     </tr>
                 {% empty %}
                     <tr><td colspan="{% if is_outgoing %}8{% else %}6{% endif %}" class="text-center text-muted py-5">نامه‌ای با این شرایط پیدا نشد.</td></tr>

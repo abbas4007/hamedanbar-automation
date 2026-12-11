@@ -12,6 +12,8 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
+from apps.organizations.models import Association
+
 from apps.accounts.staff_lawyer_views import SESSION_KEY, _file_path
 
 
@@ -32,6 +34,14 @@ class StaffLawyerManagementViewTests(TestCase):
         )
         self.settings_override.enable()
         self.addCleanup(self.settings_override.disable)
+
+        # The importer attaches member profiles to the active bar association.
+        # Seed exactly one active association for deterministic single-association tests.
+        self.association = Association.objects.create(
+            name="کانون آزمایشی واردسازی",
+            code="TEST-LAWYER-IMPORT",
+            is_active=True,
+        )
 
         User = get_user_model()
 

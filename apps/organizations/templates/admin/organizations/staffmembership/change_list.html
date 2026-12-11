@@ -1,0 +1,10 @@
+{% extends "admin/change_list.html" %}
+
+{% block object-tools-items %}
+    {% if can_use_employee_manager %}
+        <li>
+            <a href="{{ employee_manager_url }}" class="addlink">ثبت کارمند و انتساب واحدها</a>
+        </li>
+    {% endif %}
+    {{ block.super }}
+{% endblock %}

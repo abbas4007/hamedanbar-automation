@@ -14,7 +14,7 @@ from .online_request_archive import (
     create_online_request_archive,
 )
 from .online_request_services import record_online_request_attachment_download
-from .online_request_views import _visible_requests
+from .online_request_views import SIGNATURE_ATTACHMENT_NAME, _visible_requests
 
 
 @login_required
@@ -25,7 +25,12 @@ def download_archive(request, pk):
         _visible_requests(request.user).select_related("association"),
         pk=pk,
     )
-    attachments = list(online_request.attachments.order_by("uploaded_at", "pk"))
+    attachments = list(
+        online_request.attachments
+        .exclude(original_name = SIGNATURE_ATTACHMENT_NAME)
+        .exclude(original_name__startswith = "__lawyer_signature__")
+        .order_by("uploaded_at", "pk")
+    )
 
     try:
         archive_file, _count, _size = create_online_request_archive(

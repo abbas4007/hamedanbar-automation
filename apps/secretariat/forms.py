@@ -2,6 +2,7 @@ from django import forms
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 
 from apps.accounts.managers import EMPLOYEES_GROUP_NAME, MANAGERS_GROUP_NAME
 from apps.organizations.models import (
@@ -18,6 +19,8 @@ from .normalization import (
     normalize_registration_number,
 )
 from .jalali_forms import JalaliDateField
+from .confidentiality import can_set_letter_confidentiality
+
 User = get_user_model()
 
 
@@ -95,7 +98,13 @@ class LetterDraftForm(forms.Form):
         initial=Letter.Priority.NORMAL,
         widget=forms.Select(attrs={"class": "form-select"}),
     )
-
+    confidentiality = forms.ChoiceField(
+        label = "سطح محرمانگی",
+        choices = Letter.Confidentiality.choices,
+        initial = Letter.Confidentiality.UNIT,
+        required = False,
+        widget = forms.Select(attrs = {"class" : "form-select"}),
+    )
     subject = forms.CharField(
         label="موضوع",
         max_length=300,
@@ -177,6 +186,13 @@ class LetterDraftForm(forms.Form):
             unit__is_active=True,
             unit__association__is_active=True,
         )
+        has_manager_assignment = active_assignments.filter(
+            role = UnitAssignment.Role.UNIT_MANAGER,
+        ).exists()
+
+        if not has_manager_assignment :
+            self.fields["confidentiality"].widget = forms.HiddenInput()
+            self.fields["confidentiality"].initial = Letter.Confidentiality.UNIT
 
         origin_units = active_assignments
         if self.association is not None:
@@ -203,9 +219,24 @@ class LetterDraftForm(forms.Form):
             self.add_error(None, self.association_error)
             return cleaned
 
-        # The confidentiality workflow is intentionally disabled for this
-        # deployment. New letters always use the ordinary unit visibility.
-        cleaned["confidentiality"] = Letter.Confidentiality.UNIT
+        confidentiality = (
+                cleaned.get("confidentiality")
+                or Letter.Confidentiality.UNIT
+        )
+
+        if confidentiality == Letter.Confidentiality.CONFIDENTIAL :
+            if not can_set_letter_confidentiality(
+                    actor = self.user,
+                    association_id = association.pk,
+                    direction = direction,
+                    origin_unit = origin_unit,
+            ) :
+                self.add_error(
+                    "confidentiality",
+                    "برای محرمانه‌کردن این نامه، باید مسئول فعال واحد مربوط باشید.",
+                )
+
+        cleaned["confidentiality"] = confidentiality
 
         if direction == Letter.Direction.INCOMING and not sender_name:
             self.add_error(
@@ -341,13 +372,16 @@ class LetterIntakeForm(LetterDraftForm):
         else:
             manager_secretariat_assignments = manager_secretariat_assignments.none()
 
-        association_ids = manager_secretariat_assignments.values_list(
+        association_ids = set(manager_secretariat_assignments.values_list(
             "unit__association_id", flat=True
-        ).distinct()
+        ).distinct())
+        from apps.organizations.permissions import managed_association_ids
+        association_ids.update(managed_association_ids(user))
         targets = OrganizationalUnit.objects.filter(
             association_id__in=association_ids,
             association__is_active=True,
             is_active=True,
+            is_routable=True,
         ).exclude(code__iexact="secretariat")
         self.fields["recipient_unit"].queryset = targets.select_related(
             "association"
@@ -391,6 +425,76 @@ class LetterIntakeForm(LetterDraftForm):
 
         cleaned["internal_note"] = internal_note
         return cleaned
+
+
+class OutgoingLetterIntakeForm(LetterIntakeForm):
+    """Dedicated outgoing-letter registration form, without incoming-only controls."""
+
+    direction = forms.ChoiceField(
+        choices=((Letter.Direction.OUTGOING, Letter.Direction.OUTGOING.label),),
+        initial=Letter.Direction.OUTGOING,
+        widget=forms.HiddenInput(),
+    )
+    issue_date = JalaliDateField(
+        label="تاریخ صدور",
+        required=True,
+        initial=timezone.localdate,
+    )
+    body = forms.CharField(
+        label="متن نامه",
+        required=True,
+        widget=forms.Textarea(attrs={"class": "form-control", "rows": 9}),
+    )
+    recipient_title = forms.CharField(
+        label="عنوان / خطاب گیرنده",
+        max_length=250,
+        required=False,
+        widget=forms.TextInput(attrs={"class": "form-control"}),
+    )
+    beneficiary_name = forms.CharField(
+        label="ذی‌نفع / وکیل مرتبط",
+        max_length=250,
+        required=False,
+        widget=forms.TextInput(attrs={"class": "form-control"}),
+    )
+    beneficiary_license_number = forms.CharField(
+        label="شماره پروانه / پرونده ذی‌نفع",
+        max_length=64,
+        required=False,
+        widget=forms.TextInput(attrs={"class": "form-control"}),
+    )
+    signatory_name = forms.CharField(
+        label="نام امضاکننده مجاز",
+        max_length=250,
+        required=True,
+        widget=forms.TextInput(attrs={"class": "form-control"}),
+    )
+    signatory_title = forms.CharField(
+        label="سمت امضاکننده",
+        max_length=250,
+        required=True,
+        widget=forms.TextInput(attrs={"class": "form-control"}),
+    )
+    registry_note = forms.CharField(
+        label="یادداشت داخلی دبیرخانه",
+        required=False,
+        widget=forms.Textarea(attrs={"class": "form-control", "rows": 3}),
+    )
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, user=user, **kwargs)
+        self.fields["direction"].initial = Letter.Direction.OUTGOING
+        for field_name in (
+            "sender_name", "sender_reference_number", "sender_date",
+            "has_previous_correspondence", "previous_letter_direction",
+            "previous_letter_id", "registration_number", "recipient_unit",
+            "internal_note",
+        ):
+            self.fields.pop(field_name, None)
+        self.has_initial_route_access = False
+
+    def clean(self):
+        return super().clean()
 
 
 class RegistrationForm(forms.Form):

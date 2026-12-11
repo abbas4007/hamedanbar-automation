@@ -1,9 +1,10 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
+from unittest.mock import patch
 
 from apps.accounts.managers import (
     EMPLOYEES_GROUP_NAME,
@@ -18,7 +19,13 @@ from apps.organizations.models import (
     UnitAssignment,
 )
 
-from .models import OnlineRequest, OnlineRequestReceptionSetting
+from .models import (
+    Letter,
+    OnlineRequest,
+    OnlineRequestEvent,
+    OnlineRequestReceptionSetting,
+    SecretariatNotification,
+)
 from .online_request_views import _visible_requests
 from .online_request_services import (
     start_online_request_review,
@@ -30,7 +37,9 @@ from .online_request_correction_services import (
 )
 from .online_request_assignment_services import (
     assign_online_request_to_current_receptionist,
+    sync_open_online_requests_for_association,
 )
+from .online_request_routing_services import route_online_request_to_unit
 
 
 User = get_user_model()
@@ -70,6 +79,11 @@ class OnlineRequestRBACTests(TestCase):
             association=cls.association_a,
             name="امور مالی",
             code="finance",
+        )
+        cls.prosecutor_a = OrganizationalUnit.objects.create(
+            association=cls.association_a,
+            name="دادسرا",
+            code="prosecutor",
         )
 
         # Helper for creating active lawyer profiles.
@@ -178,6 +192,24 @@ class OnlineRequestRBACTests(TestCase):
             membership=cls.finance_membership,
             unit=cls.finance_a,
             role=UnitAssignment.Role.STAFF,
+            is_primary=True,
+            is_active=True,
+        )
+
+        cls.finance_manager = User.objects.create_user(
+            username="rbac-finance-manager",
+            password="test-password",
+        )
+        cls.finance_manager.groups.add(cls.manager_group)
+        cls.finance_manager_membership = StaffMembership.objects.create(
+            user=cls.finance_manager,
+            association=cls.association_a,
+            status=StaffMembership.Status.ACTIVE,
+        )
+        UnitAssignment.objects.create(
+            membership=cls.finance_manager_membership,
+            unit=cls.finance_a,
+            role=UnitAssignment.Role.UNIT_MANAGER,
             is_primary=True,
             is_active=True,
         )
@@ -301,6 +333,126 @@ class OnlineRequestRBACTests(TestCase):
             },
         )
 
+
+    # ---------------------------------------------------------
+    # Direct routing of online requests (no Letter/Delivery creation)
+    # ---------------------------------------------------------
+
+    def _route_request_from_reception(self, online_request=None):
+        target = online_request or self.request_assigned
+        start_online_request_review(
+            request_id=target.pk,
+            actor=self.receptionist,
+        )
+        return route_online_request_to_unit(
+            request_id=target.pk,
+            recipient_unit_id=self.finance_a.pk,
+            actor=self.receptionist,
+            internal_note="برای بررسی تخصصی ارجاع شد.",
+        )
+
+    def test_receptionist_routes_request_without_creating_incoming_letter(self):
+        before_count = Letter.objects.filter(association=self.association_a).count()
+
+        routed = self._route_request_from_reception()
+        routed.refresh_from_db()
+
+        self.assertEqual(routed.status, OnlineRequest.Status.IN_REVIEW)
+        self.assertEqual(routed.current_unit_id, self.finance_a.pk)
+        self.assertIsNotNone(routed.current_unit_assigned_at)
+        self.assertIsNone(routed.assigned_to_id)
+        self.assertIsNone(routed.assigned_at)
+        self.assertIsNone(routed.registered_letter_id)
+        self.assertEqual(
+            Letter.objects.filter(association=self.association_a).count(),
+            before_count,
+        )
+        event = routed.events.get(event_type=OnlineRequestEvent.Type.ROUTED)
+        self.assertEqual(event.actor_id, self.receptionist.pk)
+        self.assertEqual(event.metadata["recipient_unit_id"], self.finance_a.pk)
+        self.assertTrue(
+            SecretariatNotification.objects.filter(
+                event=event,
+                recipient=self.finance_employee,
+                kind=SecretariatNotification.Kind.ROUTED_TO_UNIT,
+            ).exists()
+        )
+
+    def test_routed_request_is_visible_only_to_current_unit_staff_and_leadership(self):
+        self._route_request_from_reception()
+
+        self.assertIn(self.request_assigned.pk, self.visible_ids(self.finance_employee))
+        self.assertNotIn(self.request_assigned.pk, self.visible_ids(self.receptionist))
+        self.assertIn(self.request_assigned.pk, self.visible_ids(self.internal_manager))
+
+    def test_assignment_sync_does_not_pull_routed_request_back_to_reception(self):
+        self._route_request_from_reception()
+
+        sync_open_online_requests_for_association(self.association_a.pk)
+        self.request_assigned.refresh_from_db()
+
+        self.assertEqual(self.request_assigned.current_unit_id, self.finance_a.pk)
+        self.assertIsNone(self.request_assigned.assigned_to_id)
+        self.assertIsNone(self.request_assigned.assigned_at)
+
+    def test_only_current_unit_manager_can_forward_a_routed_request(self):
+        self._route_request_from_reception()
+
+        with self.assertRaises(PermissionDenied):
+            route_online_request_to_unit(
+                request_id=self.request_assigned.pk,
+                recipient_unit_id=self.prosecutor_a.pk,
+                actor=self.finance_employee,
+            )
+
+        routed = route_online_request_to_unit(
+            request_id=self.request_assigned.pk,
+            recipient_unit_id=self.prosecutor_a.pk,
+            actor=self.finance_manager,
+        )
+        self.assertEqual(routed.current_unit_id, self.prosecutor_a.pk)
+        self.assertEqual(
+            routed.events.filter(event_type=OnlineRequestEvent.Type.ROUTED).count(),
+            2,
+        )
+
+    def test_non_assigned_receptionist_cannot_route_the_request(self):
+        start_online_request_review(
+            request_id=self.request_assigned.pk,
+            actor=self.receptionist,
+        )
+        with self.assertRaises(PermissionDenied):
+            route_online_request_to_unit(
+                request_id=self.request_assigned.pk,
+                recipient_unit_id=self.finance_a.pk,
+                actor=self.other_secretariat_employee,
+            )
+
+    def test_route_endpoint_routes_without_rendering_legacy_register_action(self):
+        start_online_request_review(
+            request_id=self.request_assigned.pk,
+            actor=self.receptionist,
+        )
+        self.client.force_login(self.receptionist)
+        detail = self.client.get(
+            reverse("secretariat:online_request_detail", args=[self.request_assigned.pk])
+        )
+        self.assertEqual(detail.status_code, 200)
+        self.assertContains(detail, "ارجاع مستقیم درخواست به واحد سازمانی")
+        self.assertNotContains(detail, reverse(
+            "secretariat:online_request_register", args=[self.request_assigned.pk]
+        ))
+
+        response = self.client.post(
+            reverse("secretariat:online_request_route", args=[self.request_assigned.pk]),
+            {"recipient_unit": self.finance_a.pk, "internal_note": "ارجاع آزمایشی"},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.request_assigned.refresh_from_db()
+        self.assertEqual(self.request_assigned.current_unit_id, self.finance_a.pk)
+        self.assertIsNone(self.request_assigned.registered_letter_id)
+
+
     # ---------------------------------------------------------
     # Direct URL access tests
     # ---------------------------------------------------------
@@ -411,7 +563,6 @@ class OnlineRequestRBACTests(TestCase):
             lambda: register_online_request(
                 request_id=self.request_assigned.pk,
                 actor=user,
-                registration_number="RBAC-TEST-001",
             ),
             lambda: return_online_request_for_correction(
                 request_id=self.request_assigned.pk,
@@ -465,4 +616,39 @@ class OnlineRequestRBACTests(TestCase):
         self.assertEqual(
             result.status,
             OnlineRequest.Status.IN_REVIEW,
+        )
+
+
+    def test_leadership_cannot_be_designated_as_receptionist(self):
+        self.give_leadership_secretariat_assignment(
+            self.president,
+            self.president_membership,
+        )
+        setting = OnlineRequestReceptionSetting.objects.get(
+            association=self.association_a,
+        )
+        setting.receptionist = self.president
+
+        with self.assertRaises(ValidationError):
+            setting.full_clean()
+
+    def test_deactivating_receptionist_unassigns_open_requests(self):
+        from apps.organizations.services import deactivate_staff_membership
+
+        with patch(
+            "apps.secretariat.notification_services.notify_secretariat_online_request_event"
+        ) as notify_assignment:
+            deactivate_staff_membership(
+                membership_id=self.receptionist_membership.pk,
+            )
+
+        notify_assignment.assert_not_called()
+
+        self.request_assigned.refresh_from_db()
+        self.assertIsNone(self.request_assigned.assigned_to_id)
+        self.assertIsNone(self.request_assigned.assigned_at)
+        self.assertTrue(
+            self.request_assigned.events.filter(
+                event_type=OnlineRequestEvent.Type.ASSIGNMENT_PENDING,
+            ).exists()
         )

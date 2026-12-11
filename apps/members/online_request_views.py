@@ -15,7 +15,6 @@ from django.db.models import Prefetch, Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
-from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
 from apps.members.models import MemberProfile
@@ -30,7 +29,7 @@ from apps.members.membership_policy import ensure_active_membership_for_submissi
 
 from .online_request_forms import OnlineRequestSubmissionForm, SIGNATURE_ATTACHMENT_NAME
 from .online_request_assistant import build_template_payload, build_member_template_context
-
+from apps.secretariat.online_request_filtering import filter_submission_date_range
 
 def _member_profile(user):
     if not user.is_active:
@@ -61,34 +60,15 @@ def my_requests(request):
 
     date_from_raw = (request.GET.get("date_from") or "").strip()
     date_to_raw = (request.GET.get("date_to") or "").strip()
-    date_from = parse_date(date_from_raw) if date_from_raw else None
-    date_to = parse_date(date_to_raw) if date_to_raw else None
-    date_filter_valid = True
 
-    if date_from_raw and date_from is None:
-        messages.warning(request, "تاریخ شروع معتبر نیست؛ قالب تاریخ باید سال-ماه-روز باشد.")
-        date_filter_valid = False
-    if date_to_raw and date_to is None:
-        messages.warning(request, "تاریخ پایان معتبر نیست؛ قالب تاریخ باید سال-ماه-روز باشد.")
-        date_filter_valid = False
-    if date_from and date_to and date_from > date_to:
-        messages.warning(request, "تاریخ شروع نمی‌تواند بعد از تاریخ پایان باشد.")
-        date_filter_valid = False
+    queryset, date_filter_errors = filter_submission_date_range(
+        queryset,
+        date_from_raw or None,
+        date_to_raw or None,
+    )
 
-    if date_filter_valid and (date_from or date_to):
-        current_tz = timezone.get_current_timezone()
-
-        def local_midnight(day):
-            value = datetime.combine(day, time.min)
-            if settings.USE_TZ:
-                return timezone.make_aware(value, current_tz)
-            return value
-
-        if date_from:
-            queryset = queryset.filter(submitted_at__gte=local_midnight(date_from))
-        if date_to:
-            # Exclusive upper bound includes every time on the selected end day.
-            queryset = queryset.filter(submitted_at__lt=local_midnight(date_to + timedelta(days=1)))
+    for error in date_filter_errors :
+        messages.warning(request, error)
 
     page_obj = Paginator(queryset.order_by("-submitted_at", "-pk"), 25).get_page(request.GET.get("page"))
     return render(request, "members/online_request_list.html", {

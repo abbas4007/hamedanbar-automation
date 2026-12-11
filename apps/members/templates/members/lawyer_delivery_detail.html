@@ -1,5 +1,5 @@
 {% extends "members/lawyer_portal_base.html" %}
-{% load static %}
+{% load static rich_text_tags %}
 
 {% block title %}{{ letter.subject }} | جزئیات ابلاغ{% endblock %}
 {% block breadcrumb %}جزئیات ابلاغ{% endblock %}
@@ -49,7 +49,7 @@
                 </div>
                 <div class="lawyer-letter-body">
                     {% if letter.body %}
-                        {{ letter.body|linebreaksbr }}
+                        {{ letter.body|sanitize_rich_html }}
                     {% else %}
                         <p class="lawyer-muted">برای این ابلاغ متن جداگانه‌ای ثبت نشده است.</p>
                     {% endif %}

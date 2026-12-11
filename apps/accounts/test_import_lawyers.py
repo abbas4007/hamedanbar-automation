@@ -17,6 +17,8 @@ from apps.accounts.management.commands.import_lawyers import Command as ImportLa
 from django.test import TestCase
 
 from apps.accounts.member_import import resolve_member_profile_config
+from apps.organizations.models import Association
+from apps.organizations.appointment_models import MemberAssociationMembership
 
 try:
     from openpyxl import Workbook
@@ -42,6 +44,11 @@ class LawyerImportTransactionTests(TestCase):
     def setUp(self):
         self.temp_directory = TemporaryDirectory()
         self.addCleanup(self.temp_directory.cleanup)
+        self.association = Association.objects.create(
+            name="کانون وکلای دادگستری همدان",
+            code="HMD",
+            is_active=True,
+        )
 
     def make_excel(
         self,
@@ -159,6 +166,43 @@ class LawyerImportTransactionTests(TestCase):
         self.assertIn("خطاهای زمان ثبت", output.getvalue())
         self.assertIn("خطاهای نهایی: 1", output.getvalue())
 
+    def test_import_accepts_license_number_excel_header(self) :
+        from apps.organizations.models import Association
+
+        mobile = "09120000044"
+        license_number = "LIC-HEADER-0044"
+
+        excel_path = self.make_excel(
+            "license_number_header.xlsx",
+            [[mobile, "آزمایشی", "عضو", "3456789017", license_number]],
+            headers = [
+                "شماره موبایل",
+                "نام",
+                "نام خانوادگی",
+                "کد ملی",
+                "license_number",
+            ],
+        )
+
+        association_code = Association.objects.filter(
+            is_active = True
+        ).values_list("code", flat = True).get()
+
+        preview = ImportLawyersCommand().prepare_import(
+            str(excel_path),
+            association_code = association_code,
+        )
+
+        self.assertEqual(preview["non_empty_rows"], 1)
+        self.assertEqual(len(preview["valid_records"]), 1)
+        self.assertEqual(preview["issues"], [])
+        self.assertEqual(
+            preview["valid_records"][0].membership_number,
+            license_number,
+        )
+        self.assertFalse(
+            self.User._default_manager.filter(mobile = mobile).exists()
+        )
 
 
     def test_import_accepts_equal_legacy_identifier_columns_as_one_license_number(self):
@@ -298,6 +342,77 @@ class LawyerImportTransactionTests(TestCase):
             1,
         )
         self.assertIn("شماره پرونده/پروانه تکراری", output.getvalue())
+
+    def test_multiple_active_associations_require_explicit_code(self):
+        Association.objects.create(
+            name="کانون وکلای دادگستری مرکز",
+            code="CTR",
+            is_active=True,
+        )
+        mobile = "09120000991"
+        excel_path = self.make_excel(
+            "association_selection.xlsx",
+            [[mobile, "عضو", "انتساب", "1234567806", "ASSOC-SEL-991"]],
+        )
+
+        with self.assertRaises(CommandError):
+            call_command("import_lawyers", str(excel_path), "--commit", stdout=StringIO())
+        self.assertFalse(self.User._default_manager.filter(mobile=mobile).exists())
+
+        call_command(
+            "import_lawyers",
+            str(excel_path),
+            "--association-code=HMD",
+            "--commit",
+            stdout=StringIO(),
+        )
+        user = self.User._default_manager.get(mobile=mobile)
+        profile = self.Profile.objects.get(
+            **{self.profile_config.user_field.name: user}
+        )
+        self.assertEqual(
+            self.association,
+            MemberAssociationMembership.objects.get(
+                member_profile=profile,
+                ended_at__isnull=True,
+            ).association,
+        )
+
+    def test_transfer_destination_mismatch_rolls_back_member_import(self):
+        mobile = "09120000992"
+        national_code = "1234567806"
+        excel_path = self.make_multisheet_excel(
+            "association_transfer_mismatch.xlsx",
+            member_rows=[[mobile, "عضو", "انتقال", national_code, "ASSOC-MISMATCH-992"]],
+            education_rows=[],
+            transfer_rows=[[
+                national_code,
+                "کانون وکلای دادگستری مرکز",
+                "تهران",
+                "تهران",
+                "کانون وکلای دادگستری مرکز",
+                "تهران",
+                "تهران",
+                "1400/03/20",
+                "TRANSFER-MISMATCH-992",
+                "1400/03/01",
+                "مقصد متفاوت",
+            ]],
+        )
+
+        with self.assertRaises(CommandError):
+            call_command(
+                "import_lawyers",
+                str(excel_path),
+                "--commit",
+                stdout=StringIO(),
+            )
+
+        self.assertFalse(self.User._default_manager.filter(mobile=mobile).exists())
+        self.assertFalse(
+            self.Profile.objects.filter(national_code=national_code).exists()
+        )
+        self.assertEqual(0, MemberAssociationMembership.objects.count())
 
     def test_retries_once_after_integrity_error_in_row_savepoint(self):
         """A transient unique-key race gets one fresh read/write attempt."""
@@ -753,6 +868,7 @@ class LawyerImportTransactionTests(TestCase):
 
     def test_multisheet_commit_is_idempotent_for_education_and_transfers(self):
         """Re-importing the same three-sheet workbook must not duplicate rows."""
+        from datetime import date
         excel_path, mobile, national_code, membership_number = (
             self._multisheet_fixture("multisheet_idempotent.xlsx")
         )
@@ -793,6 +909,16 @@ class LawyerImportTransactionTests(TestCase):
             "کانون وکلای دادگستری همدان",
             profile.transfers.get().destination_bar,
         )
+        membership = MemberAssociationMembership.objects.get(
+            member_profile=profile,
+            ended_at__isnull=True,
+        )
+        self.assertEqual(self.association, membership.association)
+        self.assertEqual(date(2021, 6, 10), membership.started_at)
+        self.assertEqual(1, MemberAssociationMembership.objects.filter(
+            member_profile=profile,
+            ended_at__isnull=True,
+        ).count())
 
     def test_multisheet_invalid_related_date_blocks_commit(self):
         """An invalid date in a related sheet blocks the member row at commit."""
@@ -906,3 +1032,8 @@ class LawyerImportTransactionTests(TestCase):
             **{self.profile_config.user_field.name: user}
         )
         self.assertEqual(profile.member_type, self.Profile.MemberType.TRAINEE)
+        membership = MemberAssociationMembership.objects.get(
+            member_profile=profile,
+            ended_at__isnull=True,
+        )
+        self.assertEqual(self.association, membership.association)

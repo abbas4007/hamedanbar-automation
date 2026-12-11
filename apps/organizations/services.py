@@ -38,7 +38,15 @@ def _get_active_unit(unit_id):
 
 
 @transaction.atomic
-def create_organizational_unit(*, association_id, name, code, parent_id=None):
+def create_organizational_unit(
+    *,
+    association_id,
+    name,
+    code,
+    parent_id=None,
+    unit_type=OrganizationalUnit.UnitType.OTHER,
+    is_routable=True,
+):
     association = Association.objects.select_for_update().get(pk=association_id)
     if not association.is_active:
         raise ValidationError("امکان ایجاد واحد در کانون غیرفعال وجود ندارد.")
@@ -55,7 +63,9 @@ def create_organizational_unit(*, association_id, name, code, parent_id=None):
         association=association,
         name=name,
         code=code,
+        unit_type=unit_type,
         parent=parent,
+        is_routable=is_routable,
     )
     unit.full_clean()
     unit.save()
@@ -154,8 +164,9 @@ def assign_staff_to_unit(*, membership_id, unit_id, title="", role=UnitAssignmen
 
 @transaction.atomic
 def transfer_primary_assignment(*, membership_id, unit_id, title="", effective_date=None):
-    membership = _get_active_membership(membership_id)
+    # Match delivery routing and appointment administration: Unit -> Membership.
     unit = _get_active_unit(unit_id)
+    membership = _get_active_membership(membership_id)
 
     if membership.association_id != unit.association_id:
         raise ValidationError("واحد مقصد متعلق به کانون این کارمند نیست.")
@@ -230,38 +241,85 @@ def end_unit_assignment(*, assignment_id, ended_at=None):
     assignment.ended_at = end_date
     assignment.full_clean()
     assignment.save(update_fields=("is_active", "ended_at"))
+    if assignment.unit.code.casefold() == "secretariat":
+        from apps.secretariat.online_request_assignment_services import (
+            sync_open_online_requests_for_association,
+        )
+        sync_open_online_requests_for_association(
+            assignment.unit.association_id,
+            actor=None,
+        )
     return assignment
 
 
 @transaction.atomic
 def deactivate_staff_membership(*, membership_id, ended_at=None):
-    # Keep lock ordering consistent with leadership assignment services:
-    # association first, then staff membership.
-    membership_ref = StaffMembership.objects.only("association_id").get(pk=membership_id)
-    Association.objects.select_for_update().get(pk=membership_ref.association_id)
-    membership = StaffMembership.objects.select_for_update().get(pk=membership_id)
+    from .appointment_models import OrganizationalAppointment
+
+    # Lock order: association first, then staff membership.
+    membership_ref = StaffMembership.objects.only(
+        "association_id"
+    ).get(pk=membership_id)
+
+    Association.objects.select_for_update().get(
+        pk=membership_ref.association_id
+    )
+
+    membership = StaffMembership.objects.select_for_update().get(
+        pk=membership_id
+    )
 
     if membership.status == StaffMembership.Status.INACTIVE:
         if ended_at is not None and ended_at != membership.ended_at:
-            raise ValidationError("تاریخ پایان همکاری قبلاً ثبت شده و قابل تغییر از این سرویس نیست.")
-        if (
-            not membership.assignments.filter(is_active=True).exists()
-            and not membership.leadership_assignments.filter(ended_at__isnull=True).exists()
+            raise ValidationError(
+                "تاریخ پایان همکاری قبلاً ثبت شده و قابل تغییر از این سرویس نیست."
+            )
+
+        has_active_assignments = membership.assignments.filter(
+            is_active=True
+        ).exists()
+
+        has_active_legacy_leadership = (
+            membership.leadership_assignments
+            .filter(ended_at__isnull=True)
+            .exists()
+        )
+
+        has_active_appointments = (
+            OrganizationalAppointment.objects
+            .filter(
+                staff_membership=membership,
+                ended_at__isnull=True,
+            )
+            .exists()
+        )
+
+        if not (
+            has_active_assignments
+            or has_active_legacy_leadership
+            or has_active_appointments
         ):
             return membership
 
     end_date = ended_at or membership.ended_at or timezone.localdate()
-    if end_date < membership.joined_at:
-        raise ValidationError("تاریخ پایان همکاری نمی‌تواند قبل از شروع باشد.")
 
+    if end_date < membership.joined_at:
+        raise ValidationError(
+            "تاریخ پایان همکاری نمی‌تواند قبل از شروع باشد."
+        )
+
+    # 1. Close employee unit assignments.
     active_assignments = list(
         UnitAssignment.objects.select_for_update()
         .filter(membership=membership, is_active=True)
         .order_by("pk")
     )
+
     for assignment in active_assignments:
         if end_date < assignment.started_at:
-            raise ValidationError("تاریخ پایان همکاری نمی‌تواند قبل از شروع یکی از انتساب‌ها باشد.")
+            raise ValidationError(
+                "تاریخ پایان همکاری نمی‌تواند قبل از شروع یکی از انتساب‌ها باشد."
+            )
 
     for assignment in active_assignments:
         assignment.is_active = False
@@ -269,8 +327,27 @@ def deactivate_staff_membership(*, membership_id, ended_at=None):
         assignment.full_clean()
         assignment.save(update_fields=("is_active", "ended_at"))
 
-    # Close association-wide leadership appointments before ending membership.
-    # The appointment rows are retained; only their ended_at is recorded.
+    # 2. Close new organizational appointments.
+    active_appointments = list(
+        OrganizationalAppointment.objects.select_for_update()
+        .filter(
+            staff_membership=membership,
+            ended_at__isnull=True,
+        )
+        .order_by("pk")
+    )
+
+    for appointment in active_appointments:
+        if end_date < appointment.started_at:
+            raise ValidationError(
+                "تاریخ پایان همکاری نمی‌تواند قبل از شروع یکی از مسئولیت‌های سازمانی باشد."
+            )
+
+    for appointment in active_appointments:
+        appointment.ended_at = end_date
+        appointment.save(update_fields=("ended_at",))
+
+    # 3. Close legacy leadership assignments.
     from .leadership_services import end_association_leadership_role
 
     active_leadership = list(
@@ -278,16 +355,29 @@ def deactivate_staff_membership(*, membership_id, ended_at=None):
         .filter(ended_at__isnull=True)
         .order_by("pk")
     )
+
     for leadership_assignment in active_leadership:
         end_association_leadership_role(
             assignment_id=leadership_assignment.pk,
             ended_at=end_date,
         )
 
+    # 4. Finally deactivate the employment relationship.
     membership.status = StaffMembership.Status.INACTIVE
     membership.ended_at = end_date
     membership.full_clean()
     membership.save(update_fields=("status", "ended_at"))
+
+    # Reconcile open online requests after the employee's active assignments
+    # have been closed. The assignment service will reassign or mark pending.
+    from apps.secretariat.online_request_assignment_services import (
+        sync_open_online_requests_for_association,
+    )
+    sync_open_online_requests_for_association(
+        membership.association_id,
+        actor=None,
+    )
+
     return membership
 
 

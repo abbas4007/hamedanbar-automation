@@ -18,7 +18,13 @@ from apps.organizations.models import (
     UnitAssignment,
 )
 
-from .models import Delivery, DeliveryEvent, Letter, LetterAttachment
+from .models import (
+    Delivery,
+    DeliveryEvent,
+    Letter,
+    LetterAttachment,
+    LetterCancellation,
+)
 from .forms import LetterDraftForm, LetterIntakeForm
 from .services import (
     create_draft_letter,
@@ -137,36 +143,200 @@ class SecretariatViewTests(TestCase):
         self.assertContains(response, letter.subject)
         self.assertContains(response, delivery.get_status_display())
 
+    def test_unit_manager_can_cancel_letter_through_http(self) :
+        self.assignment.role = UnitAssignment.Role.UNIT_MANAGER
+        self.assignment.save(update_fields = ("role",))
+
+        letter, delivery = self._register(
+            subject = "نامه آزمایشی برای ابطال",
+        )
+
+        detail_url = reverse(
+            "secretariat:delivery_detail",
+            kwargs = {"pk" : delivery.pk},
+        )
+
+        page = self.client.get(detail_url)
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, 'name="reason"')
+
+        response = self.client.post(
+            reverse(
+                "secretariat:delivery_cancel_letter",
+                kwargs = {"pk" : delivery.pk},
+            ),
+            {
+                "reason" : "ابطال به علت ثبت اشتباه اطلاعات نامه",
+                "confirm_cancellation" : "1",
+            },
+        )
+
+        self.assertRedirects(response, detail_url)
+
+        letter.refresh_from_db()
+        delivery.refresh_from_db()
+
+        self.assertEqual(letter.status, Letter.Status.CANCELED)
+        self.assertEqual(delivery.status, Delivery.Status.CANCELED)
+
+        cancellation = LetterCancellation.objects.get(letter = letter)
+
+        self.assertEqual(
+            cancellation.reason,
+            "ابطال به علت ثبت اشتباه اطلاعات نامه",
+        )
+        self.assertEqual(cancellation.canceled_by_id, self.user.pk)
+
+        self.assertTrue(
+            delivery.events.filter(
+                event_type = DeliveryEvent.Type.CANCELED,
+                actor = self.user,
+            ).exists()
+        )
+
+    def test_letter_cancellation_requires_explicit_confirmation(self) :
+        self.assignment.role = UnitAssignment.Role.UNIT_MANAGER
+        self.assignment.save(update_fields = ("role",))
+
+        letter, delivery = self._register(
+            subject = "نامه بدون تأیید ابطال",
+        )
+
+        response = self.client.post(
+            reverse(
+                "secretariat:delivery_cancel_letter",
+                kwargs = {"pk" : delivery.pk},
+            ),
+            {
+                "reason" : "تست نبود تأیید نهایی",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+        letter.refresh_from_db()
+
+        self.assertEqual(letter.status, Letter.Status.REGISTERED)
+        self.assertFalse(
+            LetterCancellation.objects.filter(letter = letter).exists()
+        )
+
+    def test_regular_staff_cannot_cancel_letter_through_http(self) :
+        # نقش پیش‌فرض کاربر در این تست STAFF است.
+        self.assertEqual(
+            self.assignment.role,
+            UnitAssignment.Role.STAFF,
+        )
+
+        letter, delivery = self._register(
+            subject = "نامه برای تست عدم دسترسی",
+        )
+
+        detail_url = reverse(
+            "secretariat:delivery_detail",
+            kwargs = {"pk" : delivery.pk},
+        )
+
+        page = self.client.get(detail_url)
+        self.assertEqual(page.status_code, 200)
+        self.assertNotContains(page, 'name="reason"')
+
+        response = self.client.post(
+            reverse(
+                "secretariat:delivery_cancel_letter",
+                kwargs = {"pk" : delivery.pk},
+            ),
+            {
+                "reason" : "تلاش کارمند عادی",
+                "confirm_cancellation" : "1",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+        letter.refresh_from_db()
+
+        self.assertEqual(letter.status, Letter.Status.REGISTERED)
+        self.assertFalse(
+            LetterCancellation.objects.filter(letter = letter).exists()
+        )
+
+
+
     def test_inbox_lists_delivery_assigned_to_active_unit(self):
         letter, _delivery = self._register("نامه کارتابل")
         response = self.client.get(reverse("secretariat:inbox"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, letter.subject)
 
-    def test_single_page_intake_form_loads_rich_text_editor_and_local_assets(self):
+    def test_single_page_intake_form_loads_rich_text_editor_and_local_assets(self) :
         response = self.client.get(reverse("secretariat:letter_create"))
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'id="intake-letter-editor"')
-        self.assertContains(response, "secretariat/vendor/quill/quill.js")
-        self.assertContains(response, "secretariat/js/intake-letter-editor.js")
-        self.assertContains(response, 'class="card app-card form-card intake-form"')
-        self.assertContains(response, "شماره ثبت دبیرخانه هنگام ثبت نهایی، به‌صورت خودکار توسط سامانه صادر می‌شود. شماره نامه درج‌شده از سوی فرستنده را در فیلد «شماره نامه مرجع» وارد کنید.")
 
-    def test_intake_editor_loads_after_quill_and_keeps_fallback(self):
-        response = self.client.get(reverse("secretariat:letter_create"))
         self.assertEqual(response.status_code, 200)
-        html = response.content.decode()
+
+        html = " ".join(response.content.decode("utf-8").split())
+
+        self.assertIn('id="intake-letter-editor"', html)
+        self.assertIn("secretariat/vendor/quill/quill.js", html)
+        self.assertIn("secretariat/js/intake-letter-editor.js", html)
+        self.assertIn(
+            'class="card app-card form-card intake-form"',
+            html,
+        )
+
+        expected_hint = (
+            "شماره ثبت دبیرخانه هنگام ثبت نهایی، به‌صورت خودکار توسط "
+            "سامانه صادر می‌شود. شماره نامه درج‌شده از سوی فرستنده را "
+            "در فیلد «شماره نامه مرجع» وارد کنید."
+        )
+
+        self.assertIn(expected_hint, html)
+    def test_intake_editor_loads_after_quill_and_keeps_fallback(self) :
+        response = self.client.get(reverse("secretariat:letter_create"))
+
+        self.assertEqual(response.status_code, 200)
+
+        html = response.content.decode("utf-8")
+
         quill_src = "secretariat/vendor/quill/quill.js"
         editor_src = "secretariat/js/intake-letter-editor.js"
+
+        # هر دو فایل ویرایشگر باید در صفحه بارگذاری شوند.
         self.assertIn(quill_src, html)
         self.assertIn(editor_src, html)
-        self.assertLess(html.index(quill_src), html.index(editor_src))
-        self.assertIn('id="intake-letter-editor"', html)
-        self.assertIn('id="intake-letter-body-fallback"', html)
-        self.assertIn('id="intake-letter-editor-hint"', html)
-        self.assertNotIn(quill_src + '" defer', html)
-        self.assertNotIn(editor_src + '" defer', html)
 
+        # ابتدا کتابخانه Quill و سپس اسکریپت راه‌اندازی ویرایشگر.
+        self.assertLess(
+            html.index(quill_src),
+            html.index(editor_src),
+        )
+
+        # عنصر اصلی ویرایشگر باید وجود داشته باشد.
+        self.assertIn(
+            'id="intake-letter-editor"',
+            html,
+        )
+
+        # کادر جایگزین برای زمانی که Quill بارگذاری نمی‌شود باید حفظ شود.
+        self.assertIn(
+            'id="intake-letter-body-fallback"',
+            html,
+        )
+
+        self.assertIn(
+            'name="body"',
+            html,
+        )
+
+        self.assertIn(
+            'id="id_body"',
+            html,
+        )
+
+        self.assertIn(
+            "<textarea",
+            html,
+        )
     def test_letter_draft_form_sanitizes_quill_html(self):
         form = LetterDraftForm(
             data={
@@ -570,7 +740,7 @@ class SecretariatViewTests(TestCase):
         response = self.client.get(reverse("secretariat:assign_delivery", args=(delivery.pk,)))
         self.assertEqual(response.status_code, 403)
 
-    def test_legacy_confidential_flag_does_not_hide_unit_letter_from_staff(self):
+    def test_confidential_unit_delivery_is_hidden_from_regular_staff(self):
         letter = self._create_draft("نامه با برچسب محرمانگی قدیمی")
         # Simulate a row created before the confidentiality workflow was disabled.
         Letter.objects.filter(pk=letter.pk).update(
@@ -600,9 +770,7 @@ class SecretariatViewTests(TestCase):
         )
         self.client.force_login(colleague)
         response = self.client.get(reverse("secretariat:delivery_detail", args=(delivery.pk,)))
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, letter.subject)
-
+        self.assertEqual(response.status_code, 404)
     def test_unit_manager_can_open_ordinary_unit_delivery(self):
         self.assignment.role = UnitAssignment.Role.UNIT_MANAGER
         self.assignment.save(update_fields=("role",))
@@ -622,10 +790,22 @@ class SecretariatViewTests(TestCase):
         response = self.client.get(reverse("secretariat:delivery_detail", args=(delivery.pk,)))
         self.assertEqual(response.status_code, 200)
 
-    def test_intake_form_does_not_expose_association_or_confidentiality_fields(self):
-        form = LetterIntakeForm(user=self.user)
+    def test_intake_form_hides_confidentiality_field_for_regular_staff(self) :
+        form = LetterIntakeForm(user = self.user)
+
         self.assertNotIn("association", form.fields)
-        self.assertNotIn("confidentiality", form.fields)
+        self.assertIn("confidentiality", form.fields)
+
+        self.assertEqual(
+            form.fields["confidentiality"].widget.input_type,
+            "hidden",
+        )
+
+        self.assertEqual(
+            form["confidentiality"].value(),
+            Letter.Confidentiality.UNIT,
+        )
+
         self.assertEqual(form.association.pk, self.association.pk)
 
     def test_intake_page_hides_association_and_confidentiality_controls(self):

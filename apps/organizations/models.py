@@ -25,6 +25,15 @@ class Association(models.Model):
 
 class OrganizationalUnit(models.Model):
     """A hierarchical unit belonging to an association."""
+    class UnitType(models.TextChoices):
+        BOARD = "board", "هیئت‌مدیره"
+        SECRETARIAT = "secretariat", "دبیرخانه"
+        COMMISSION = "commission", "کمیسیون"
+        PROSECUTION = "prosecution", "دادسرا"
+        DISCIPLINARY_COURT = "disciplinary_court", "دادگاه انتظامی"
+        TRAINING = "training", "کارآموزی"
+        DEPARTMENT = "department", "اداره و واحد اجرایی"
+        OTHER = "other", "سایر"
 
     association = models.ForeignKey(
         Association,
@@ -34,6 +43,13 @@ class OrganizationalUnit(models.Model):
     )
     name = models.CharField(max_length=150, verbose_name="نام واحد")
     code = models.CharField(max_length=30, verbose_name="کد واحد")
+    unit_type = models.CharField(
+        max_length=32,
+        choices=UnitType.choices,
+        default=UnitType.OTHER,
+        db_index=True,
+        verbose_name="نوع واحد سازمانی",
+    )
     parent = models.ForeignKey(
         "self",
         on_delete=models.PROTECT,
@@ -43,6 +59,11 @@ class OrganizationalUnit(models.Model):
         verbose_name="واحد بالادستی",
     )
     is_active = models.BooleanField(default=True, verbose_name="فعال")
+    is_routable = models.BooleanField(
+        default=True,
+        db_index=True,
+        verbose_name="قابل ارجاع در گردش نامه",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -286,3 +307,8 @@ class UnitAssignment(models.Model):
 
 # Association-wide leadership positions.
 from .leadership_models import AssociationLeadershipAssignment  # noqa: E402,F401
+from .appointment_models import (
+    MemberAssociationMembership,
+    OrganizationalPosition,
+    OrganizationalAppointment,
+)  # noqa: E402,F401

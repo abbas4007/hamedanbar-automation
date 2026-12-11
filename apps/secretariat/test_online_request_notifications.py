@@ -3,10 +3,17 @@ from unittest.mock import MagicMock, patch
 
 from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse
-from django.test import RequestFactory, SimpleTestCase
+from django.test import RequestFactory, SimpleTestCase, TestCase
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
+from django.utils import timezone
+from datetime import timedelta
 
 from apps.secretariat import notification_signals, notification_services, online_request_notification_views
 from apps.secretariat.models import OnlineRequestEvent, SecretariatNotification
+from apps.organizations.appointment_models import OrganizationalAppointment, OrganizationalPosition
+from apps.organizations.models import Association, StaffMembership
+from apps.organizations.leadership_models import AssociationLeadershipAssignment
 
 class SecretariatNotificationServiceTests(SimpleTestCase):
 
@@ -144,6 +151,73 @@ class SecretariatNotificationServiceTests(SimpleTestCase):
         self.assertEqual(notification_services.notify_secretariat_online_request_event(event), 0)
         assignments_filter.assert_not_called()
         get_or_create.assert_not_called()
+
+
+class SecretariatNotificationLeadershipSourceTests(TestCase):
+    """Exercise modern appointment history and legacy fallback against PostgreSQL."""
+
+    def setUp(self):
+        self.today = timezone.localdate()
+        self.association = Association.objects.create(
+            name="کانون آزمایشی اعلان", code="TEST-NOTIFICATION-LEADERS"
+        )
+        self.employee_group, _ = Group.objects.get_or_create(name="Employees")
+        User = get_user_model()
+        self.user = User.objects.create_user(
+            username="notification-leadership-test",
+            password="test-password",
+            is_active=True,
+        )
+        self.user.groups.add(self.employee_group)
+        self.membership = StaffMembership.objects.create(
+            user=self.user,
+            association=self.association,
+            joined_at=self.today - timedelta(days=90),
+        )
+        self.position = OrganizationalPosition.objects.create(
+            association=self.association,
+            code=AssociationLeadershipAssignment.Role.INTERNAL_MANAGER,
+            title="مدیر داخلی آزمایشی",
+            scope=OrganizationalPosition.Scope.ASSOCIATION,
+            allow_members=False,
+            eligible_member_types=[],
+            allow_staff=True,
+        )
+
+    def _create_legacy_manager(self):
+        return AssociationLeadershipAssignment.objects.create(
+            association=self.association,
+            membership=self.membership,
+            role=AssociationLeadershipAssignment.Role.INTERNAL_MANAGER,
+            started_at=self.today - timedelta(days=30),
+        )
+
+    def test_ended_new_appointment_history_does_not_revive_legacy_manager(self):
+        # Any modern history for this role suppresses the legacy source,
+        # even if the modern appointment has ended and no current assignee exists.
+        OrganizationalAppointment.objects.create(
+            association=self.association,
+            position=self.position,
+            staff_membership=self.membership,
+            started_at=self.today - timedelta(days=30),
+            ended_at=self.today - timedelta(days=1),
+        )
+        self._create_legacy_manager()
+
+        result = notification_services._leadership_recipient_ids(
+            self.association.pk
+        )
+
+        self.assertEqual(result, set())
+
+    def test_legacy_role_is_used_only_when_that_role_has_no_new_history(self):
+        self._create_legacy_manager()
+
+        result = notification_services._leadership_recipient_ids(
+            self.association.pk
+        )
+
+        self.assertEqual(result, {self.user.pk})
 
 
 class SecretariatNotificationSignalTests(SimpleTestCase):

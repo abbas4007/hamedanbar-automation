@@ -13,7 +13,7 @@ from apps.organizations.models import UnitAssignment
 from .letter_registry_forms import LetterDispatchForm, LetterRegistryFilterForm
 from .models import Letter
 from .views import _active_assignments, _active_memberships, _require_active_staff, _visible_delivery_details
-
+from .confidentiality import filter_visible_content_deliveries
 
 PAGE_SIZE = 25
 REGISTERED_STATUSES = (
@@ -30,7 +30,10 @@ def _visible_registered_letters(user, direction):
     policy. It never grants access merely because a letter belongs to an
     association the user is associated with.
     """
-    visible_letter_ids = _visible_delivery_details(user).values("letter_id")
+    visible_letter_ids = filter_visible_content_deliveries(
+        user,
+        _visible_delivery_details(user),
+    ).values("letter_id")
     visible_association_ids = _active_memberships(user).values("association_id")
     return (
         Letter.objects.filter(
@@ -204,7 +207,11 @@ def _can_dispatch(user, letter):
 @require_http_methods(["GET", "POST"])
 def dispatch_outgoing_letter(request, pk):
     _require_active_staff(request.user)
-    visible_letter_ids = _visible_delivery_details(request.user).values("letter_id")
+    visible_letter_ids = filter_visible_content_deliveries(
+        request.user,
+        _visible_delivery_details(request.user),
+    ).values("letter_id")
+
     letter = get_object_or_404(
         Letter.objects.select_related("association", "origin_unit", "dispatched_by"),
         pk=pk,
@@ -268,3 +275,26 @@ def dispatch_outgoing_letter(request, pk):
         "secretariat/letter_dispatch_form.html",
         {"letter": letter, "form": form},
     )
+
+
+@login_required
+def print_outgoing_letter(request, pk):
+    """Render a branded A4 copy of an outgoing letter within existing visibility policy."""
+    _require_active_staff(request.user)
+    letter = get_object_or_404(
+        _visible_registered_letters(request.user, Letter.Direction.OUTGOING)
+        .filter(status__in=(Letter.Status.REGISTERED, Letter.Status.ARCHIVED))
+        .defer(None)
+        .select_related("association", "origin_unit", "previous_letter", "registered_by"),
+        pk=pk,
+    )
+    from .rich_text import sanitize_rich_html
+
+    response = render(request, "secretariat/outgoing_letter_print.html", {
+        "letter": letter,
+        "clean_body": sanitize_rich_html(letter.body),
+        "attachments": letter.attachments.all(),
+    })
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response

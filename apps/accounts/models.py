@@ -124,3 +124,6 @@ class OTPCode(models.Model):
             ),
         ]
 from .staff_password_reset_models import StaffPasswordResetCode
+
+# HMB_INTERNAL_SMS_BACKEND_V1
+from .development_sms_models import DevelopmentSMSMessage  # noqa: F401

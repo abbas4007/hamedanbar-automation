@@ -20,6 +20,7 @@ from .services import (
     _record_event,
     _require_active_staff_assignment,
     _require_unit_manager_assignment,
+    _get_locked_delivery as _get_secretariat_locked_delivery,
 )
 
 
@@ -28,17 +29,7 @@ SECRETARIAT_UNIT_CODE = "secretariat"
 
 def _get_locked_delivery(delivery_id):
     try:
-        return (
-            Delivery.objects.select_for_update()
-            .select_related(
-                "letter",
-                "letter__association",
-                "recipient_unit__association",
-                "recipient_user",
-                "parent_delivery__recipient_unit__association",
-            )
-            .get(pk=delivery_id)
-        )
+        return _get_secretariat_locked_delivery(delivery_id)
     except Delivery.DoesNotExist as exc:
         raise ValidationError("ارجاع موردنظر پیدا نشد.") from exc
 
@@ -77,6 +68,15 @@ def send_registered_letter_to_member(
     """Create an individual lawyer delivery from the secretariat unit inbox."""
     parent = _get_locked_delivery(parent_delivery_id)
     _ensure_delivery_is_open(parent)
+
+    # A configured workflow owns every transition and final dispatch for this
+    # letter. The legacy direct-to-member endpoint must not bypass its stage.
+    from .workflow_services import is_workflow_controlled_delivery
+
+    if is_workflow_controlled_delivery(parent):
+        raise ValidationError(
+            "این نامه تحت کنترل گردش کار است؛ ارسال مستقیم ابلاغ به عضو مجاز نیست."
+        )
 
     if not parent.recipient_unit_id:
         raise ValidationError("ارسال ابلاغ به عضو باید از کارتابل واحد دبیرخانه انجام شود.")

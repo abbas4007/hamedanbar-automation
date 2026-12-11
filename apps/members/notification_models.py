@@ -15,6 +15,7 @@ class MemberNotification(models.Model):
         REQUEST_IN_REVIEW = "request_in_review", "شروع بررسی درخواست"
         REQUEST_REGISTERED = "request_registered", "ثبت درخواست در دبیرخانه"
         REQUEST_REJECTED = "request_rejected", "رد درخواست"
+        REQUEST_RETURNED = "request_returned", "عودت برای رفع نقص"
 
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL,

@@ -1,4 +1,4 @@
-﻿
+
 from __future__ import annotations
 
 import csv
@@ -60,6 +60,7 @@ ERROR_LABELS = {
     "profile_conflict": "تعارض با پرونده موجود",
     "account_conflict": "تعارض حساب کاربری",
     "database": "خطای پایگاه داده",
+    "association_conflict": "تعارض در انتساب به کانون",
 }
 
 
@@ -160,6 +161,15 @@ class Command(BaseCommand):
             help="مسیر اختیاری برای ذخیره گزارش خطاها در فایل CSV",
         )
 
+        parser.add_argument(
+            "--association-code",
+            default=None,
+            help=(
+                "کد کانون فعال برای اتصال پرونده به عضویت حرفه‌ای؛ "
+                "اگر فقط یک کانون فعال وجود داشته باشد، خودکار انتخاب می‌شود."
+            ),
+        )
+
     # ------------------------------------------------------------------
     # PREVIEW / VALIDATION
     # ------------------------------------------------------------------
@@ -178,6 +188,7 @@ class Command(BaseCommand):
         group_name=MEMBERS_GROUP_NAME,
         report_csv=None,
         member_type=MEMBER_TYPE,
+        association_code=None,
     ):
         """Validate an Excel file without writing to the database."""
 
@@ -193,6 +204,22 @@ class Command(BaseCommand):
             membership_number_field_name=membership_number_field,
             case_number_field_name=case_number_field,
         )
+
+        association_id = None
+        if profile_config.model._meta.label_lower == "members.memberprofile":
+            from apps.organizations.member_membership_services import (
+                resolve_import_association,
+            )
+            try:
+                association_id = resolve_import_association(
+                    association_code=association_code,
+                ).pk
+            except ValidationError as exc:
+                raise CommandError(str(exc)) from exc
+        elif association_code:
+            raise CommandError(
+                "--association-code فقط برای members.MemberProfile قابل استفاده است."
+            )
 
         try:
             member_type_field = profile_config.model._meta.get_field(
@@ -271,6 +298,7 @@ class Command(BaseCommand):
             "profile_config": profile_config,
             "member_type_field": member_type_field,
             "member_type": member_type,
+            "association_id": association_id,
             "records": records,
             "issues": issues,
             "non_empty_rows": non_empty_rows,
@@ -318,6 +346,8 @@ class Command(BaseCommand):
                 "reused_users": 0,
                 "created_profiles": 0,
                 "completed_profiles": 0,
+                "created_memberships": 0,
+                "existing_memberships": 0,
                 "database_issues": [],
                 "issues": issues,
             }
@@ -335,6 +365,9 @@ class Command(BaseCommand):
         reused_users = 0
         created_profiles = 0
         completed_profiles = 0
+        created_memberships = 0
+        existing_memberships = 0
+        association_id = preview.get("association_id")
         database_issues = []
 
         try:
@@ -354,6 +387,7 @@ class Command(BaseCommand):
                                     target_group=target_group,
                                     member_type_field=member_type_field,
                                     member_type=member_type,
+                                    association_id=association_id,
                                 )
 
                         except IntegrityError:
@@ -366,6 +400,7 @@ class Command(BaseCommand):
                                     target_group=target_group,
                                     member_type_field=member_type_field,
                                     member_type=member_type,
+                                    association_id=association_id,
                                 )
 
                         created_users += int(result["created_user"])
@@ -373,6 +408,12 @@ class Command(BaseCommand):
                         created_profiles += int(result["created_profile"])
                         completed_profiles += int(
                             result["completed_profile"]
+                        )
+                        created_memberships += int(
+                            result["created_membership"]
+                        )
+                        existing_memberships += int(
+                            result["existing_membership"]
                         )
 
                     except ImportRowError as exc:
@@ -426,6 +467,8 @@ class Command(BaseCommand):
             "reused_users": reused_users,
             "created_profiles": created_profiles,
             "completed_profiles": completed_profiles,
+            "created_memberships": created_memberships,
+            "existing_memberships": existing_memberships,
             "database_issues": database_issues,
             "issues": issues,
         }
@@ -457,6 +500,7 @@ class Command(BaseCommand):
             case_number_field=options["case_number_field"],
             group_name=options["group"],
             report_csv=options["report_csv"],
+            association_code=options["association_code"],
         )
 
         path = preview["path"]
@@ -531,6 +575,12 @@ class Command(BaseCommand):
         self.stdout.write(
             f"پرونده تکمیل‌شده: {result['completed_profiles']}"
         )
+        self.stdout.write(
+            f"عضویت حرفه‌ای جدید در کانون: {result['created_memberships']}"
+        )
+        self.stdout.write(
+            f"عضویت حرفه‌ای موجود و حفظ‌شده: {result['existing_memberships']}"
+        )
         self.stdout.write(f"خطاهای نهایی: {len(issues)}")
 
     # ------------------------------------------------------------------
@@ -546,6 +596,7 @@ class Command(BaseCommand):
         target_group,
         member_type_field,
         member_type,
+        association_id=None,
     ):
         """
         Create or reuse one User + MemberProfile pair safely.
@@ -904,11 +955,33 @@ class Command(BaseCommand):
                 f"{exc}",
             ) from exc
 
+        created_membership = False
+        existing_membership = False
+        if association_id is not None:
+            from apps.organizations.member_membership_services import (
+                ensure_member_association_membership,
+            )
+            try:
+                _membership, created_membership = (
+                    ensure_member_association_membership(
+                        profile,
+                        association_id=association_id,
+                    )
+                )
+                existing_membership = not created_membership
+            except ValidationError as exc:
+                raise ImportRowError(
+                    "association_conflict",
+                    str(exc),
+                ) from exc
+
         return {
             "created_user": created_user,
             "reused_user": reused_user,
             "created_profile": created_profile,
             "completed_profile": completed_profile,
+            "created_membership": created_membership,
+            "existing_membership": existing_membership,
         }
 
     # ------------------------------------------------------------------

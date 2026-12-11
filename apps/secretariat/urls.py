@@ -12,6 +12,7 @@ from . import online_request_export_views
 from . import online_request_correction_views
 from . import online_request_archive_views
 from . import online_request_template_management_views
+from . import staff_delivery_notification_views
 from .management_report_export import management_dashboard_export
 app_name = "secretariat"
 
@@ -32,15 +33,22 @@ urlpatterns = [
     path("", views.dashboard, name = "dashboard"),
     path("inbox/", views.delivery_list, name = "inbox"),
     path("letters/create/", views.letter_create, name = "letter_create"),
+    path("letters/outgoing/create/", views.outgoing_letter_create, name="outgoing_letter_create"),
     path("letters/history/search/", letter_registry_views.search_previous_letters, name="letter_history_search"),
     path("letters/incoming/", letter_registry_views.incoming_letters, name="incoming_letters"),
     path("letters/outgoing/", letter_registry_views.outgoing_letters, name="outgoing_letters"),
     path("letters/<int:pk>/dispatch/", letter_registry_views.dispatch_outgoing_letter, name="letter_dispatch"),
+    path("letters/<int:pk>/print/", letter_registry_views.print_outgoing_letter, name="letter_print"),
     path("letters/drafts/", views.letter_draft_list, name = "letter_draft_list"),
     path("letters/<int:pk>/", views.letter_detail, name = "letter_detail"),
     path("letters/<int:pk>/register/", views.letter_register, name = "letter_register"),
     path("letters/<int:pk>/attachments/", views.letter_upload_attachments, name = "letter_upload_attachments"),
     path("deliveries/<int:pk>/", views.delivery_detail, name = "delivery_detail"),
+path(
+    "deliveries/<int:pk>/cancel-letter/",
+    views.delivery_cancel_letter,
+    name="delivery_cancel_letter",
+),
     path("deliveries/<int:pk>/route/", views.route_delivery, name = "route_delivery"),
     path("deliveries/<int:pk>/assign/", views.assign_delivery, name = "assign_delivery"),
     path("deliveries/<int:pk>/return/", views.delivery_return, name = "delivery_return"),
@@ -74,6 +82,11 @@ path(
     name="online_request_print",
 ),
 path(
+    "online-requests/<int:pk>/route/",
+    online_request_views.route_request,
+    name="online_request_route",
+),
+path(
     "online-requests/<int:pk>/",
     online_request_views.request_detail,
     name="online_request_detail",
@@ -92,6 +105,11 @@ path(
     "online-requests/<int:pk>/reject/",
     online_request_views.reject_request,
     name="online_request_reject",
+),
+path(
+    "online-requests/<int:pk>/rejection-sms/retry/",
+    online_request_views.retry_rejection_sms,
+    name="online_request_rejection_sms_retry",
 ),
 path("online-requests/<int:pk>/return/", online_request_correction_views.return_for_correction, name="online_request_return"),
 path(
@@ -117,4 +135,9 @@ path(
     path("management/online-request-templates/new/", online_request_template_management_views.online_request_template_create, name="online_request_template_create"),
     path("management/online-request-templates/<int:pk>/edit/", online_request_template_management_views.online_request_template_edit, name="online_request_template_edit"),
     path("management/online-request-templates/<int:pk>/toggle/", online_request_template_management_views.online_request_template_toggle, name="online_request_template_toggle"),
+    # HMB_PWA_STAFF_NOTIFICATION_URLS_V1
+    path("staff-notifications/", staff_delivery_notification_views.notifications_list, name="staff_delivery_notifications"),
+    path("staff-notifications/<int:pk>/open/", staff_delivery_notification_views.open_notification, name="staff_delivery_notification_open"),
+    path("staff-notifications/mark-all-read/", staff_delivery_notification_views.mark_all_read, name="staff_delivery_notifications_mark_all_read"),
+
 ]

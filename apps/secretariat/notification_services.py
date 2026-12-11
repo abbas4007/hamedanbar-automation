@@ -9,6 +9,7 @@ from apps.accounts.managers import (
     MANAGERS_GROUP_NAME,
 )
 from apps.organizations.leadership_models import AssociationLeadershipAssignment
+from apps.organizations.appointment_models import OrganizationalAppointment, OrganizationalPosition
 from apps.organizations.models import StaffMembership, UnitAssignment
 
 from .notification_models import SecretariatNotification
@@ -36,7 +37,23 @@ _EVENT_CONFIG = {
         "درخواست به شما منتقل شد",
         "مسئول رسیدگی به این درخواست تغییر کرده و درخواست به شما منتقل شده است.",
     ),
+    OnlineRequestEvent.Type.ROUTED: (
+        SecretariatNotification.Kind.ROUTED_TO_UNIT,
+        "درخواست به واحد شما ارجاع شد",
+        "یک درخواست آنلاین برای رسیدگی به واحد شما ارجاع شده است.",
+    ),
 }
+
+
+# HMB_PWA_ASSIGNMENT_PENDING_V1
+_EVENT_CONFIG.setdefault(
+    OnlineRequestEvent.Type.ASSIGNMENT_PENDING,
+    (
+        SecretariatNotification.Kind.REQUEST_SUBMITTED,
+        "درخواست در انتظار تعیین مسئول پذیرش است",
+        "برای این درخواست مسئول پذیرش فعالی تعیین نشده است؛ لطفاً وضعیت تخصیص را بررسی کنید.",
+    ),
+)
 
 
 def _active_receptionist_ids(online_request):
@@ -76,32 +93,97 @@ def _active_receptionist_ids(online_request):
 
 
 def _leadership_recipient_ids(association_id):
-    """Return active President and Internal Manager accounts of one association."""
-    today = timezone.localdate()
+    """Return active staff leaders, honoring modern appointment history.
 
-    return set(
-        AssociationLeadershipAssignment.objects.filter(
+    The legacy leadership table is a compatibility source only for a role that
+    has no appointment history in this association. This prevents ended or
+    copied legacy rows from reviving access/notifications after an appointment
+    has been terminated. This staff notification channel intentionally excludes
+    professional-member appointees; they use their role-scoped workflow access.
+    """
+    today = timezone.localdate()
+    role_codes = (
+        AssociationLeadershipAssignment.Role.PRESIDENT,
+        AssociationLeadershipAssignment.Role.INTERNAL_MANAGER,
+    )
+    history_roles = set(
+        OrganizationalAppointment.objects.filter(
             association_id=association_id,
-            role__in=(
-                AssociationLeadershipAssignment.Role.PRESIDENT,
-                AssociationLeadershipAssignment.Role.INTERNAL_MANAGER,
-            ),
+            unit__isnull=True,
+            position__scope=OrganizationalPosition.Scope.ASSOCIATION,
+            position__code__in=role_codes,
+        ).values_list("position__code", flat=True).distinct()
+    )
+
+    active_pairs = set(
+        OrganizationalAppointment.objects.filter(
+            association_id=association_id,
+            unit__isnull=True,
+            position__scope=OrganizationalPosition.Scope.ASSOCIATION,
+            position__code__in=role_codes,
+            position__is_active=True,
+            position__allow_staff=True,
             started_at__lte=today,
             ended_at__isnull=True,
+            staff_membership__association_id=association_id,
+            staff_membership__status=StaffMembership.Status.ACTIVE,
+            staff_membership__ended_at__isnull=True,
+            staff_membership__user__is_active=True,
+            staff_membership__user__member_profile__isnull=True,
+            association__is_active=True,
+        ).values_list("position__code", "staff_membership__user_id")
+    )
+
+    legacy_pairs = AssociationLeadershipAssignment.objects.filter(
+        association_id=association_id,
+        role__in=role_codes,
+        started_at__lte=today,
+        ended_at__isnull=True,
+        membership__status=StaffMembership.Status.ACTIVE,
+        membership__ended_at__isnull=True,
+        membership__user__is_active=True,
+        membership__user__member_profile__isnull=True,
+        association__is_active=True,
+    ).values_list("role", "membership__user_id").distinct()
+
+    for role_code, user_id in legacy_pairs:
+        if role_code not in history_roles:
+            active_pairs.add((role_code, user_id))
+
+    return {user_id for _role_code, user_id in active_pairs if user_id}
+
+
+def _active_routed_unit_staff_ids(online_request):
+    """Return active staff assigned to the destination unit of a routed request."""
+    if not online_request.current_unit_id:
+        return set()
+    return set(
+        UnitAssignment.objects.filter(
+            unit_id=online_request.current_unit_id,
+            membership__association_id=online_request.association_id,
             membership__status=StaffMembership.Status.ACTIVE,
             membership__ended_at__isnull=True,
             membership__user__is_active=True,
-            association__is_active=True,
-        ).values_list("membership__user_id", flat=True).distinct()
+            membership__user__groups__name__in=(
+                EMPLOYEES_GROUP_NAME,
+                MANAGERS_GROUP_NAME,
+            ),
+            is_active=True,
+            ended_at__isnull=True,
+            unit__is_active=True,
+            unit__association__is_active=True,
+        )
+        .exclude(membership__user__member_profile__isnull=False)
+        .values_list("membership__user_id", flat=True)
+        .distinct()
     )
 
 
 def notify_secretariat_online_request_event(event) -> int:
-    """
-    Notify the assigned receptionist.
+    """Notify the assigned receptionist or the staff of the destination unit.
 
-    When no active receptionist exists, notify the association President
-    and Internal Manager so the request remains visible for monitoring.
+    When no eligible recipient exists, notify the association President and
+    Internal Manager so the request remains visible for monitoring.
     """
     config = _EVENT_CONFIG.get(event.event_type)
     if config is None:
@@ -115,10 +197,13 @@ def notify_secretariat_online_request_event(event) -> int:
 
     kind, title, message = config
 
-    recipient_ids = _active_receptionist_ids(online_request)
+    if event.event_type == OnlineRequestEvent.Type.ROUTED:
+        recipient_ids = _active_routed_unit_staff_ids(online_request)
+    else:
+        recipient_ids = _active_receptionist_ids(online_request)
 
     # Leadership receives fallback notifications when there is no active
-    # receptionist assigned to the request.
+    # receptionist or destination-unit employee to receive the event.
     if not recipient_ids:
         recipient_ids = _leadership_recipient_ids(association_id)
 

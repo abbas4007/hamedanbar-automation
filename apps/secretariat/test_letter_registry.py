@@ -93,6 +93,67 @@ class LetterRegistryTests(TestCase):
         self.assertContains(outgoing_response, outgoing.subject)
         self.assertNotContains(outgoing_response, incoming.subject)
 
+    def test_registered_letter_detail_is_read_only_and_does_not_open_delivery_actions(self):
+        letter = self._create_registered_letter(
+            direction=Letter.Direction.INCOMING,
+            subject="نامه ثبت‌شده فقط برای مشاهده",
+            number="REG-READONLY-001",
+        )
+        response = self.client.get(reverse("secretariat:letter_detail", args=[letter.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "تاریخچه ارجاع و تحویل")
+        self.assertNotContains(response, "عملیات مجاز")
+        self.assertNotContains(response, reverse("secretariat:route_delivery", args=[letter.deliveries.get().pk]))
+        self.assertNotContains(response, reverse("secretariat:assign_delivery", args=[letter.deliveries.get().pk]))
+
+    def test_outgoing_registration_has_separate_form_and_printable_record(self):
+        response = self.client.get(reverse("secretariat:outgoing_letter_create"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "ثبت نامه صادره")
+        self.assertNotContains(response, 'name="sender_name"')
+        self.assertNotContains(response, 'name="sender_reference_number"')
+
+        response = self.client.post(
+            reverse("secretariat:outgoing_letter_create"),
+            {
+                "direction": Letter.Direction.OUTGOING,
+                "issue_date": "1405/09/19",
+                "priority": Letter.Priority.NORMAL,
+                "origin_unit": self.secretariat.pk,
+                "confidentiality": Letter.Confidentiality.UNIT,
+                "subject": "معرفی‌نامه صادره برای اداره مالیات",
+                "recipient_title": "مدیرکل محترم امور مالیاتی",
+                "recipient_name": "مدیرکل",
+                "recipient_organization": "اداره کل امور مالیاتی",
+                "recipient_department": "واحد حقوقی",
+                "recipient_address": "همدان",
+                "beneficiary_name": "وکیل آزمایشی",
+                "beneficiary_license_number": "HAM-12345",
+                "signatory_name": "رئیس کانون",
+                "signatory_title": "رئیس کانون وکلای دادگستری",
+                "body": "متن رسمی نامه",
+                "workflow_action": "register",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        letter = Letter.objects.get(subject="معرفی‌نامه صادره برای اداره مالیات")
+        self.assertEqual(letter.direction, Letter.Direction.OUTGOING)
+        self.assertEqual(letter.status, Letter.Status.REGISTERED)
+        self.assertTrue(letter.registration_number)
+        self.assertIsNotNone(letter.issue_date)
+        self.assertEqual(letter.beneficiary_license_number, "HAM-12345")
+        self.assertTrue(letter.deliveries.exists())
+
+        detail = self.client.get(reverse("secretariat:letter_detail", args=[letter.pk]))
+        self.assertEqual(detail.status_code, 200)
+        self.assertContains(detail, "مدیرکل محترم امور مالیاتی")
+        self.assertContains(detail, "چاپ نامه / ذخیره PDF")
+        print_response = self.client.get(reverse("secretariat:letter_print", args=[letter.pk]))
+        self.assertEqual(print_response.status_code, 200)
+        self.assertContains(print_response, "@page{size:A4")
+        self.assertContains(print_response, letter.registration_number)
+        self.assertContains(print_response, "رئیس کانون")
+
     def test_registry_filters_by_query(self):
         matched = self._create_registered_letter(
             direction=Letter.Direction.INCOMING,

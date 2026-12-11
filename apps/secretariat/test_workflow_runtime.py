@@ -6,9 +6,19 @@ from apps.organizations.models import Association, OrganizationalUnit, StaffMemb
 from .models import Delivery, DeliveryEvent, Letter
 from .workflow_models import WorkflowActionLog, WorkflowDefinition, WorkflowRun, WorkflowStage, WorkflowVersion
 from .workflow_services import (
-    can_user_act_on_workflow_delivery, is_workflow_controlled_delivery,
-    perform_workflow_action, publish_workflow_version, start_letter_workflow_if_configured,
+    actor_can_handle_workflow_stage, can_user_act_on_workflow_delivery,
+    has_workflow_leadership_role, is_workflow_controlled_delivery,
+    perform_workflow_action, publish_workflow_version,
+    start_letter_workflow_if_configured, workflow_delivery_ids_for_user,
 )
+from .services import (
+    assign_delivery_to_employee, complete_delivery, mark_delivery_received,
+    return_delivery, route_delivery_to_unit,
+)
+from .member_delivery_services import send_registered_letter_to_member
+from unittest.mock import patch
+from django.urls import reverse
+
 
 User = get_user_model()
 
@@ -20,6 +30,9 @@ class WorkflowRuntimeTests(TestCase):
         )
         self.staff_user = User.objects.create_user(username="runtime-manager", password="Strong-Test-Password-123!")
         self.other_user = User.objects.create_user(username="runtime-outsider", password="Strong-Test-Password-123!")
+        self.unit_staff_user = User.objects.create_user(
+            username="runtime-unit-staff", password="Strong-Test-Password-123!"
+        )
         self.association = Association.objects.create(name="کانون آزمون گردش کار", code="runtime-wf", is_active=True)
         self.unit = OrganizationalUnit.objects.create(association=self.association, name="واحد بررسی", code="review", is_active=True)
         self.intake_unit = OrganizationalUnit.objects.create(association=self.association, name="دبیرخانه", code="secretariat", is_active=True)
@@ -30,6 +43,17 @@ class WorkflowRuntimeTests(TestCase):
         UnitAssignment.objects.create(
             membership=self.membership, unit=self.unit,
             role=UnitAssignment.Role.UNIT_MANAGER,
+        )
+        self.unit_staff_membership = StaffMembership.objects.create(
+            user=self.unit_staff_user,
+            association=self.association,
+            employee_number="RT-002",
+            status=StaffMembership.Status.ACTIVE,
+        )
+        UnitAssignment.objects.create(
+            membership=self.unit_staff_membership,
+            unit=self.unit,
+            role=UnitAssignment.Role.STAFF,
         )
         definition = WorkflowDefinition.objects.create(
             association=self.association, direction=WorkflowDefinition.Direction.INCOMING,
@@ -67,6 +91,104 @@ class WorkflowRuntimeTests(TestCase):
             letter=self.letter, actor=self.admin, workflow_key="runtime-test", delivery=self.initial_delivery,
         )
         self.delivery = self.run.current_delivery
+
+    def test_workflow_action_http_endpoint_denies_confidential_content_access(self) :
+        self.letter.confidentiality = Letter.Confidentiality.CONFIDENTIAL
+        self.letter.save(update_fields = ["confidentiality"])
+
+        # اطمینان از اینکه کاربر واقعاً مسئول مرحله جاری است.
+        self.assertTrue(
+            can_user_act_on_workflow_delivery(
+                delivery = self.delivery,
+                actor = self.staff_user,
+            )
+        )
+
+        url = reverse(
+            "secretariat:workflow_delivery_action",
+            kwargs = {"delivery_id" : self.delivery.pk},
+        )
+
+        self.client.force_login(self.staff_user)
+
+        original_status = self.delivery.status
+
+        with patch(
+                "apps.secretariat.workflow_runtime_views.can_view_confidential_delivery_content",
+                return_value = False,
+        ) :
+            # دسترسی مستقیم با GET
+            get_response = self.client.get(url)
+            self.assertEqual(get_response.status_code, 403)
+
+            # تلاش برای اقدام مستقیم با POST
+            post_response = self.client.post(
+                url,
+                {
+                    "action" : WorkflowStage.Action.APPROVE,
+                    "description" : "تست جلوگیری از دسترسی غیرمجاز",
+                },
+            )
+            self.assertEqual(post_response.status_code, 403)
+
+        self.run.refresh_from_db()
+        self.delivery.refresh_from_db()
+
+        # هیچ تغییری در گردش کار ایجاد نشده باشد.
+        self.assertEqual(self.run.status, WorkflowRun.Status.RUNNING)
+        self.assertEqual(self.run.current_delivery_id, self.delivery.pk)
+        self.assertEqual(self.delivery.status, original_status)
+
+        self.assertFalse(
+            WorkflowActionLog.objects.filter(
+                workflow_run = self.run,
+            ).exists()
+        )
+    def test_confidential_workflow_action_is_denied_when_content_policy_denies_actor(self) :
+        self.letter.confidentiality = Letter.Confidentiality.CONFIDENTIAL
+        self.letter.save(update_fields = ["confidentiality"])
+
+        # کاربر از نظر گردش کار، مسئول مرحله جاری است.
+        self.assertTrue(
+            can_user_act_on_workflow_delivery(
+                delivery = self.delivery,
+                actor = self.staff_user,
+            )
+        )
+
+        # اما سیاست دسترسی به محتوای محرمانه اجازه نمی‌دهد.
+        with patch(
+                "apps.secretariat.confidentiality.can_view_confidential_delivery_content",
+                return_value = False,
+        ) :
+            with self.assertRaises(PermissionDenied) :
+                perform_workflow_action(
+                    delivery_id = self.delivery.pk,
+                    actor = self.staff_user,
+                    action = WorkflowStage.Action.APPROVE,
+                )
+
+        self.run.refresh_from_db()
+        self.delivery.refresh_from_db()
+
+        self.assertEqual(self.run.status, WorkflowRun.Status.RUNNING)
+        self.assertEqual(self.run.current_delivery_id, self.delivery.pk)
+        self.assertEqual(self.delivery.status, Delivery.Status.PENDING)
+        self.assertFalse(
+            WorkflowActionLog.objects.filter(workflow_run = self.run).exists()
+        )
+
+    def test_confidential_delivery_is_not_in_workflow_inbox_when_content_policy_denies_access(self) :
+        self.letter.confidentiality = Letter.Confidentiality.CONFIDENTIAL
+        self.letter.save(update_fields = ["confidentiality"])
+
+        with patch(
+                "apps.secretariat.confidentiality.can_view_confidential_delivery_content",
+                return_value = False,
+        ) :
+            delivery_ids = workflow_delivery_ids_for_user(self.staff_user)
+
+        self.assertNotIn(self.delivery.pk, delivery_ids)
 
     def test_start_routes_registration_delivery_to_configured_first_stage(self):
         self.initial_delivery.refresh_from_db()
@@ -174,3 +296,314 @@ class WorkflowRuntimeTests(TestCase):
         log = WorkflowActionLog.objects.get(workflow_run=self.run)
         with self.assertRaises(ValidationError):
             log.delete()
+
+    def test_same_unit_staff_cannot_use_legacy_status_actions_for_manager_stage(self):
+        """Unit membership alone must not bypass the workflow's UNIT_MANAGER stage."""
+        self.assertFalse(
+            can_user_act_on_workflow_delivery(
+                delivery=self.delivery,
+                actor=self.unit_staff_user,
+            )
+        )
+        original_status = self.delivery.status
+
+        for operation in (
+            lambda: mark_delivery_received(
+                delivery_id=self.delivery.pk, actor=self.unit_staff_user
+            ),
+            lambda: complete_delivery(
+                delivery_id=self.delivery.pk, actor=self.unit_staff_user
+            ),
+            lambda: return_delivery(
+                delivery_id=self.delivery.pk,
+                actor=self.unit_staff_user,
+                reason="تست تلاش غیرمجاز",
+            ),
+        ):
+            with self.subTest(operation=operation):
+                with self.assertRaises(ValidationError):
+                    operation()
+
+        self.delivery.refresh_from_db()
+        self.run.refresh_from_db()
+        self.assertEqual(self.delivery.status, original_status)
+        self.assertEqual(self.run.current_delivery_id, self.delivery.pk)
+        self.assertFalse(WorkflowActionLog.objects.filter(workflow_run=self.run).exists())
+
+    def test_active_workflow_blocks_legacy_manual_routing_and_assignment(self):
+        target_unit = OrganizationalUnit.objects.create(
+            association=self.association,
+            name="واحد مقصد جایگزین",
+            code="runtime-target",
+            is_active=True,
+        )
+        for operation in (
+            lambda: route_delivery_to_unit(
+                delivery_id=self.delivery.pk,
+                recipient_unit_id=target_unit.pk,
+                actor=self.staff_user,
+            ),
+            lambda: assign_delivery_to_employee(
+                delivery_id=self.delivery.pk,
+                recipient_user_id=self.other_user.pk,
+                actor=self.staff_user,
+            ),
+        ):
+            with self.subTest(operation=operation):
+                with self.assertRaises(ValidationError):
+                    operation()
+
+        self.delivery.refresh_from_db()
+        self.run.refresh_from_db()
+        self.assertEqual(self.run.current_delivery_id, self.delivery.pk)
+        self.assertEqual(self.delivery.status, Delivery.Status.PENDING)
+
+    def test_active_workflow_blocks_legacy_direct_member_dispatch(self):
+        with self.assertRaises(ValidationError):
+            send_registered_letter_to_member(
+                parent_delivery_id=self.delivery.pk,
+                member_profile_id=999999,
+                actor=self.staff_user,
+            )
+
+        self.delivery.refresh_from_db()
+        self.run.refresh_from_db()
+        self.assertEqual(self.run.current_delivery_id, self.delivery.pk)
+        self.assertEqual(self.delivery.status, Delivery.Status.PENDING)
+
+    def test_current_stage_manager_can_still_receive_delivery(self):
+        received = mark_delivery_received(
+            delivery_id=self.delivery.pk,
+            actor=self.staff_user,
+        )
+        self.assertEqual(received.status, Delivery.Status.RECEIVED)
+
+    def test_current_stage_assignee_must_use_workflow_for_complete_or_return(self):
+        received = mark_delivery_received(
+            delivery_id=self.delivery.pk,
+            actor=self.staff_user,
+        )
+        self.assertEqual(received.status, Delivery.Status.RECEIVED)
+
+        for operation in (
+            lambda: complete_delivery(
+                delivery_id=self.delivery.pk,
+                actor=self.staff_user,
+                description="تلاش برای بستن خارج از موتور گردش",
+            ),
+            lambda: return_delivery(
+                delivery_id=self.delivery.pk,
+                actor=self.staff_user,
+                reason="تلاش برای عودت خارج از موتور گردش",
+            ),
+        ):
+            with self.subTest(operation=operation):
+                with self.assertRaises(ValidationError):
+                    operation()
+
+        self.delivery.refresh_from_db()
+        self.run.refresh_from_db()
+        self.assertEqual(self.delivery.status, Delivery.Status.RECEIVED)
+        self.assertEqual(self.run.status, WorkflowRun.Status.RUNNING)
+        self.assertEqual(self.run.current_delivery_id, self.delivery.pk)
+        self.assertFalse(WorkflowActionLog.objects.filter(workflow_run=self.run).exists())
+
+    def test_active_run_fails_closed_when_current_delivery_is_terminal(self):
+        Delivery.objects.filter(pk=self.delivery.pk).update(
+            status=Delivery.Status.COMPLETED,
+        )
+
+        self.assertFalse(
+            can_user_act_on_workflow_delivery(
+                delivery=self.delivery,
+                actor=self.staff_user,
+            )
+        )
+        self.assertNotIn(
+            self.delivery.pk,
+            workflow_delivery_ids_for_user(self.staff_user),
+        )
+        with self.assertRaises(ValidationError):
+            perform_workflow_action(
+                delivery_id=self.delivery.pk,
+                actor=self.staff_user,
+                action=WorkflowStage.Action.APPROVE,
+            )
+        self.assertFalse(WorkflowActionLog.objects.filter(workflow_run=self.run).exists())
+
+
+    def test_active_member_president_can_receive_and_process_presidential_workflow(self):
+        from django.utils import timezone
+        from apps.members.models import MemberProfile
+        from apps.organizations.appointment_models import (
+            MemberAssociationMembership,
+            OrganizationalAppointment,
+            OrganizationalPosition,
+        )
+        from apps.secretariat.workflow_runtime_views import _require_workflow_staff
+        from apps.secretariat.confidentiality import can_view_confidential_delivery_content
+
+        president_user = User.objects.create_user(
+            username="runtime-member-president",
+            password="Strong-Test-Password-123!",
+        )
+        profile = MemberProfile.objects.create(
+            user=president_user,
+            first_name="رئیس",
+            last_name="آزمایشی",
+            member_type=MemberProfile.MemberType.LAWYER,
+            membership_status=MemberProfile.MembershipStatus.ACTIVE,
+        )
+        member_membership = MemberAssociationMembership.objects.create(
+            member_profile=profile,
+            association=self.association,
+            started_at=timezone.localdate(),
+        )
+        president_position = OrganizationalPosition.objects.create(
+            association=self.association,
+            code="president",
+            title="رئیس کانون",
+            scope=OrganizationalPosition.Scope.ASSOCIATION,
+            max_active_holders=1,
+            allow_members=True,
+            eligible_member_types=[MemberProfile.MemberType.LAWYER],
+            allow_staff=True,
+        )
+        appointment = OrganizationalAppointment.objects.create(
+            association=self.association,
+            position=president_position,
+            member_association_membership=member_membership,
+            started_at=timezone.localdate(),
+        )
+
+        definition = WorkflowDefinition.objects.create(
+            association=self.association,
+            direction=WorkflowDefinition.Direction.OUTGOING,
+            name="گردش ریاست",
+            selection_key="runtime-president-test",
+            is_default=False,
+            created_by=self.admin,
+        )
+        version = WorkflowVersion.objects.create(
+            definition=definition,
+            version_number=1,
+            status=WorkflowVersion.Status.DRAFT,
+            created_by=self.admin,
+            change_note="test president appointment integration",
+        )
+        WorkflowStage.objects.create(
+            version=version,
+            position=1,
+            name="تأیید رئیس کانون",
+            assignee_role=WorkflowStage.AssigneeRole.PRESIDENT,
+            allowed_actions=[WorkflowStage.Action.APPROVE, WorkflowStage.Action.REJECT],
+        )
+        WorkflowStage.objects.create(
+            version=version,
+            position=2,
+            name="بازبینی توسط اقدام‌کننده قبلی",
+            assignee_role=WorkflowStage.AssigneeRole.PREVIOUS_ACTOR,
+            allowed_actions=[WorkflowStage.Action.APPROVE, WorkflowStage.Action.REJECT],
+        )
+        publish_workflow_version(
+            definition_id=definition.pk,
+            version_id=version.pk,
+            actor=self.admin,
+        )
+        letter = Letter.objects.create(
+            association=self.association,
+            direction=Letter.Direction.OUTGOING,
+            status=Letter.Status.REGISTERED,
+            registration_number="RT-PRES-0001",
+            subject="نامه برای تأیید ریاست",
+            body="متن آزمایشی",
+            origin_unit=self.unit,
+            created_by=self.admin,
+            registered_by=self.admin,
+            confidentiality=Letter.Confidentiality.CONFIDENTIAL,
+        )
+        initial = Delivery.objects.create(
+            letter=letter,
+            recipient_unit=self.intake_unit,
+            assigned_by=self.admin,
+        )
+        run = start_letter_workflow_if_configured(
+            letter=letter,
+            actor=self.admin,
+            workflow_key="runtime-president-test",
+            delivery=initial,
+        )
+        president_delivery = run.current_delivery
+
+        self.assertEqual(president_delivery.recipient_user_id, president_user.pk)
+        self.assertIsNone(president_delivery.recipient_unit_id)
+        self.assertTrue(
+            can_user_act_on_workflow_delivery(
+                delivery=president_delivery,
+                actor=president_user,
+            )
+        )
+        self.assertIn(
+            president_delivery.pk,
+            workflow_delivery_ids_for_user(president_user),
+        )
+        self.assertTrue(
+            can_view_confidential_delivery_content(
+                actor=president_user,
+                delivery=president_delivery,
+            )
+        )
+        _require_workflow_staff(president_user)
+
+        previous_actor_run, previous_actor_delivery = perform_workflow_action(
+            delivery_id=president_delivery.pk,
+            actor=president_user,
+            action=WorkflowStage.Action.APPROVE,
+        )
+        self.assertEqual(previous_actor_run.status, WorkflowRun.Status.RUNNING)
+        self.assertEqual(previous_actor_delivery.recipient_user_id, president_user.pk)
+        self.assertIn(
+            previous_actor_delivery.pk,
+            workflow_delivery_ids_for_user(president_user),
+        )
+        self.assertTrue(
+            can_user_act_on_workflow_delivery(
+                delivery=previous_actor_delivery,
+                actor=president_user,
+            )
+        )
+        _require_workflow_staff(president_user)
+
+        # Ending the presidency must remove the leadership privilege, but the
+        # explicit Previous Actor task remains available while professional
+        # membership is still active.
+        appointment.ended_at = timezone.localdate()
+        appointment.save()
+        self.assertFalse(
+            has_workflow_leadership_role(
+                president_user,
+                association_id=self.association.pk,
+                role_codes=(WorkflowStage.AssigneeRole.PRESIDENT,),
+            )
+        )
+        self.assertIn(
+            previous_actor_delivery.pk,
+            workflow_delivery_ids_for_user(president_user),
+        )
+        _require_workflow_staff(president_user)
+        self.assertTrue(
+            can_user_act_on_workflow_delivery(
+                delivery=previous_actor_delivery,
+                actor=president_user,
+            )
+        )
+
+        completed_run, completed_delivery = perform_workflow_action(
+            delivery_id=previous_actor_delivery.pk,
+            actor=president_user,
+            action=WorkflowStage.Action.APPROVE,
+        )
+        self.assertEqual(completed_run.status, WorkflowRun.Status.COMPLETED)
+        self.assertEqual(completed_delivery.status, Delivery.Status.COMPLETED)
+        with self.assertRaises(PermissionDenied):
+            _require_workflow_staff(president_user)

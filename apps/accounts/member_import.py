@@ -45,6 +45,7 @@ MEMBERSHIP_HEADER_NAMES = {
     "membershipid", "memberid", "barassociationnumber", "lawyernumber",
     "شمارهعضویت", "شمارهپروانه", "شمارهپروانهوکالت", "شمارهوکالت",
     "شمارهعضو",
+"licensenumber",
 }
 CASE_NUMBER_HEADER_NAMES = {
     "casenumber", "caseno", "caseid", "filenumber", "fileno",

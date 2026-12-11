@@ -1,14 +1,27 @@
 from __future__ import annotations
-
+from .services import update_letter_content
 from tempfile import TemporaryDirectory
-
+from .sms_outbox_models import OnlineRequestTrackingSMSOutbox
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.storage import FileSystemStorage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
+from django.urls import reverse
+from unittest.mock import patch
+from datetime import timedelta
+from django.utils import timezone
 
+from apps.secretariat.online_request_sms_services import (
+    enqueue_online_request_tracking_sms,
+)
+
+from apps.secretariat.tasks import (
+    dispatch_pending_online_request_tracking_sms,
+)
+from apps.accounts.sms_backends import GhasedakRejectedError
+from apps.secretariat.tasks import send_online_request_tracking_sms
 from apps.members.models import MemberProfile
 from apps.organizations.models import Association, OrganizationalUnit, StaffMembership, UnitAssignment
 
@@ -132,6 +145,72 @@ class OnlineRequestWorkflowTests(TestCase):
             receptionist=cls.staff_user,
         )
 
+    def test_online_request_letter_cannot_be_edited_by_secretariat(self) :
+        online_request = self.create_request()
+
+        start_online_request_review(
+            request_id = online_request.pk,
+            actor = self.staff_user,
+        )
+
+        _, letter = register_online_request(
+            request_id = online_request.pk,
+            actor = self.staff_user,
+        )
+
+        delivery = letter.deliveries.get(
+            recipient_unit = self.secretariat_unit
+        )
+
+        original_subject = letter.subject
+        original_body = letter.body
+
+        with self.assertRaises(ValidationError) :
+            update_letter_content(
+                delivery_id = delivery.pk,
+                actor = self.staff_user,
+                subject = "موضوع دستکاری‌شده",
+                body = "<p>متن دستکاری‌شده</p>",
+            )
+
+        letter.refresh_from_db()
+
+        self.assertEqual(letter.subject, original_subject)
+        self.assertEqual(letter.body, original_body)
+        
+    def test_registering_request_does_not_create_another_tracking_sms(self) :
+        online_request = self.create_request()
+
+        outbox_before = OnlineRequestTrackingSMSOutbox.objects.get(
+            online_request = online_request,
+        )
+
+        start_online_request_review(
+            request_id = online_request.pk,
+            actor = self.staff_user,
+        )
+
+        register_online_request(
+            request_id = online_request.pk,
+            actor = self.staff_user,
+        )
+
+        outbox_after = OnlineRequestTrackingSMSOutbox.objects.get(
+            online_request = online_request,
+        )
+
+        self.assertEqual(outbox_before.pk, outbox_after.pk)
+        self.assertEqual(
+            OnlineRequestTrackingSMSOutbox.objects.filter(
+                online_request = online_request,
+            ).count(),
+            1,
+        )
+        self.assertEqual(
+            outbox_after.tracking_code,
+            online_request.reference_code,
+        )
+
     def create_request(self, *, files=None):
         return submit_online_request(
             member_profile=self.member_profile,
@@ -147,6 +226,17 @@ class OnlineRequestWorkflowTests(TestCase):
         self.assertEqual(online_request.status, OnlineRequest.Status.SUBMITTED)
         self.assertTrue(online_request.events.filter(event_type="submitted").exists())
         self.assertEqual(online_request.member_profile_id, self.member_profile.pk)
+        outbox = OnlineRequestTrackingSMSOutbox.objects.get(
+            online_request=online_request,
+        )
+
+        self.assertEqual(outbox.tracking_code, online_request.reference_code)
+        self.assertEqual(outbox.destination_mobile, "09121112233")
+        self.assertEqual(
+            outbox.status,
+            OnlineRequestTrackingSMSOutbox.Status.PENDING,
+        )
+        self.assertEqual(outbox.attempt_count, 0)
 
     def test_tracking_code_is_immutable_after_creation(self):
         online_request = self.create_request()
@@ -170,20 +260,57 @@ class OnlineRequestWorkflowTests(TestCase):
                 files=[],
             )
 
+    def test_online_request_registration_numbers_are_generated_and_unique(self) :
+        first_request = self.create_request()
+        start_online_request_review(
+            request_id = first_request.pk,
+            actor = self.staff_user,
+        )
+        _, first_letter = register_online_request(
+            request_id = first_request.pk,
+            actor = self.staff_user,
+        )
+
+        second_request = self.create_request()
+        start_online_request_review(
+            request_id = second_request.pk,
+            actor = self.staff_user,
+        )
+        _, second_letter = register_online_request(
+            request_id = second_request.pk,
+            actor = self.staff_user,
+        )
+
+        self.assertTrue(first_letter.registration_number)
+        self.assertTrue(second_letter.registration_number)
+
+        self.assertNotEqual(
+            first_letter.registration_number_normalized,
+            second_letter.registration_number_normalized,
+        )
+
     def test_office_staff_can_review_and_convert_request_to_incoming_letter(self):
         online_request = self.create_request()
         start_online_request_review(request_id=online_request.pk, actor=self.staff_user)
         registered, letter = register_online_request(
             request_id=online_request.pk,
             actor=self.staff_user,
-            registration_number="TEST-1405-0001",
         )
+        self.assertTrue(letter.registration_number)
+        self.assertTrue(letter.registration_number_normalized)
         self.assertEqual(registered.status, OnlineRequest.Status.REGISTERED)
         self.assertEqual(registered.registered_letter_id, letter.pk)
         self.assertEqual(letter.direction, "incoming")
         self.assertEqual(letter.status, "registered")
         self.assertEqual(letter.sender_reference_number, online_request.reference_code)
         self.assertTrue(letter.deliveries.filter(recipient_unit=self.secretariat_unit).exists())
+        self.client.force_login(self.staff_user)
+        detail_response = self.client.get(
+            reverse("secretariat:letter_detail", args=[letter.pk])
+        )
+        self.assertEqual(detail_response.status_code, 200)
+        self.assertContains(detail_response, "تاریخچه ارجاع و تحویل")
+        self.assertNotContains(detail_response, "عملیات مجاز")
 
     def test_request_cannot_be_registered_twice(self):
         online_request = self.create_request()
@@ -191,13 +318,11 @@ class OnlineRequestWorkflowTests(TestCase):
         register_online_request(
             request_id=online_request.pk,
             actor=self.staff_user,
-            registration_number="TEST-1405-0002",
         )
         with self.assertRaises(ValidationError):
             register_online_request(
                 request_id=online_request.pk,
                 actor=self.staff_user,
-                registration_number="TEST-1405-0003",
             )
 
     def test_staff_without_secretariat_assignment_cannot_review(self):
@@ -209,6 +334,99 @@ class OnlineRequestWorkflowTests(TestCase):
         online_request = self.create_request()
         with self.assertRaises(PermissionDenied):
             start_online_request_review(request_id=online_request.pk, actor=other_staff)
+
+    def test_rejection_sms_outbox_is_created_and_dispatched_after_commit(self):
+        from unittest.mock import patch
+        from .rejection_sms_outbox_models import OnlineRequestRejectionSMSOutbox
+
+        online_request = self.create_request()
+        start_online_request_review(request_id=online_request.pk, actor=self.staff_user)
+        with patch("apps.secretariat.online_request_rejection_sms_services.enqueue_online_request_rejection_sms") as enqueue:
+            with self.captureOnCommitCallbacks(execute=True):
+                rejected = reject_online_request(
+                    request_id=online_request.pk,
+                    actor=self.staff_user,
+                    reason="مدرک لازم پیوست نشده است.",
+                )
+        outbox = OnlineRequestRejectionSMSOutbox.objects.get(online_request=rejected)
+        self.assertEqual(rejected.status, OnlineRequest.Status.REJECTED)
+        self.assertEqual(outbox.status, OnlineRequestRejectionSMSOutbox.Status.PENDING)
+        self.assertEqual(outbox.reason_excerpt, "مدرک لازم پیوست نشده است.")
+        self.assertEqual(outbox.destination_mobile, "09121112233")
+        enqueue.assert_called_once_with(outbox.pk)
+
+    def test_rejection_sms_task_marks_sent_and_does_not_send_twice(self):
+        from unittest.mock import patch
+        from .rejection_sms_outbox_models import OnlineRequestRejectionSMSOutbox
+        from .tasks import send_online_request_rejection_sms
+
+        online_request = self.create_request()
+        start_online_request_review(request_id=online_request.pk, actor=self.staff_user)
+        rejected = reject_online_request(
+            request_id=online_request.pk,
+            actor=self.staff_user,
+            reason="مدرک لازم پیوست نشده است.",
+        )
+        outbox = OnlineRequestRejectionSMSOutbox.objects.get(online_request=rejected)
+        with patch("apps.accounts.sms_backends.send_ghasedak_rejection_sms", return_value={"message_id": "provider-123"}) as sender:
+            self.assertEqual(send_online_request_rejection_sms.run(outbox.pk), "sent")
+            self.assertEqual(send_online_request_rejection_sms.run(outbox.pk), "skipped")
+        outbox.refresh_from_db()
+        self.assertEqual(outbox.status, OnlineRequestRejectionSMSOutbox.Status.SENT)
+        self.assertEqual(outbox.provider_message_id, "provider-123")
+        self.assertEqual(sender.call_count, 1)
+        self.assertEqual(rejected.__class__.objects.get(pk=rejected.pk).status, OnlineRequest.Status.REJECTED)
+
+    def test_rejection_sms_ambiguous_provider_result_is_not_automatically_retried(self):
+        from unittest.mock import patch
+        from .rejection_sms_outbox_models import OnlineRequestRejectionSMSOutbox
+        from .tasks import send_online_request_rejection_sms, dispatch_pending_online_request_rejection_sms
+
+        online_request = self.create_request()
+        start_online_request_review(request_id=online_request.pk, actor=self.staff_user)
+        rejected = reject_online_request(
+            request_id=online_request.pk,
+            actor=self.staff_user,
+            reason="مدرک لازم پیوست نشده است.",
+        )
+        outbox = OnlineRequestRejectionSMSOutbox.objects.get(online_request=rejected)
+        with patch("apps.accounts.sms_backends.send_ghasedak_rejection_sms", side_effect=RuntimeError("network timeout")):
+            self.assertEqual(send_online_request_rejection_sms.run(outbox.pk), "unknown")
+        outbox.refresh_from_db()
+        self.assertEqual(outbox.status, OnlineRequestRejectionSMSOutbox.Status.UNKNOWN)
+        self.assertEqual(dispatch_pending_online_request_rejection_sms.run()["checked"], 0)
+        rejected.refresh_from_db()
+        self.assertEqual(rejected.status, OnlineRequest.Status.REJECTED)
+
+    def test_failed_rejection_sms_can_be_retried_once_by_staff(self):
+        from unittest.mock import patch
+        from .rejection_sms_outbox_models import OnlineRequestRejectionSMSOutbox
+        from .online_request_rejection_sms_services import retry_online_request_rejection_sms
+
+        online_request = self.create_request()
+        start_online_request_review(request_id=online_request.pk, actor=self.staff_user)
+        rejected = reject_online_request(
+            request_id=online_request.pk,
+            actor=self.staff_user,
+            reason="مدرک لازم پیوست نشده است.",
+        )
+        outbox = OnlineRequestRejectionSMSOutbox.objects.get(online_request=rejected)
+        OnlineRequestRejectionSMSOutbox.objects.filter(pk=outbox.pk).update(
+            status=OnlineRequestRejectionSMSOutbox.Status.FAILED,
+            last_error="provider rejected",
+        )
+        with patch("apps.secretariat.online_request_rejection_sms_services.enqueue_online_request_rejection_sms") as enqueue:
+            with self.captureOnCommitCallbacks(execute=True):
+                retried = retry_online_request_rejection_sms(
+                    online_request_id=rejected.pk,
+                    actor=self.staff_user,
+                )
+        outbox.refresh_from_db()
+        self.assertEqual(retried.pk, outbox.pk)
+        self.assertEqual(outbox.status, OnlineRequestRejectionSMSOutbox.Status.PENDING)
+        self.assertEqual(outbox.last_retried_by_id, self.staff_user.pk)
+        self.assertIsNotNone(outbox.last_retried_at)
+        enqueue.assert_called_once_with(outbox.pk)
 
     def test_request_can_be_rejected_with_reason(self):
         online_request = self.create_request()
@@ -240,3 +458,171 @@ class OnlineRequestWorkflowTests(TestCase):
                 self.assertTrue(attachment.file.storage.exists(attachment.file.name))
             finally:
                 file_field.storage = original_storage
+
+    def _create_pending_tracking_outbox(self) :
+        online_request = self.create_request()
+
+        outbox, _ = OnlineRequestTrackingSMSOutbox.objects.get_or_create(
+            online_request = online_request,
+            defaults = {
+                "destination_mobile" : "09121112233",
+                "tracking_code" : online_request.reference_code,
+            },
+        )
+
+        outbox.destination_mobile = "09121112233"
+        outbox.tracking_code = online_request.reference_code
+        outbox.status = OnlineRequestTrackingSMSOutbox.Status.PENDING
+        outbox.attempt_count = 0
+        outbox.save()
+
+        return outbox
+
+    @patch("apps.secretariat.tasks.send_online_request_tracking_sms.apply_async")
+    def test_dispatcher_requeues_stale_pending_outbox(self, mock_apply_async) :
+        outbox = self._create_pending_tracking_outbox()
+
+        outbox.last_enqueued_at = timezone.now() - timedelta(minutes = 6)
+        outbox.save(update_fields = ["last_enqueued_at"])
+
+        result = dispatch_pending_online_request_tracking_sms.run()
+
+        outbox.refresh_from_db()
+
+        self.assertEqual(result["checked"], 1)
+        self.assertEqual(result["enqueued"], 1)
+        self.assertIsNotNone(outbox.last_enqueued_at)
+        mock_apply_async.assert_called_once_with(
+            args = [outbox.pk],
+            retry = True,
+        )
+
+    @patch("apps.secretariat.tasks.send_online_request_tracking_sms.apply_async")
+    def test_pending_outbox_is_not_enqueued_repeatedly_within_cooldown(
+            self,
+            mock_apply_async,
+    ) :
+        outbox = self._create_pending_tracking_outbox()
+
+        first_result = enqueue_online_request_tracking_sms(outbox.pk)
+        second_result = enqueue_online_request_tracking_sms(outbox.pk)
+
+        self.assertTrue(first_result)
+        self.assertFalse(second_result)
+
+        mock_apply_async.assert_called_once_with(
+            args = [outbox.pk],
+            retry = True,
+        )
+
+    @patch("apps.accounts.sms_backends.send_ghasedak_tracking_sms")
+    def test_tracking_sms_is_sent_only_once(self, mock_send) :
+        outbox = self._create_pending_tracking_outbox()
+
+        mock_send.return_value = {"message_id" : "123456"}
+
+        first_result = send_online_request_tracking_sms.run(outbox.pk)
+        second_result = send_online_request_tracking_sms.run(outbox.pk)
+
+        outbox.refresh_from_db()
+
+        self.assertEqual(first_result, "sent")
+        self.assertEqual(second_result, "skipped")
+        self.assertEqual(outbox.status, OnlineRequestTrackingSMSOutbox.Status.SENT)
+        self.assertEqual(outbox.attempt_count, 1)
+        self.assertEqual(outbox.provider_message_id, "123456")
+
+        mock_send.assert_called_once_with(
+            mobile = "09121112233",
+            tracking_code = outbox.tracking_code,
+            member_type = "lawyer",
+        )
+    @patch("apps.accounts.sms_backends.urlopen")
+    def test_trainee_tracking_sms_uses_trainee_salutation(self, mock_urlopen):
+        import os
+        from urllib.parse import parse_qs
+        from django.test import override_settings
+
+        outbox = self._create_pending_tracking_outbox()
+
+        # تبدیل عضو آزمایشی از وکیل به کارآموز
+        profile = outbox.online_request.member_profile
+        profile.member_type = "trainee"
+        profile.save(update_fields=["member_type"])
+
+        # شبیه‌سازی پاسخ موفق قاصدک
+        mock_response = mock_urlopen.return_value.__enter__.return_value
+        mock_response.status = 200
+        mock_response.read.return_value = (
+            b'{"result":"success","messageids":"987654","message":"OK"}'
+        )
+        # جلوگیری از ارسال پیامک واقعی
+        with override_settings(SMS_DELIVERY_MODE="ghasedak", GHASEDAK_API_KEY="test-api-key"):
+            with patch.dict(
+                os.environ,
+                {"GHASEDAK_SENDER_NUMBER": "1000"},
+            ):
+                result = send_online_request_tracking_sms.run(outbox.pk)
+
+        outbox.refresh_from_db()
+
+        self.assertEqual(result, "sent")
+        self.assertEqual(
+            outbox.status,
+            OnlineRequestTrackingSMSOutbox.Status.SENT,
+        )
+        self.assertEqual(outbox.provider_message_id, "987654")
+        self.assertEqual(outbox.attempt_count, 1)
+
+        # بررسی متن واقعی ساخته‌شده توسط SMS Backend
+        request = mock_urlopen.call_args.args[0]
+        payload = parse_qs(request.data.decode("utf-8"))
+        message = payload["message"][0]
+
+        self.assertTrue(
+            message.startswith(
+                "کارآموز محترم، درخواست شما در سامانه ابلاغ "
+                "کانون وکلای دادگستری همدان ثبت شد."
+            )
+        )
+        self.assertIn(
+            f"کد پیگیری: {outbox.tracking_code}",
+            message,
+        )
+        self.assertIn(
+            "برای پیگیری درخواست، این کد را نزد خود نگه دارید.",
+            message,
+        )
+        self.assertTrue(message.endswith("لغو11"))
+
+        mock_urlopen.assert_called_once()
+    @patch("apps.accounts.sms_backends.send_ghasedak_tracking_sms")
+    def test_rejected_tracking_sms_is_marked_failed(self, mock_send) :
+        outbox = self._create_pending_tracking_outbox()
+
+        mock_send.side_effect = GhasedakRejectedError("Rejected")
+
+        result = send_online_request_tracking_sms.run(outbox.pk)
+
+        outbox.refresh_from_db()
+
+        self.assertEqual(result, "failed")
+        self.assertEqual(outbox.status, OnlineRequestTrackingSMSOutbox.Status.FAILED)
+        self.assertEqual(outbox.attempt_count, 1)
+        mock_send.assert_called_once()
+
+    @patch("apps.accounts.sms_backends.send_ghasedak_tracking_sms")
+    def test_ambiguous_tracking_sms_is_marked_unknown(self, mock_send) :
+        outbox = self._create_pending_tracking_outbox()
+
+        mock_send.side_effect = RuntimeError("Connection failed")
+
+        result = send_online_request_tracking_sms.run(outbox.pk)
+
+        outbox.refresh_from_db()
+
+        self.assertEqual(result, "unknown:RuntimeError")
+        self.assertEqual(outbox.status, OnlineRequestTrackingSMSOutbox.Status.UNKNOWN)
+        self.assertEqual(outbox.attempt_count, 1)
+        mock_send.assert_called_once()
+

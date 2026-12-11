@@ -1,4 +1,4 @@
-{% load static secretariat_notifications %}
+{% load static secretariat_notifications staff_delivery_notifications %}
 <!doctype html>
 <html lang="fa" dir="rtl" data-theme="light">
 <head>
@@ -31,6 +31,18 @@
     <link rel="stylesheet"
           href="https://cdn.jsdelivr.net/npm/@majidh1/jalalidatepicker@1.0.0/dist/jalalidatepicker.min.css">
     <link href="{% static 'secretariat/css/jalali-datepicker.css' %}" rel="stylesheet">
+
+    <link rel="manifest" href="/pwa/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="{% static 'secretariat/pwa/icons/icon-192-v2.png' %}">
+    <link rel="stylesheet" href="{% static 'secretariat/pwa/pwa.css' %}?v=2">
+    <meta name="csrf-token" content="{{ csrf_token }}">
+    <link rel="icon" type="image/png" sizes="192x192" href="{% static 'secretariat/pwa/icons/icon-192-v5.png' %}">
+    <link rel="apple-touch-icon" sizes="192x192" href="{% static 'secretariat/pwa/icons/icon-192-v5.png' %}">
+
+    {% if request.user.is_authenticated %}
+    <!-- HMB_IN_APP_TOAST_V1_CSS -->
+    <link rel="stylesheet" href="{% static 'secretariat/pwa/in-app-toast.css' %}?v=in-app-toast-v2">
+    {% endif %}
 </head>
 <body class="secretariat-app">
 <a class="skip-link" href="#main-content">رفتن به محتوای اصلی</a>
@@ -70,14 +82,15 @@
                 <span class="sidebar-link-icon" aria-hidden="true">↻</span>
                 <span>وظایف گردش کار</span>
             </a>
-{% if request.user|has_active_unit_assignment %}
-            <a class="sidebar-link {% if request.resolver_match.url_name == 'inbox' or request.resolver_match.url_name == 'delivery_detail' or request.resolver_match.url_name == 'letter_detail' %}active{% endif %}"
+{% if request.user|has_active_unit_assignment or request.user|can_access_online_requests %}
+            <a class="sidebar-link {% if request.resolver_match.url_name == 'inbox' or request.resolver_match.url_name == 'delivery_detail' or request.resolver_match.url_name == 'letter_detail' or request.resolver_match.url_name == 'online_request_list' or request.resolver_match.url_name == 'online_request_detail' or request.resolver_match.url_name == 'online_request_dashboard' or request.resolver_match.url_name == 'online_request_notifications' %}active{% endif %}"
                href="{% url 'secretariat:inbox' %}"
-               {% if request.resolver_match.url_name == 'inbox' or request.resolver_match.url_name == 'delivery_detail' or request.resolver_match.url_name == 'letter_detail' %}aria-current="page"{% endif %}>
+               {% if request.resolver_match.url_name == 'inbox' or request.resolver_match.url_name == 'delivery_detail' or request.resolver_match.url_name == 'letter_detail' or request.resolver_match.url_name == 'online_request_list' or request.resolver_match.url_name == 'online_request_detail' or request.resolver_match.url_name == 'online_request_dashboard' or request.resolver_match.url_name == 'online_request_notifications' %}aria-current="page"{% endif %}>
                 <span class="sidebar-link-icon" aria-hidden="true">▤</span>
-                <span>کارتابل نامه‌ها</span>
+                <span>کارتابل مکاتبات</span>
             </a>
-
+{% endif %}
+{% if request.user|has_active_unit_assignment %}
             <span class="sidebar-section-label">دفتر ثبت مکاتبات</span>
             <a class="sidebar-link {% if request.resolver_match.url_name == 'incoming_letters' %}active{% endif %}"
                href="{% url 'secretariat:incoming_letters' %}"
@@ -90,14 +103,6 @@
                {% if request.resolver_match.url_name == 'outgoing_letters' or request.resolver_match.url_name == 'letter_dispatch' %}aria-current="page"{% endif %}>
                 <span class="sidebar-link-icon" aria-hidden="true">↗</span>
                 <span>دفتر نامه‌های صادره</span>
-            </a>
-{% endif %}
-{% if request.user|can_access_online_requests %}
-            <a class="sidebar-link {% if request.resolver_match.url_name == 'online_request_list' or request.resolver_match.url_name == 'online_request_detail' %}active{% endif %}"
-               href="{% url 'secretariat:online_request_list' %}"
-               {% if request.resolver_match.url_name == 'online_request_list' or request.resolver_match.url_name == 'online_request_detail' %}aria-current="page"{% endif %}>
-                <span class="sidebar-link-icon" aria-hidden="true">✉</span>
-                <span>درخواست‌های وکلا</span>
             </a>
 {% endif %}
 
@@ -162,6 +167,24 @@
                     </div>
                 </div>
                 <div class="topbar-actions">
+                    <!-- HMB_STAFF_DELIVERY_BELL_V1 -->
+                    {% staff_delivery_notification_summary request.user as staff_delivery_summary %}
+                    <div class="dropdown secretariat-notification-menu">
+                        <button class="secretariat-notification-trigger" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="اعلان‌های گردش نامه کارکنان" title="اعلان‌های گردش نامه کارکنان">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
+                            {% if staff_delivery_summary.unread_count %}<span class="secretariat-notification-badge">{{ staff_delivery_summary.unread_count }}</span>{% endif %}
+                        </button>
+                        <div class="dropdown-menu dropdown-menu-end secretariat-notification-dropdown">
+                            <div class="secretariat-notification-dropdown-head"><strong>اعلان‌های کارتابل</strong><a href="{% url 'secretariat:staff_delivery_notifications' %}">مشاهده همه</a></div>
+                            {% for notification in staff_delivery_summary.items %}
+                                <a class="secretariat-notification-dropdown-item {% if not notification.is_read %}is-unread{% endif %}" href="{% url 'secretariat:staff_delivery_notification_open' notification.pk %}">
+                                    <span class="secretariat-notification-dropdown-copy"><strong>{{ notification.title }}</strong>{% if notification.message %}<span>{{ notification.message }}</span>{% endif %}<small>{{ notification.created_at|date:"Y/m/d - H:i" }}</small></span>
+                                </a>
+                            {% empty %}<div class="secretariat-notification-dropdown-empty">اعلان جدیدی ندارید.</div>{% endfor %}
+                            <div class="secretariat-notification-dropdown-foot"><a href="{% url 'secretariat:staff_delivery_notifications' %}">ورود به مرکز اعلان‌های کارتابل</a></div>
+                        </div>
+                    </div>
+
                     {% if request.user|can_access_online_requests %}
                     <div class="dropdown secretariat-notification-menu">
                         <button class="secretariat-notification-trigger" type="button" data-bs-toggle="dropdown"
@@ -245,5 +268,21 @@
 {% block extra_js %}{% endblock %}
 <script src="https://cdn.jsdelivr.net/npm/@majidh1/jalalidatepicker@1.0.0/dist/jalalidatepicker.min.js"></script>
 <script src="{% static 'secretariat/js/jalali-datepicker-init.js' %}" defer></script>
+
+<!-- HMB_PWA_WIDGET_V1 -->
+<div class="pwa-controls" data-pwa-controls data-authenticated="{% if request.user.is_authenticated %}1{% else %}0{% endif %}" data-user-key="{{ request.user.pk }}" hidden>
+    <button type="button" data-pwa-install hidden>نصب سامانه</button>
+    <button type="button" data-pwa-enable hidden>فعال‌سازی اعلان‌ها</button>
+    <button type="button" data-pwa-disable hidden>غیرفعال‌سازی اعلان‌ها</button>
+    <small data-pwa-status role="status" aria-live="polite"></small>
+</div>
+<script src="{% static 'secretariat/pwa/pwa.js' %}?v=4" defer></script>
+
+{% if request.user.is_authenticated %}
+<!-- HMB_IN_APP_TOAST_V1_JS -->
+<script src="{% static 'secretariat/pwa/in-app-toast.js' %}?v=in-app-toast-v2" defer></script>
+{% endif %}
 </body>
 </html>
+
+<!-- HMB_PWA_UX_ICON_V2 -->

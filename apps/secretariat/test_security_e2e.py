@@ -545,6 +545,7 @@ class MemberNoticeSecurityBoundaryTests(TestCase):
         with TemporaryDirectory() as storage_dir:
             file_field.storage = FileSystemStorage(location=storage_dir, base_url=None)
             try:
+                response = None
                 attachment = LetterAttachment.objects.create(
                     letter=delivery.letter,
                     file=SimpleUploadedFile(
@@ -577,8 +578,27 @@ class MemberNoticeSecurityBoundaryTests(TestCase):
                         metadata__attachment_id=attachment.pk,
                     ).exists()
                 )
-                response.close()
-            finally:
+
+
+
+
+            finally :
+
+                if response is not None :
+
+                    for closer in getattr(response, "_resource_closers", ()) :
+
+                        try :
+
+                            closer()
+
+                        except Exception :
+
+                            pass
+
+                    if hasattr(response, "_resource_closers") :
+                        response._resource_closers.clear()
+
                 file_field.storage = original_storage
 
     def test_member_attachment_download_is_post_only(self):

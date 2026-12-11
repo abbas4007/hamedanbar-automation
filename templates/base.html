@@ -44,6 +44,18 @@
     }
 </style>
   {% block extra_head %}{% endblock %}
+
+  <link rel="manifest" href="/pwa/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="{% static 'secretariat/pwa/icons/icon-192-v2.png' %}">
+  <link rel="stylesheet" href="{% static 'secretariat/pwa/pwa.css' %}?v=2">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+    <link rel="icon" type="image/png" sizes="192x192" href="{% static 'secretariat/pwa/icons/icon-192-v5.png' %}">
+    <link rel="apple-touch-icon" sizes="192x192" href="{% static 'secretariat/pwa/icons/icon-192-v5.png' %}">
+
+    {% if request.user.is_authenticated %}
+    <!-- HMB_IN_APP_TOAST_V1_CSS -->
+    <link rel="stylesheet" href="{% static 'secretariat/pwa/in-app-toast.css' %}?v=in-app-toast-v2">
+    {% endif %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
   {% block content %}{% endblock %}
@@ -56,5 +68,21 @@
   </footer>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   {% block extra_js %}{% endblock %}
+
+<!-- HMB_PWA_WIDGET_V1 -->
+<div class="pwa-controls" data-pwa-controls data-authenticated="{% if request.user.is_authenticated %}1{% else %}0{% endif %}" data-user-key="{{ request.user.pk }}" hidden>
+    <button type="button" data-pwa-install hidden>نصب سامانه</button>
+    <button type="button" data-pwa-enable hidden>فعال‌سازی اعلان‌ها</button>
+    <button type="button" data-pwa-disable hidden>غیرفعال‌سازی اعلان‌ها</button>
+    <small data-pwa-status role="status" aria-live="polite"></small>
+</div>
+<script src="{% static 'secretariat/pwa/pwa.js' %}?v=4" defer></script>
+
+{% if request.user.is_authenticated %}
+<!-- HMB_IN_APP_TOAST_V1_JS -->
+<script src="{% static 'secretariat/pwa/in-app-toast.js' %}?v=in-app-toast-v2" defer></script>
+{% endif %}
 </body>
 </html>
+
+<!-- HMB_PWA_UX_ICON_V2 -->

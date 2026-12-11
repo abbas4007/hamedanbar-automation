@@ -6,7 +6,7 @@ from pathlib import Path
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Q
 from django.utils import timezone
 import jdatetime
@@ -222,6 +222,19 @@ class OnlineRequest(models.Model) :
         db_index = True,
         verbose_name = "زمان آخرین تخصیص",
     )
+    current_unit = models.ForeignKey(
+        OrganizationalUnit,
+        on_delete = models.PROTECT,
+        null = True,
+        blank = True,
+        related_name = "routed_online_requests",
+        verbose_name = "واحد در حال رسیدگی",
+    )
+    current_unit_assigned_at = models.DateTimeField(
+        null = True,
+        blank = True,
+        verbose_name = "زمان ارجاع به واحد",
+    )
     request_type = models.CharField(
         max_length = 32,
         choices = RequestType.choices,
@@ -278,6 +291,11 @@ class OnlineRequest(models.Model) :
         indexes = [
             models.Index(fields = ("association", "status", "submitted_at"), name = "onreq_assoc_status_idx"),
             models.Index(fields = ("member_profile", "status", "submitted_at"), name = "onreq_member_status_idx"),
+            # Association-wide queue and individual receptionist queue both
+            # sort by the request submission time.
+            models.Index(fields = ("association", "-submitted_at", "-id"), name = "onreq_assoc_recent_idx"),
+            models.Index(fields = ("assigned_to", "association", "-submitted_at", "-id"), name = "onreq_assign_recent_idx"),
+            models.Index(fields = ("current_unit", "status", "-submitted_at"), name = "onreq_unit_status_idx"),
         ]
         constraints = [
             models.CheckConstraint(
@@ -294,12 +312,33 @@ class OnlineRequest(models.Model) :
                 ),
                 name = "onreq_assignment_pair_chk",
             ),
+            models.CheckConstraint(
+                condition = (
+                    Q(current_unit__isnull = True, current_unit_assigned_at__isnull = True)
+                    | Q(
+                        current_unit__isnull = False,
+                        current_unit_assigned_at__isnull = False,
+                        assigned_to__isnull = True,
+                        assigned_at__isnull = True,
+                    )
+                ),
+                name = "onreq_unit_assignment_pair_chk",
+            ),
         ]
 
     def clean(self) :
         super().clean()
         if self.member_profile_id and not self.member_profile.user_id :
             raise ValidationError({"member_profile" : "پرونده وکیل به حساب کاربری متصل نیست."})
+        if self.current_unit_id:
+            if self.current_unit.association_id != self.association_id:
+                raise ValidationError({"current_unit": "واحد مقصد باید متعلق به همین کانون باشد."})
+            if not self.current_unit.is_active or not self.current_unit.is_routable:
+                raise ValidationError({"current_unit": "واحد مقصد باید فعال و قابل ارجاع باشد."})
+        if bool(self.current_unit_id) != bool(self.current_unit_assigned_at):
+            raise ValidationError({"current_unit": "واحد مقصد و زمان ارجاع باید هم‌زمان ثبت شوند."})
+        if self.current_unit_id and (self.assigned_to_id or self.assigned_at):
+            raise ValidationError({"assigned_to": "درخواست ارجاع‌شده به واحد نباید هم‌زمان در صف مسئول پذیرش باشد."})
         if self.registered_letter_id :
             if self.registered_letter.association_id != self.association_id :
                 raise ValidationError({"registered_letter" : "نامه ثبت‌شده متعلق به کانون دیگری است."})
@@ -387,6 +426,7 @@ class OnlineRequestEvent(models.Model) :
         ASSIGNMENT_PENDING = "assignment_pending", "در انتظار تعیین مسئول پذیرش"
         ASSIGNED = "assigned", "تخصیص به مسئول پذیرش"
         REASSIGNED = "reassigned", "تغییر مسئول پذیرش"
+        ROUTED = "routed", "ارجاع به واحد سازمانی"
 
     online_request = models.ForeignKey(
         OnlineRequest,
@@ -414,6 +454,8 @@ class OnlineRequestEvent(models.Model) :
         ordering = ("occurred_at", "pk")
         indexes = [
             models.Index(fields = ("online_request", "occurred_at"), name = "onreq_event_req_time_idx"),
+            # Supports assignment-pending checks by request and event type.
+            models.Index(fields = ("online_request", "event_type"), name = "onreq_evt_req_type_idx"),
         ]
 
     def save(self, *args, **kwargs) :
@@ -477,14 +519,14 @@ class OnlineRequestReceptionSetting(models.Model) :
                 "receptionist" : "حساب کارمند انتخاب‌شده فعال نیست."
             })
 
-        has_secretariat_assignment = UnitAssignment.objects.filter(
-            membership__user_id = self.receptionist_id,
-            membership__association_id = self.association_id,
-            membership__status = StaffMembership.Status.ACTIVE,
-            unit__association_id = self.association_id,
-            unit__code__iexact = "secretariat",
-            is_active = True,
-        ).exists()
+        from .access import active_online_request_reception_assignments
+
+        has_secretariat_assignment = (
+            active_online_request_reception_assignments(
+                self.receptionist,
+                association_id=self.association_id,
+            ).exists()
+        )
 
         if not has_secretariat_assignment :
             raise ValidationError({
@@ -494,9 +536,60 @@ class OnlineRequestReceptionSetting(models.Model) :
                 )
             })
 
-    def save(self, *args, **kwargs) :
+    def save(self, *args, **kwargs):
+        is_new = self.pk is None
+        previous_values = None
+        if not is_new:
+            previous_values = (
+                type(self).objects.filter(pk=self.pk)
+                .values("association_id", "receptionist_id")
+                .first()
+            )
+
         self.full_clean()
-        return super().save(*args, **kwargs)
+        result = super().save(*args, **kwargs)
+
+        changed_assignment = (
+            is_new
+            or previous_values is None
+            or previous_values["association_id"] != self.association_id
+            or previous_values["receptionist_id"] != self.receptionist_id
+        )
+        if changed_assignment:
+            association_ids = {self.association_id}
+            if previous_values is not None:
+                association_ids.add(previous_values["association_id"])
+            actor = self.updated_by if self.updated_by_id else None
+
+            def synchronize_open_requests():
+                from .online_request_assignment_services import (
+                    sync_open_online_requests_for_association,
+                )
+                for association_id in sorted(association_ids):
+                    sync_open_online_requests_for_association(
+                        association_id,
+                        actor=actor,
+                    )
+
+            transaction.on_commit(synchronize_open_requests)
+
+        return result
+
+    def delete(self, *args, **kwargs):
+        association_id = self.association_id
+        result = super().delete(*args, **kwargs)
+
+        def synchronize_open_requests():
+            from .online_request_assignment_services import (
+                sync_open_online_requests_for_association,
+            )
+            sync_open_online_requests_for_association(
+                association_id,
+                actor=None,
+            )
+
+        transaction.on_commit(synchronize_open_requests)
+        return result
 
     def __str__(self) :
         return (

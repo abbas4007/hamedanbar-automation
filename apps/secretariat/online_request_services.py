@@ -22,7 +22,7 @@ from .services import create_draft_letter, register_letter, upload_letter_attach
 
 
 def _record_event(*, online_request, event_type, actor=None, description="", request=None, metadata=None) :
-    OnlineRequestEvent.objects.create(
+    return OnlineRequestEvent.objects.create(
         online_request = online_request,
         event_type = event_type,
         actor = actor,
@@ -216,7 +216,13 @@ def submit_online_request(*, member_profile, actor, subject, body_html, files,
             if attachment.file :
                 attachment.file.delete(save = False)
         raise
+    from .online_request_sms_services import (
+        ensure_online_request_tracking_sms_outbox,
+    )
 
+    ensure_online_request_tracking_sms_outbox(
+        online_request=online_request,
+    )
     return online_request
 
 
@@ -227,7 +233,7 @@ def _has_visible_text(html: str) -> bool :
 
 @transaction.atomic
 def start_online_request_review(*, request_id, actor, request=None) :
-    online_request = OnlineRequest.objects.select_for_update().select_related("association").get(pk = request_id)
+    online_request = OnlineRequest.objects.select_for_update(of=("self",)).select_related("association").get(pk = request_id)
     _require_secretariat_assignment(
         actor = actor,
         association_id = online_request.association_id,
@@ -253,7 +259,7 @@ def start_online_request_review(*, request_id, actor, request=None) :
 
 @transaction.atomic
 def reject_online_request(*, request_id, actor, reason, request=None) :
-    online_request = OnlineRequest.objects.select_for_update().select_related("association").get(pk = request_id)
+    online_request = OnlineRequest.objects.select_for_update(of=("self",)).select_related("association").get(pk = request_id)
     _require_secretariat_assignment(
         actor = actor,
         association_id = online_request.association_id,
@@ -277,12 +283,14 @@ def reject_online_request(*, request_id, actor, reason, request=None) :
         request = request,
     )
     notify_online_request_status(online_request)
+    from .online_request_rejection_sms_services import ensure_online_request_rejection_sms_outbox
+    ensure_online_request_rejection_sms_outbox(online_request=online_request)
     return online_request
 
 
 @transaction.atomic
-def register_online_request(*, request_id, actor, registration_number, request=None) :
-    online_request = OnlineRequest.objects.select_for_update().select_related(
+def register_online_request(*, request_id, actor, request=None):
+    online_request = OnlineRequest.objects.select_for_update(of=("self",)).select_related(
         "association", "member_profile__user"
     ).get(pk = request_id)
     intake_unit = _require_secretariat_assignment(
@@ -315,7 +323,16 @@ def register_online_request(*, request_id, actor, registration_number, request=N
     letter_attachments = []
     created_letter_attachments = []
     try :
-        for attachment in online_request.attachments.all() :
+        from apps.members.online_request_forms import SIGNATURE_ATTACHMENT_NAME
+
+        attachments_to_copy = (
+            online_request.attachments
+            .exclude(original_name = SIGNATURE_ATTACHMENT_NAME)
+            .exclude(original_name__startswith = "__lawyer_signature__")
+            .order_by("uploaded_at", "pk")
+        )
+
+        for attachment in attachments_to_copy:
             with attachment.file.open("rb") as source :
                 content = source.read()
             letter_attachments.append(
@@ -334,7 +351,7 @@ def register_online_request(*, request_id, actor, registration_number, request=N
         letter, _delivery = register_letter(
             letter_id = letter.pk,
             actor = actor,
-            registration_number = registration_number,
+            registration_number = "",
             intake_unit_id = intake_unit.pk,
             ip_address = (request.META.get("REMOTE_ADDR") if request else None) or None,
             user_agent = ((request.META.get("HTTP_USER_AGENT", "") if request else "") or "")[:500],
@@ -361,11 +378,13 @@ def register_online_request(*, request_id, actor, registration_number, request=N
         # FileField writes do not participate in the database transaction.
         # Use the returned instances directly; the DB transaction may already
         # be marked for rollback after an IntegrityError.
+
         for item in created_letter_attachments :
             if item.file :
                 item.file.delete(save = False)
         raise
     return online_request, letter
+
 
 
 @transaction.atomic
@@ -378,12 +397,13 @@ def record_online_request_attachment_download(*, online_request, attachment, act
     if actor_profile is not None :
         if actor_profile.pk != online_request.member_profile_id or not actor.groups.filter(name = "Members").exists() :
             raise PermissionDenied("فقط صاحب درخواست می‌تواند پیوست آن را دریافت کند.")
-    else :
-        _require_secretariat_assignment(
-            actor = actor,
-            association_id = online_request.association_id,
-            online_request = online_request,
-        )
+    else:
+        from .access import can_view_online_request
+
+        if not can_view_online_request(actor, online_request):
+            raise PermissionDenied(
+                "مجوز مشاهده و دریافت پیوست این درخواست را ندارید."
+            )
     _record_event(
         online_request = online_request,
         event_type = OnlineRequestEvent.Type.ATTACHMENT_DOWNLOADED,

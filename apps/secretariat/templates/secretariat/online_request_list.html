@@ -9,9 +9,12 @@
         <h1 class="h4 mb-1">درخواست‌های آنلاین وکلا</h1>
         <p class="text-muted mb-0">درخواست‌های ارسالی از کارتابل اعضای کانون</p>
     </div>
-    <a class="btn btn-outline-primary" href="{% url 'secretariat:online_request_dashboard' %}">
-        داشبورد عملکرد
-    </a>
+    <div class="d-flex gap-2 flex-wrap">
+        <a class="btn btn-outline-secondary" href="{% url 'secretariat:inbox' %}?box=history">کارتابل مکاتبات</a>
+        <a class="btn btn-outline-primary" href="{% url 'secretariat:online_request_dashboard' %}">
+            داشبورد عملکرد
+        </a>
+    </div>
 </div>
 
 <div class="card shadow-sm mb-3">
@@ -110,6 +113,7 @@
                     <th>موضوع</th>
                     <th>نوع درخواست</th>
                     <th>تاریخ ارسال</th>
+                    <th>محل رسیدگی</th>
                     <th>وضعیت</th>
                     <th></th>
                 </tr>
@@ -126,6 +130,16 @@
                         <td class="text-nowrap">{{ item.request_type_display }}</td>
                         <td class="text-nowrap">{{ item.submitted_at|jalali_datetime }}</td>
                         <td>
+                            {% if item.current_unit %}
+                                {{ item.current_unit.name }}
+                            {% elif item.assigned_to %}
+                                پذیرش دبیرخانه
+                                <div class="small text-muted">{{ item.assigned_to.get_full_name|default:item.assigned_to.username }}</div>
+                            {% else %}
+                                <span class="text-muted">در انتظار تخصیص</span>
+                            {% endif %}
+                        </td>
+                        <td>
                             <span class="badge {% if item.status == 'registered' %}bg-success{% elif item.status == 'rejected' %}bg-danger{% elif item.status == 'in_review' or item.status == 'returned' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
                                 {{ item.get_status_display }}
                             </span>
@@ -138,7 +152,7 @@
                     </tr>
                 {% empty %}
                     <tr>
-                        <td colspan="7" class="text-center text-muted py-5">
+                        <td colspan="8" class="text-center text-muted py-5">
                             درخواستی برای نمایش وجود ندارد.
                         </td>
                     </tr>

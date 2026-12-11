@@ -1,4 +1,4 @@
-﻿# Python
+# Python
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -84,3 +84,6 @@ celerybeat.pid
 *.patch
 *.diff
 /apps/members/templates/members/online_request_letter_redesign_preview.png
+
+# Private PWA VAPID keys
+.secrets/

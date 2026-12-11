@@ -1,5 +1,4 @@
 from django.contrib import admin
-from django.db import transaction
 from .models import (
     Delivery,
     DeliveryEvent,
@@ -10,16 +9,39 @@ from .models import (
 )
 
 class ReadOnlyWorkflowAdmin(admin.ModelAdmin):
-    """Admin is for inspection; workflow writes go through service functions."""
+    """Sensitive workflow records are inspectable only by a superuser.
+
+    Operational users must use the scoped application views, which apply
+    association, unit, delivery and confidentiality policies. Django Admin
+    is intentionally not an alternate route around those policies.
+    """
 
     def get_readonly_fields(self, request, obj=None):
         return tuple(field.name for field in self.model._meta.fields)
+
+    @staticmethod
+    def _superuser_only(request):
+        user = getattr(request, "user", None)
+        return bool(
+            user
+            and getattr(user, "is_authenticated", False)
+            and getattr(user, "is_active", False)
+            and getattr(user, "is_superuser", False)
+        )
+
+    def has_module_permission(self, request):
+        return self._superuser_only(request)
+
+    def has_view_permission(self, request, obj=None):
+        return self._superuser_only(request)
 
     def has_add_permission(self, request):
         return False
 
     def has_change_permission(self, request, obj=None):
-        return request.user.has_perm(f"{self.opts.app_label}.view_{self.opts.model_name}")
+        # These records are for inspection only; even superusers use the
+        # application services for any permitted state-changing operation.
+        return False
 
     def has_delete_permission(self, request, obj=None):
         return False
@@ -38,10 +60,10 @@ class LetterAttachmentInline(admin.TabularInline):
 
 @admin.register(Letter)
 class LetterAdmin(ReadOnlyWorkflowAdmin):
-    list_display = ("registration_number", "subject", "association", "direction", "recipient_organization", "status", "priority", "dispatch_date", "dispatch_method", "confidentiality", "registered_at")
+    list_display = ("registration_number", "subject", "association", "direction", "recipient_organization", "issue_date", "beneficiary_name", "status", "priority", "dispatch_date", "dispatch_method", "confidentiality", "registered_at")
     list_filter = ("association", "direction", "status", "priority", "dispatch_method", "confidentiality")
     search_fields = (
-        "registration_number", "subject", "sender_name", "sender_reference_number", "recipient_name", "recipient_organization", "recipient_department", "dispatch_tracking_number",
+        "registration_number", "subject", "sender_name", "sender_reference_number", "recipient_name", "recipient_organization", "recipient_department", "beneficiary_name", "beneficiary_license_number", "signatory_name", "registry_note", "dispatch_tracking_number",
         "deliveries__child_deliveries__recipient_user__member_profile__membership_number",
     )
     list_select_related = ("association", "created_by", "registered_by", "origin_unit")
@@ -132,19 +154,10 @@ class OnlineRequestReceptionSettingAdmin(admin.ModelAdmin):
 
     readonly_fields = ("updated_at",)
 
-    @transaction.atomic
     def save_model(self, request, obj, form, change):
         obj.updated_by = request.user
+        # The model schedules one post-commit synchronization. Do not duplicate it here.
         super().save_model(request, obj, form, change)
-
-        from .online_request_assignment_services import (
-            sync_open_online_requests_for_association,
-        )
-
-        sync_open_online_requests_for_association(
-            obj.association_id,
-            actor=request.user,
-        )
 
     def has_delete_permission(self, request, obj=None):
         # Reception settings should be changed, not deleted.

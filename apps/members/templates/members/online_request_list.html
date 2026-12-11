@@ -21,7 +21,7 @@
 
             <section class="portal-card mb-3">
                 <div class="portal-card-body">
-                    <form method="get" class="row g-2 align-items-end">
+                    <form method="get" class="row g-2 align-items-end intake-form">
                         <div class="col-md-5"><label class="portal-form-label"
                                                      for="request-search">جست‌وجو</label><input id="request-search"
                                                                                                 name="q"
@@ -36,11 +36,29 @@
                                     {% if selected_status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
                         </select></div>
                         <div class="col-md-2"><label class="portal-form-label" for="request-date-from">از
-                            تاریخ</label><input id="request-date-from" name="date_from" type="date"
-                                                value="{{ date_from }}" class="form-control" dir="ltr"></div>
+                            تاریخ</label><input
+    id="request-date-from"
+    name="date_from"
+    type="text"
+    value="{{ date_from }}"
+    class="form-control jalali-date-input"
+    autocomplete="off"
+    inputmode="numeric"
+    dir="ltr"
+    placeholder="۱۴۰۵/۰۹/۰۶"
+></div>
                         <div class="col-md-2"><label class="portal-form-label" for="request-date-to">تا
-                            تاریخ</label><input id="request-date-to" name="date_to" type="date" value="{{ date_to }}"
-                                                class="form-control" dir="ltr"></div>
+                            تاریخ</label><input
+    id="request-date-to"
+    name="date_to"
+    type="text"
+    value="{{ date_to }}"
+    class="form-control jalali-date-input"
+    autocomplete="off"
+    inputmode="numeric"
+    dir="ltr"
+    placeholder="۱۴۰۵/۰۹/۰۶"
+></div>
                         <div class="col-md-1 d-grid">
                             <button class="btn btn-outline-primary" type="submit">اعمال</button>
                         </div>
