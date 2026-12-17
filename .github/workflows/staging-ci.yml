@@ -1,0 +1,107 @@
+
+name: Staging CI
+
+on:
+  push:
+    branches:
+      - staging/vps-bootstrap
+  pull_request:
+    branches:
+      - staging/vps-bootstrap
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Django checks and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_DB: hmdbareblagh_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hmdbareblagh_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DJANGO_SETTINGS_MODULE: hmdbareblagh.settings
+      DJANGO_DEBUG: "true"
+      DJANGO_SECRET_KEY: ci-only-secret-not-for-production
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,testserver
+      DJANGO_TIME_ZONE: Asia/Tehran
+
+      DB_ENGINE: postgresql
+      DB_NAME: hmdbareblagh_ci
+      DB_USER: postgres
+      DB_PASSWORD: ci-only-password
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      DB_CONNECT_TIMEOUT: "10"
+      DB_CONN_MAX_AGE: "0"
+      DB_SSLMODE: disable
+
+      REDIS_CACHE_URL: redis://127.0.0.1:6379/1
+      CELERY_BROKER_URL: redis://127.0.0.1:6379/0
+
+      SMS_DELIVERY_MODE: internal
+      SMS_ADMIN_INBOX_CAPTURE_ENABLED: "false"
+      GHASEDAK_API_KEY: ""
+
+      PRIVATE_MEDIA_ROOT: /tmp/ci-private-media
+      DJANGO_LOG_DIR: /tmp/ci-django-logs
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            deploy/requirements-production.txt
+
+      - name: Prepare test directories
+        run: mkdir -p /tmp/ci-private-media /tmp/ci-django-logs
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -r deploy/requirements-production.txt
+
+      - name: Django system check
+        run: python manage.py check
+
+      - name: Check migrations
+        run: python manage.py makemigrations --check --dry-run
+
+      - name: Run Django tests
+        run: python manage.py test --verbosity 2
