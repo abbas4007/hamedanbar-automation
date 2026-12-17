@@ -34,3 +34,6 @@ capture_output = True
 
 umask = 0o027
 worker_tmp_dir = "/dev/shm"
+
+# Disable the unnecessary Gunicorn control socket in Docker.
+control_socket_disable = True
