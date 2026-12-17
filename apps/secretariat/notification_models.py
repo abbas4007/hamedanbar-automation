@@ -13,6 +13,8 @@ class SecretariatNotification(models.Model):
         REQUEST_SUBMITTED = "request_submitted", "درخواست آنلاین جدید"
         CORRECTION_SUBMITTED = "correction_submitted", "ارسال پاسخ رفع نقص"
         ROUTED_TO_UNIT = "routed_to_unit", "ارجاع درخواست به واحد"
+        ACTION_REQUIRED = "action_required", "اقدام جدید در درخواست"
+        ACTION_RESPONSE = "action_response", "گزارش اقدام دریافت شد"
 
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -78,3 +80,5 @@ class SecretariatNotification(models.Model):
 
     def __str__(self) -> str:
         return f"{self.title} - {self.recipient_id}"
+
+# HMB_ONLINE_REQUEST_ACTION_WORKFLOW_V1

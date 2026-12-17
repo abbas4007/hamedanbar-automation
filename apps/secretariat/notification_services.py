@@ -198,7 +198,25 @@ def notify_secretariat_online_request_event(event) -> int:
     kind, title, message = config
 
     if event.event_type == OnlineRequestEvent.Type.ROUTED:
-        recipient_ids = _active_routed_unit_staff_ids(online_request)
+        # Role-based routing targets the exact holder, including a professional
+        # President. Do not broadcast confidential requests to the whole unit.
+        if online_request.routed_to_user_id:
+            kind = SecretariatNotification.Kind.ACTION_REQUIRED
+            from django.contrib.auth import get_user_model
+            recipient_ids = set(
+                get_user_model().objects.filter(
+                    pk=online_request.routed_to_user_id,
+                    is_active=True,
+                ).values_list("pk", flat=True)
+            )
+            if online_request.routed_to_appointment_id:
+                title = "درخواست به شما، به‌عنوان رئیس کانون، ارجاع شد"
+                message = "یک درخواست آنلاین برای بررسی و صدور دستور به شما ارجاع شده است."
+            else:
+                title = "درخواست به شما ارجاع شد"
+                message = "یک درخواست آنلاین به‌صورت مستقیم برای اقدام به شما واگذار شده است."
+        else:
+            recipient_ids = _active_routed_unit_staff_ids(online_request)
     else:
         recipient_ids = _active_receptionist_ids(online_request)
 
@@ -246,3 +264,5 @@ def notify_secretariat_online_request_event(event) -> int:
         created_count += int(created)
 
     return created_count
+
+# HMB_ONLINE_REQUEST_ACTION_WORKFLOW_V1

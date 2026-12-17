@@ -7,6 +7,7 @@
     <meta name="theme-color" content="#f5f6f8" id="appThemeColor">
     <meta name="color-scheme" content="light dark">
     <title>{% block title %}کارتابل الکترونیکی وکیل{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'secretariat/css/design-tokens.css' %}?v=hmb-design-v1">
 
     <script>
         (function () {
@@ -90,6 +91,7 @@
     <link rel="stylesheet" href="{% static 'secretariat/pwa/pwa.css' %}">
     <link rel="apple-touch-icon" href="{% static 'secretariat/pwa/icons/icon-192-v5.png' %}">
     <meta name="csrf-token" content="{{ csrf_token }}">
+    <link rel="stylesheet" href="{% static 'secretariat/css/design-system.css' %}?v=hmb-design-v1">
 </head>
 <body class="secretariat-app member-portal-app">
 <a class="skip-link" href="#main-content">رفتن به محتوای اصلی</a>
@@ -97,19 +99,10 @@
 <div class="app-layout">
     <aside class="app-sidebar" id="appSidebar" aria-label="ناوبری کارتابل وکیل">
         <a class="sidebar-brand" href="{% url 'accounts:lawyer_portal_home' %}">
-            <span class="sidebar-crest" aria-hidden="true">
-                <svg viewBox="0 0 48 56" focusable="false" aria-hidden="true">
-                    <path d="M24 3 42 10v15c0 12-7.5 21.5-18 28C13.5 46.5 6 37 6 25V10L24 3Z" fill="none"
-                          stroke="currentColor" stroke-width="2.4"/>
-                    <path d="M24 10 35 14v11c0 8.2-4.1 14.9-11 19.8C17.1 39.9 13 33.2 13 25V14l11-4Z"
-                          fill="currentColor" opacity=".13"/>
-                    <path d="m17 27 5 5 10-12" fill="none" stroke="currentColor" stroke-width="2.8"
-                          stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-            </span>
+            <span class="sidebar-crest" aria-hidden="true"><img class="sidebar-crest-image" src="{% static 'secretariat/images/sidebar-crest-v5.png' %}" alt="نشان کانون وکلای دادگستری استان همدان"></span>
             <span class="sidebar-brand-copy">
-                <strong>کارتابل الکترونیکی وکلا</strong>
-                <small>کانون وکلای دادگستری همدان</small>
+                <strong>نرم افزار جامع</strong>
+                <small>کانون وکلای دادگستری استان همدان</small>
             </span>
         </a>
 

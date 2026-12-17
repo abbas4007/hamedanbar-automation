@@ -7,6 +7,7 @@ from pathlib import Path
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.core.files.storage import FileSystemStorage
+from apps.private_zip_storage import ZipAtRestStorageMixin
 from django.utils.deconstruct import deconstructible
 
 
@@ -49,7 +50,7 @@ def _private_media_root() -> Path:
 
 
 @deconstructible
-class PrivateMemberProfileStorage(FileSystemStorage):
+class PrivateMemberProfileStorage(ZipAtRestStorageMixin, FileSystemStorage):
     """Store profile photos beside other private legal attachments, never publicly."""
 
     def __init__(self):

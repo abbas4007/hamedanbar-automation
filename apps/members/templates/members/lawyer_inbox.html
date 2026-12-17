@@ -1,5 +1,5 @@
 {% extends "members/lawyer_portal_base.html" %}
-{% load static %}
+{% load static jalali_tags %}
 
 {% block title %}ابلاغ‌های من | کارتابل وکیل{% endblock %}
 {% block breadcrumb %}ابلاغ‌های من{% endblock %}
@@ -62,8 +62,19 @@
                     <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>
                 {% endfor %}
             </select>
+            <label class="visually-hidden" for="notice-date-from">از تاریخ شمسی</label>
+            <input id="notice-date-from" class="lawyer-date-input jalali-date-input" type="text" name="date_from"
+                   value="{{ date_from }}" placeholder="از تاریخ شمسی" aria-label="از تاریخ شمسی"
+                   data-jdp data-jdp-only-date autocomplete="off" inputmode="numeric" dir="ltr">
+            <label class="visually-hidden" for="notice-date-to">تا تاریخ شمسی</label>
+            <input id="notice-date-to" class="lawyer-date-input jalali-date-input" type="text" name="date_to"
+                   value="{{ date_to }}" placeholder="تا تاریخ شمسی" aria-label="تا تاریخ شمسی"
+                   data-jdp data-jdp-only-date autocomplete="off" inputmode="numeric" dir="ltr">
             <button type="submit" class="lawyer-filter-submit">اعمال فیلتر</button>
-            {% if query or selected_status %}
+            {% if date_from_invalid or date_to_invalid %}
+                <span class="lawyer-date-filter-error" role="alert">تاریخ واردشده معتبر نیست؛ تاریخ را با تقویم شمسی وارد کنید. نمونه: ۱۴۰۵/۰۹/۰۶</span>
+            {% endif %}
+            {% if query or selected_status or date_from or date_to %}
                 <a class="lawyer-filter-reset" href="{% url 'accounts:lawyer_inbox' %}">پاک‌کردن</a>
             {% endif %}
         </form>
@@ -83,7 +94,7 @@
                             {% else %}
                                 <span class="lawyer-read-label">مشاهده‌شده</span>
                             {% endif %}
-                            <span class="lawyer-notice-date">{{ delivery.sent_at|date:"Y/m/d" }}</span>
+                            <span class="lawyer-notice-date">{{ delivery.sent_at|jalali_date }}</span>
                         </div>
                         <h3><a href="{% url 'accounts:lawyer_delivery_detail' pk=delivery.pk %}">{{ delivery.letter.subject }}</a></h3>
                         <div class="lawyer-notice-details">
@@ -122,7 +133,7 @@
     {% else %}
         <div class="lawyer-empty-state">
             <div class="lawyer-empty-icon" aria-hidden="true">✉</div>
-            {% if query or selected_status %}
+            {% if query or selected_status or date_from or date_to %}
                 <h3>ابلاغی با این مشخصات پیدا نشد</h3>
                 <p>عبارت جست‌وجو یا فیلتر وضعیت را تغییر دهید.</p>
                 <a href="{% url 'accounts:lawyer_inbox' %}">نمایش همه ابلاغ‌ها</a>

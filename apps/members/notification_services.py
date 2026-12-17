@@ -51,6 +51,10 @@ def notify_online_request_status(online_request, *, event=None):
             f"درخواست «{online_request.subject}» برای رفع نقص به شما عودت شد. "
             "برای مشاهده توضیحات و تکمیل مدارک وارد سامانه شوید."
         )
+    elif status == online_request.Status.CLOSED:
+        kind = MemberNotification.Kind.REQUEST_CLOSED
+        title = "درخواست شما مختومه شد"
+        message = f"درخواست «{online_request.subject}» مختومه شده است. برای مشاهده نتیجه وارد سامانه شوید."
     else:
         return None
 
@@ -81,3 +85,5 @@ def notify_online_request_status(online_request, *, event=None):
             "online_request": online_request,
         },
     )[0]
+
+# HMB_ONLINE_REQUEST_ACTION_WORKFLOW_V1

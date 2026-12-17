@@ -1,12 +1,12 @@
 :root {
-    --lawyer-navy: #14243b;
-    --lawyer-navy-2: #1d3554;
-    --lawyer-gold: #c6a15b;
-    --lawyer-ink: #263448;
-    --lawyer-muted: #718096;
-    --lawyer-line: #e7ebf1;
-    --lawyer-surface: #ffffff;
-    --lawyer-bg: #f4f6f9;
+    --lawyer-navy: var(--hmb-navy);
+    --lawyer-navy-2: var(--hmb-navy-2);
+    --lawyer-gold: var(--hmb-gold);
+    --lawyer-ink: var(--hmb-ink);
+    --lawyer-muted: var(--hmb-muted);
+    --lawyer-line: var(--hmb-line);
+    --lawyer-surface: var(--hmb-surface);
+    --lawyer-bg: var(--hmb-canvas);
 }
 
 .lawyer-portal-page {
@@ -22,7 +22,7 @@
 .portal-welcome {
     position: relative;
     overflow: hidden;
-    background: linear-gradient(125deg, var(--lawyer-navy), var(--lawyer-navy-2));
+    background: var(--hmb-navy);
     color: #fff;
     border-radius: 1.2rem;
     padding: clamp(1.25rem, 3vw, 2.25rem);
@@ -44,10 +44,10 @@
 .portal-kicker {
     color: #e4c98f;
     font-size: .78rem;
-    font-weight: 700;
+    font-weight: 600;
     letter-spacing: .02em;
 }
-.portal-welcome h1 { font-size: clamp(1.3rem, 3vw, 1.9rem); font-weight: 800; margin: .55rem 0; }
+.portal-welcome h1 { font-size: clamp(1.3rem, 3vw, 1.9rem); font-weight: 600; margin: .55rem 0; }
 .portal-welcome p { color: rgba(255,255,255,.76); margin: 0; }
 .portal-quick-nav {
     display: flex;
@@ -70,7 +70,7 @@
     color: var(--lawyer-navy);
     text-decoration: none;
     font-size: .88rem;
-    font-weight: 700;
+    font-weight: 600;
     transition: border-color .18s ease, background .18s ease, transform .18s ease;
 }
 .portal-quick-nav a:hover { border-color: var(--lawyer-gold); background: #fffaf1; transform: translateY(-1px); }
@@ -90,7 +90,7 @@
     align-items: center;
     gap: .75rem;
 }
-.portal-card-header h2, .portal-card-header h3 { margin: 0; font-size: 1rem; font-weight: 800; }
+.portal-card-header h2, .portal-card-header h3 { margin: 0; font-size: 1rem; font-weight: 600; }
 .portal-card-body { padding: 1.2rem; }
 .portal-stat {
     height: 100%;
@@ -100,7 +100,7 @@
     background: #fff;
 }
 .portal-stat .stat-label { color: var(--lawyer-muted); font-size: .82rem; }
-.portal-stat .stat-value { color: var(--lawyer-navy); font-size: 1.7rem; font-weight: 800; line-height: 1.4; }
+.portal-stat .stat-value { color: var(--lawyer-navy); font-size: 1.7rem; font-weight: 600; line-height: 1.4; }
 .portal-stat .stat-note { color: var(--lawyer-muted); font-size: .76rem; }
 .portal-status {
     display: inline-flex;
@@ -110,7 +110,7 @@
     border-radius: 999px;
     padding: .33rem .65rem;
     font-size: .76rem;
-    font-weight: 700;
+    font-weight: 600;
 }
 .portal-status.submitted { background: #eef2f7; color: #475569; }
 .portal-status.in_review { background: #fff4d8; color: #8a5a00; }
@@ -124,12 +124,12 @@
     display: grid; place-items: center;
     background: #e9edf3; color: var(--lawyer-navy);
     border: 3px solid #f1e7d1;
-    font-size: 1.5rem; font-weight: 800;
+    font-size: 1.5rem; font-weight: 600;
 }
 .portal-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .portal-progress { height: 8px; border-radius: 999px; background: #edf0f4; overflow: hidden; }
-.portal-progress > span { display: block; height: 100%; background: linear-gradient(90deg, #b58a43, #dec58f); border-radius: inherit; }
-.portal-form-label { display: block; margin-bottom: .4rem; font-weight: 700; font-size: .88rem; }
+.portal-progress > span { display: block; height: 100%; background: var(--hmb-gold); border-radius: inherit; }
+.portal-form-label { display: block; margin-bottom: .4rem; font-weight: 600; font-size: .88rem; }
 .portal-help { color: var(--lawyer-muted); font-size: .78rem; margin-top: .35rem; }
 .portal-readonly {
     padding: .72rem .85rem;
@@ -140,13 +140,13 @@
     overflow-wrap: anywhere;
 }
 .portal-table { width: 100%; border-collapse: separate; border-spacing: 0; }
-.portal-table th { color: var(--lawyer-muted); font-size: .78rem; font-weight: 700; background: #f8fafc; white-space: nowrap; }
+.portal-table th { color: var(--lawyer-muted); font-size: .78rem; font-weight: 600; background: #f8fafc; white-space: nowrap; }
 .portal-table th, .portal-table td { padding: .85rem .9rem; border-bottom: 1px solid var(--lawyer-line); text-align: right; vertical-align: middle; }
 .portal-table tr:last-child td { border-bottom: 0; }
 .portal-request-mobile { display: none; }
 .portal-request-mobile .request-mobile-card { padding: 1rem; border-bottom: 1px solid var(--lawyer-line); }
 .portal-request-mobile .request-mobile-card:last-child { border-bottom: 0; }
-.portal-request-mobile .request-mobile-title { font-weight: 800; overflow-wrap: anywhere; }
+.portal-request-mobile .request-mobile-title { font-weight: 600; overflow-wrap: anywhere; }
 .portal-signature-wrap {
     border: 1px solid #d9dfe8;
     border-radius: .85rem;
@@ -207,11 +207,11 @@
    The signature canvas intentionally remains white for ink contrast.
    ================================================================ */
 html[data-theme="dark"] .lawyer-portal-page {
-    --lawyer-ink: #e7edf6;
-    --lawyer-muted: #a7b5c8;
-    --lawyer-line: #304158;
-    --lawyer-surface: #17263a;
-    --lawyer-bg: #101b2b;
+    --lawyer-ink: var(--hmb-ink);
+    --lawyer-muted: var(--hmb-muted);
+    --lawyer-line: var(--hmb-line);
+    --lawyer-surface: var(--hmb-surface);
+    --lawyer-bg: var(--hmb-canvas);
     color: var(--lawyer-ink);
 }
 html[data-theme="dark"] .lawyer-portal-page .portal-card,

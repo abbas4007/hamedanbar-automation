@@ -1,3 +1,6 @@
+import re
+from datetime import datetime, time, timedelta
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, SuspiciousFileOperation, ValidationError
@@ -5,8 +8,10 @@ from django.core.paginator import Paginator
 from django.db.models import Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from apps.accounts.jalali_datetime_utils import jalali_to_gregorian
 from apps.members.models import MemberProfile
 from apps.accounts.managers import MEMBERS_GROUP_NAME
 from apps.members.utils import member_profile_search_q
@@ -53,6 +58,33 @@ def _member_deliveries(user):
     )
 
 
+# JALALI_MEMBER_INBOX_FILTER_V2
+_MEMBER_INBOX_DIGITS = str.maketrans(
+    "۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"
+)
+
+
+def _parse_jalali_inbox_date(value):
+    """Parse a user-entered Jalali date (Persian, Arabic, or Latin digits)."""
+    raw = str(value or "").strip().translate(_MEMBER_INBOX_DIGITS)
+    raw = raw.replace("\u200e", "").replace("\u200f", "")
+    match = re.fullmatch(r"(\d{4})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{1,2})", raw)
+    if not match:
+        return None
+    try:
+        return jalali_to_gregorian(*(int(part) for part in match.groups()))
+    except ValueError:
+        return None
+
+
+def _member_inbox_local_day_start(day):
+    """Return the start of a calendar day in the project's active timezone."""
+    return timezone.make_aware(
+        datetime.combine(day, time.min),
+        timezone.get_current_timezone(),
+    )
+
+
 @login_required(login_url="accounts:lawyer_login")
 def lawyer_inbox(request):
     """Lawyer inbox; never exposes internal delivery events or routing history."""
@@ -79,6 +111,23 @@ def lawyer_inbox(request):
             )
         ).distinct()
 
+    # JALALI_MEMBER_INBOX_FILTER_V2: inclusive Jalali date range on sent_at.
+    date_from_raw = (request.GET.get("date_from") or "").strip()[:20]
+    date_to_raw = (request.GET.get("date_to") or "").strip()[:20]
+    date_from = _parse_jalali_inbox_date(date_from_raw)
+    date_to = _parse_jalali_inbox_date(date_to_raw)
+    date_from_invalid = bool(date_from_raw and date_from is None)
+    date_to_invalid = bool(date_to_raw and date_to is None)
+
+    if date_from:
+        deliveries = deliveries.filter(
+            sent_at__gte=_member_inbox_local_day_start(date_from)
+        )
+    if date_to:
+        deliveries = deliveries.filter(
+            sent_at__lt=_member_inbox_local_day_start(date_to + timedelta(days=1))
+        )
+
     paginator = Paginator(deliveries.order_by("-sent_at", "-pk"), 25)
     page_obj = paginator.get_page(request.GET.get("page"))
 
@@ -87,6 +136,10 @@ def lawyer_inbox(request):
         "page_obj": page_obj,
         "query": query,
         "selected_status": selected_status,
+        "date_from": date_from_raw,
+        "date_to": date_to_raw,
+        "date_from_invalid": date_from_invalid,
+        "date_to_invalid": date_to_invalid,
         "status_choices": Delivery.Status.choices,
         "total_count": base_queryset.count(),
         "unread_count": base_queryset.filter(read_at__isnull=True).count(),

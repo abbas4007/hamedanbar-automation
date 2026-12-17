@@ -8,7 +8,7 @@ from .appointment_models import (
     OrganizationalAppointment,
     OrganizationalPosition,
 )
-from .models import Association, OrganizationalUnit, StaffMembership
+from .models import Association, OrganizationalUnit
 
 
 @transaction.atomic
@@ -24,22 +24,24 @@ def assign_appointment(
     notes="",
 ):
     """
-    Assign a professional member or employee to an organizational position.
+    Assign a lawyer or trainee to a professional organizational position.
 
+    Employees use UnitAssignment or AssociationLeadershipAssignment instead.
     Capacity is enforced by locking the position row inside the transaction.
-    Exactly one source membership must be provided.
     """
     require_appointment_permission(
         actor,
         "assign_organizational_appointments",
     )
-    has_member_source = member_association_membership_id is not None
-    has_staff_source = staff_membership_id is not None
-
-    if has_member_source == has_staff_source:
+    # HMB_ORG_APPOINTMENT_MEMBERS_ONLY_V2: employees are assigned through UnitAssignment/leadership.
+    if staff_membership_id is not None:
         raise ValidationError(
-            "برای انتصاب باید دقیقاً یک عضویت حرفه‌ای یا کارمندی انتخاب شود."
+            "انتصاب تشکیلاتی فقط برای وکیل یا کارآموز است؛ برای کارمند از بخش انتساب واحد استفاده کنید."
         )
+
+    has_member_source = member_association_membership_id is not None
+    if not has_member_source:
+        raise ValidationError("برای ثبت سمت تشکیلاتی، انتخاب وکیل یا کارآموز الزامی است.")
 
     # Lock order: association -> position -> unit -> source membership.
     association = Association.objects.select_for_update().get(
@@ -58,6 +60,9 @@ def assign_appointment(
 
     if not position.is_active:
         raise ValidationError("سمت انتخاب‌شده غیرفعال است.")
+
+    if not position.allow_members:
+        raise ValidationError("این سمت برای انتصاب وکیل یا کارآموز مجاز نیست.")
 
     # Validate unit according to position scope.
     unit = None
@@ -123,25 +128,6 @@ def assign_appointment(
                 "عضویت حرفه‌ای این شخص برای انتصاب معتبر و فعال نیست."
             )
 
-    else:
-        staff_membership = (
-            StaffMembership.objects
-            .select_for_update(of=("self",))
-            .select_related("association", "user")
-            .get(pk=staff_membership_id)
-        )
-
-        if staff_membership.association_id != association.pk:
-            raise ValidationError(
-                "عضویت کارمندی انتخاب‌شده متعلق به این کانون نیست."
-            )
-
-        if (
-            staff_membership.status != StaffMembership.Status.ACTIVE
-            or staff_membership.ended_at is not None
-            or not staff_membership.user.is_active
-        ):
-            raise ValidationError("همکاری این کارمند فعال نیست.")
 
     # All appointments occupying this position's slot.
     active_slot = OrganizationalAppointment.objects.filter(
@@ -157,14 +143,9 @@ def assign_appointment(
         active_slot = active_slot.filter(unit=unit)
 
     # Prevent assigning the same source to the same position twice.
-    if member_membership is not None:
-        duplicate_exists = active_slot.filter(
-            member_association_membership=member_membership
-        ).exists()
-    else:
-        duplicate_exists = active_slot.filter(
-            staff_membership=staff_membership
-        ).exists()
+    duplicate_exists = active_slot.filter(
+        member_association_membership=member_membership
+    ).exists()
 
     if duplicate_exists:
         raise ValidationError(

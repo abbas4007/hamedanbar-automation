@@ -102,30 +102,60 @@ def ping_clamav() -> str:
     return reply
 
 
+# HMB_PRIVATE_UPLOAD_QUARANTINE_ROOT_V1
 def _quarantine_directory() -> Path:
-    private_root_value = getattr(settings, "PRIVATE_MEDIA_ROOT", None)
-    if not private_root_value:
-        private_root_value = Path(getattr(settings, "BASE_DIR", Path.cwd())) / "private_media"
-    private_root = Path(private_root_value)
-    root = Path(
-        getattr(settings, "UPLOAD_QUARANTINE_ROOT", private_root / ".quarantine")
-    ).expanduser().resolve()
+    """Return a validated quarantine directory under the private storage root.
+
+    Use the same storage class as persistent private files so its path policy
+    (outside BASE_DIR and MEDIA_ROOT) is the single source of truth.
+    """
+    from django.core.exceptions import ImproperlyConfigured
+    from .private_storage import PrivateOnlineRequestStorage
+
+    try:
+        private_root = Path(PrivateOnlineRequestStorage().location).expanduser().resolve()
+    except ImproperlyConfigured as exc:
+        raise ClamAVUnavailable(
+            "مخزن خصوصی فایل‌ها به‌درستی پیکربندی نشده است؛ بارگذاری متوقف شد."
+        ) from exc
+
+    configured_quarantine = getattr(settings, "UPLOAD_QUARANTINE_ROOT", None)
+    raw_root = Path(configured_quarantine or (private_root / ".quarantine")).expanduser()
+    if raw_root.is_symlink():
+        raise ClamAVUnavailable("مسیر قرنطینه نمی‌تواند پیوند نمادین باشد.")
+    root = raw_root.resolve()
+
+    project_root = Path(getattr(settings, "BASE_DIR", Path.cwd())).expanduser().resolve()
+    if (
+        root == project_root
+        or root.is_relative_to(project_root)
+        or project_root.is_relative_to(root)
+    ):
+        raise ClamAVUnavailable(
+            "مسیر قرنطینه باید یک پوشه اختصاصی خارج از مسیر پروژه باشد."
+        )
 
     media_root_value = getattr(settings, "MEDIA_ROOT", None)
     if media_root_value:
         media_root = Path(media_root_value).expanduser().resolve()
-        # A quarantine path inside MEDIA_ROOT could be served as a public file.
-        if root == media_root or root.is_relative_to(media_root):
+        if (
+            root == media_root
+            or root.is_relative_to(media_root)
+            or media_root.is_relative_to(root)
+        ):
             raise ClamAVUnavailable(
                 "مسیر قرنطینه باید خارج از مسیر عمومی فایل‌های رسانه‌ای باشد."
             )
 
+    if root == Path(root.anchor):
+        raise ClamAVUnavailable("مسیر قرنطینه نمی‌تواند ریشه فایل‌سیستم باشد.")
+
     try:
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
-        if not root.is_dir():
-            raise OSError("quarantine path is not a directory")
-        # Best-effort POSIX restriction. On Windows, configure an NTFS ACL for
-        # the application identity; chmod alone does not provide a full ACL.
+        if root.is_symlink() or not root.is_dir():
+            raise OSError("quarantine path is not a regular directory")
+        # POSIX mode is best-effort only on Windows. The deployment must also
+        # set a restrictive NTFS DACL for the actual Django service identity.
         os.chmod(root, 0o700)
     except OSError as exc:
         logger.exception("Unable to prepare private upload quarantine")

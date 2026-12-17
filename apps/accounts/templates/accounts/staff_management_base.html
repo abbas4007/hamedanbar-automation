@@ -5,20 +5,21 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}مدیریت کاربران | سامانه ابلاغ کانون{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'secretariat/css/design-tokens.css' %}?v=hmb-design-v1">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.rtl.min.css">
-    <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600&display=swap" rel="stylesheet">
     <style>
-        :root { --bar-blue:#174a6e; --bar-blue-dark:#103954; --page-bg:#f3f6fa; }
-        body { font-family:Vazirmatn,sans-serif; background:var(--page-bg); color:#243447; }
-        .topbar { background:linear-gradient(110deg,var(--bar-blue-dark),var(--bar-blue)); color:#fff; }
+        :root { --bar-blue:var(--hmb-navy-2); --bar-blue-dark:var(--hmb-navy); --page-bg:var(--hmb-canvas); }
+        body { font-family:Vazirmatn,sans-serif; background:var(--page-bg); color:var(--hmb-ink); }
+        .topbar { background:var(--hmb-navy); color:#fff; }
         .brand-mark { width:42px; height:42px; object-fit:contain; background:#fff; border-radius:12px; padding:5px; }
         .content-wrap { max-width:1180px; }
-        .surface { border:1px solid #e6ebf1; border-radius:18px; box-shadow:0 8px 28px rgba(28,54,79,.06); background:#fff; }
+        .surface { border:1px solid var(--hmb-line); border-radius:18px; box-shadow:var(--hmb-shadow-soft); background:#fff; }
         .btn-primary { background:var(--bar-blue); border-color:var(--bar-blue); }
         .btn-primary:hover { background:var(--bar-blue-dark); border-color:var(--bar-blue-dark); }
         .form-control,.form-select { min-height:44px; border-radius:10px; }
         .table thead th { background:#f6f8fb; color:#526174; font-weight:600; white-space:nowrap; }
-        .role-chip { display:inline-block; border-radius:999px; padding:4px 10px; background:#eaf2f8; color:#174a6e; font-size:.82rem; }
+        .role-chip { display:inline-block; border-radius:999px; padding:4px 10px; background:#eaf2f8; color:var(--hmb-navy-2); font-size:.82rem; }
         .status-chip { border-radius:999px; padding:4px 10px; font-size:.82rem; }
         .status-active { background:#e8f7ef; color:#18794e; }
         .status-inactive { background:#fff0f0; color:#b42318; }
@@ -32,12 +33,13 @@
     <!-- HMB_IN_APP_TOAST_V1_CSS -->
     <link rel="stylesheet" href="{% static 'secretariat/pwa/in-app-toast.css' %}?v=in-app-toast-v2">
     {% endif %}
+    <link rel="stylesheet" href="{% static 'secretariat/css/design-system.css' %}?v=hmb-design-v1">
 </head>
-<body>
+<body class="staff-management-app">
 <header class="topbar py-3">
     <div class="container content-wrap d-flex align-items-center justify-content-between gap-3">
         <div class="d-flex align-items-center gap-3">
-            <img class="brand-mark" src="https://hamedanbar.ir/static/asset/img/logo.png" alt="لوگوی کانون">
+            <img class="brand-mark" src="{% static 'secretariat/images/sidebar-crest-v5.png' %}" alt="لوگوی کانون">
             <div>
                 <div class="brand-title fw-bold">سامانه ابلاغ الکترونیک کانون وکلا</div>
                 <small class="text-white-50">مدیریت حساب‌های سازمانی</small>
@@ -52,6 +54,20 @@
         </div>
     </div>
 </header>
+{% if request.user.is_authenticated %}
+<nav class="bg-white border-bottom" aria-label="ناوبری مدیریت سازمانی">
+    <div class="container content-wrap py-2 d-flex flex-wrap gap-2">
+        {% if request.user.is_superuser or perms.accounts.view_user or perms.members.view_memberprofile or perms.organizations.view_association or perms.organizations.add_association or perms.organizations.change_association or perms.organizations.view_organizationalunit or perms.organizations.add_organizationalunit or perms.organizations.change_organizationalunit or perms.organizations.view_staffmembership or perms.organizations.change_staffmembership or perms.organizations.add_staffmembership or perms.organizations.add_unitassignment or perms.organizations.manage_organizational_positions or perms.organizations.view_organizationalposition or perms.organizations.view_organizational_appointments or perms.organizations.view_organizational_appointment_history or perms.organizations.assign_organizational_appointments or perms.organizations.end_organizational_appointments or perms.secretariat.view_onlinerequestreceptionsetting or perms.secretariat.add_onlinerequestreceptionsetting or perms.secretariat.change_onlinerequestreceptionsetting or perms.secretariat.view_letter or perms.auditlog.view_auditlog_sensitive %}
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'accounts:staff_management_home' %}">مدیریت یکپارچه</a>
+        {% endif %}
+        {% if perms.accounts.view_user %}<a class="btn btn-sm btn-light" href="{% url 'accounts:staff_users' %}">حساب کارکنان</a>{% endif %}
+        {% if perms.members.view_memberprofile %}<a class="btn btn-sm btn-light" href="{% url 'accounts:staff_member_profiles' %}">پرونده اعضا</a>{% endif %}
+        {% if perms.organizations.view_organizationalunit or perms.organizations.change_organizationalunit %}<a class="btn btn-sm btn-light" href="{% url 'accounts:staff_org_units' %}">واحدهای سازمانی</a>{% endif %}
+        {% if perms.organizations.view_staffmembership or perms.organizations.change_staffmembership %}<a class="btn btn-sm btn-light" href="{% url 'accounts:staff_memberships' %}">کارکنان</a>{% endif %}
+        {% if perms.organizations.view_organizationalposition or perms.organizations.manage_organizational_positions %}<a class="btn btn-sm btn-light" href="{% url 'accounts:staff_org_positions' %}">سمت‌ها</a>{% endif %}
+    </div>
+</nav>
+{% endif %}
 <main class="container content-wrap py-4 py-lg-5">
     {% if messages %}
         {% for message in messages %}

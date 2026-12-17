@@ -6,6 +6,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from .models import OTPCode
+from .development_sms_models import DevelopmentSMSMessage
 from .tasks import cleanup_expired_otp_codes
 
 
@@ -115,6 +116,23 @@ class OTPCodeCleanupTests(TestCase):
             OTPCode.objects.filter(pk=old_locked.pk).exists()
         )
 
+
+    def test_expired_sensitive_admin_sms_copies_are_deleted(self):
+        expired = DevelopmentSMSMessage.objects.create(
+            destination_mobile="09120000123",
+            kind=DevelopmentSMSMessage.Kind.MEMBER_OTP,
+            message="کد ورود: 123456",
+            transport="ghasedak",
+            is_sensitive=True,
+            expires_at=timezone.now() - timedelta(seconds=1),
+        )
+
+        result = cleanup_expired_otp_codes.run()
+
+        self.assertFalse(DevelopmentSMSMessage.objects.filter(pk=expired.pk).exists())
+        self.assertEqual(result["expired_sms_deleted"], 1)
+
+    # HMB_EXPIRED_ADMIN_SMS_CLEANUP_TEST_V3
     def test_valid_active_otp_is_never_deleted(self):
         now = timezone.now()
         old_date = now - timedelta(days=31)

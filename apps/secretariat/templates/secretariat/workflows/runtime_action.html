@@ -9,7 +9,8 @@
 <div class="card"><div class="card-body"><form method="post">{% csrf_token %}
 <div class="mb-3"><label class="form-label" for="id_action">{{ form.action.label }}</label>{{ form.action }}{% for error in form.action.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>
 <div class="mb-3"><label class="form-label" for="id_description">{{ form.description.label }}</label>{{ form.description }}{% for error in form.description.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>
-{% if form.delegated_to.field.widget.input_type != "hidden" %}<div class="mb-3"><label class="form-label" for="id_delegated_to">{{ form.delegated_to.label }}</label>{{ form.delegated_to }}{% for error in form.delegated_to.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>{% endif %}
+{% if form.delegation_unit.field.widget.input_type != "hidden" %}<div class="mb-3"><label class="form-label" for="id_delegation_unit">{{ form.delegation_unit.label }}</label>{{ form.delegation_unit }}{% if form.delegation_unit.help_text %}<div class="form-text">{{ form.delegation_unit.help_text }}</div>{% endif %}{% for error in form.delegation_unit.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>{% endif %}
+{% if form.delegated_to.field.widget.input_type != "hidden" %}<div class="mb-3"><label class="form-label" for="id_delegated_to">{{ form.delegated_to.label }}</label>{{ form.delegated_to }}{% if form.delegated_to.help_text %}<div class="form-text">{{ form.delegated_to.help_text }}</div>{% endif %}{% for error in form.delegated_to.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>{% endif %}
 <div class="d-flex flex-wrap gap-2"><button class="btn btn-primary" type="submit">ثبت اقدام</button><a class="btn btn-outline-secondary" href="{{ cancel_url }}">انصراف</a></div>
 </form></div></div>
 {% endblock %}

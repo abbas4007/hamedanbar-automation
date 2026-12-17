@@ -3,10 +3,11 @@
 <html lang="fa" dir="rtl" data-theme="light">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="theme-color" content="#f5f6f8" id="appThemeColor">
     <meta name="color-scheme" content="light dark">
     <title>{% block title %}سامانه ابلاغ کانون{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'secretariat/css/design-tokens.css' %}?v=hmb-design-v1">
 
     <script>
         (function () {
@@ -26,6 +27,8 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
     <link href="{% static 'secretariat/css/secretariat.css' %}" rel="stylesheet">
     <link href="{% static 'secretariat/css/portal-theme.css' %}" rel="stylesheet">
+    <!-- HMB_EMIL_SECRETARIAT_UI_V1 -->
+    <link href="{% static 'secretariat/css/secretariat-emil-polish.css' %}?v=emil-ui-v1" rel="stylesheet">
     <link href="{% static 'secretariat/css/online-request-notifications.css' %}" rel="stylesheet">
     {% block extra_head %}{% endblock %}
     <link rel="stylesheet"
@@ -43,6 +46,7 @@
     <!-- HMB_IN_APP_TOAST_V1_CSS -->
     <link rel="stylesheet" href="{% static 'secretariat/pwa/in-app-toast.css' %}?v=in-app-toast-v2">
     {% endif %}
+    <link rel="stylesheet" href="{% static 'secretariat/css/design-system.css' %}?v=hmb-design-v1">
 </head>
 <body class="secretariat-app">
 <a class="skip-link" href="#main-content">رفتن به محتوای اصلی</a>
@@ -50,19 +54,10 @@
 <div class="app-layout">
     <aside class="app-sidebar" id="appSidebar" aria-label="ناوبری اصلی">
         <a class="sidebar-brand" href="{% url 'secretariat:dashboard' %}">
-            <span class="sidebar-crest" aria-hidden="true">
-                <svg viewBox="0 0 48 56" focusable="false" aria-hidden="true">
-                    <path d="M24 3 42 10v15c0 12-7.5 21.5-18 28C13.5 46.5 6 37 6 25V10L24 3Z" fill="none"
-                          stroke="currentColor" stroke-width="2.4"/>
-                    <path d="M24 10 35 14v11c0 8.2-4.1 14.9-11 19.8C17.1 39.9 13 33.2 13 25V14l11-4Z"
-                          fill="currentColor" opacity=".13"/>
-                    <path d="m17 27 5 5 10-12" fill="none" stroke="currentColor" stroke-width="2.8"
-                          stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-            </span>
+            <span class="sidebar-crest" aria-hidden="true"><img class="sidebar-crest-image" src="{% static 'secretariat/images/sidebar-crest-v5.png' %}" alt="نشان کانون وکلای دادگستری استان همدان"></span>
             <span class="sidebar-brand-copy">
-                <strong>سامانه ابلاغ کانون</strong>
-                <small>پنل دبیرخانه</small>
+                <strong>نرم افزار جامع</strong>
+                <small>کانون وکلای دادگستری استان همدان</small>
             </span>
         </a>
 
@@ -104,6 +99,16 @@
                 <span class="sidebar-link-icon" aria-hidden="true">↗</span>
                 <span>دفتر نامه‌های صادره</span>
             </a>
+            <a class="sidebar-link {% if request.resolver_match.url_name == 'archived_letters' %}active{% endif %}"
+               href="{% url 'secretariat:archived_letters' %}">
+                <span class="sidebar-link-icon" aria-hidden="true">▣</span>
+                <span>بایگانی مکاتبات</span>
+            </a>
+            <a class="sidebar-link {% if request.resolver_match.url_name == 'letter_search' %}active{% endif %}"
+               href="{% url 'secretariat:letter_search' %}">
+                <span class="sidebar-link-icon" aria-hidden="true">⌕</span>
+                <span>جستجوی همه نامه‌ها</span>
+            </a>
 {% endif %}
 
             {% if request.user|can_manage_online_request_templates %}
@@ -119,6 +124,22 @@
                    {% if request.resolver_match.url_name == 'management_dashboard' %}aria-current="page"{% endif %}>
                     <span class="sidebar-link-icon" aria-hidden="true">▥</span>
                     <span>داشبورد مدیریتی</span>
+                </a>
+                <a class="sidebar-link {% if request.resolver_match.url_name == 'letterhead_settings' %}active{% endif %}"
+                   href="{% url 'secretariat:letterhead_settings' %}">
+                    <span class="sidebar-link-icon" aria-hidden="true">✎</span>
+                    <span>تنظیمات سربرگ و امضا</span>
+                </a>
+            {% endif %}
+
+
+            {% if request.user|can_access_staff_management_menu %}
+                <span class="sidebar-section-label">مدیریت سامانه</span>
+                <a class="sidebar-link {% if request.resolver_match.url_name == 'staff_management_home' %}active{% endif %}"
+                   href="{% url 'accounts:staff_management_home' %}"
+                   {% if request.resolver_match.url_name == 'staff_management_home' %}aria-current="page"{% endif %}>
+                    <span class="sidebar-link-icon" aria-hidden="true">⚙</span>
+                    <span>مدیریت یکپارچه</span>
                 </a>
             {% endif %}
 </nav>

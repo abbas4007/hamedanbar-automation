@@ -1,4 +1,6 @@
 """Business rules for configuring and publishing versioned workflows."""
+
+# HMB_SECRETARIAT_PRESIDENT_SELECTIVE_REVIEW_V2_NONDEFAULT_FIX
 from __future__ import annotations
 
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -13,7 +15,7 @@ from apps.organizations.leadership_models import AssociationLeadershipAssignment
 from apps.organizations.appointment_models import (
     MemberAssociationMembership, OrganizationalAppointment, OrganizationalPosition,
 )
-from apps.organizations.models import Association, StaffMembership, UnitAssignment
+from apps.organizations.models import Association, OrganizationalUnit, StaffMembership, UnitAssignment
 
 from .workflow_models import (
     WorkflowActionLog, WorkflowDefinition, WorkflowStage, WorkflowVersion, WorkflowRun,
@@ -163,6 +165,23 @@ def _active_workflow_leadership_pairs_for_user(user):
     return pairs
 
 
+def workflow_leadership_association_ids(user, role_codes=None):
+    """Return active association IDs for current organizational leadership roles.
+
+    This is the shared source of truth for both member-presidents and legacy
+    staff leadership assignments. Membership in a professional-member group
+    never removes a separately appointed association role.
+    """
+    if user is None or not getattr(user, "is_active", False):
+        return set()
+    allowed_codes = set(role_codes or WORKFLOW_LEADERSHIP_CODES)
+    return {
+        association_id
+        for association_id, role_code in _active_workflow_leadership_pairs_for_user(user)
+        if role_code in allowed_codes
+    }
+
+
 def has_workflow_leadership_role(user, association_id=None, role_codes=None):
     if user is None or not getattr(user, "is_active", False):
         return False
@@ -172,6 +191,63 @@ def has_workflow_leadership_role(user, association_id=None, role_codes=None):
         code in allowed_codes and (association_id is None or assoc_id == association_id)
         for assoc_id, code in pairs
     )
+
+
+def is_online_request_owner(*, actor, letter_id):
+    """Whether actor submitted the online request that produced this letter."""
+    if actor is None or not getattr(actor, "pk", None):
+        return False
+    from .online_request_models import OnlineRequest
+    return OnlineRequest.objects.filter(
+        registered_letter_id=letter_id,
+        member_profile__user_id=actor.pk,
+    ).exists()
+
+
+def delegated_membership_for_delivery(*, actor, run, delivery, lock=False):
+    """Return the active employee explicitly delegated this exact live delivery."""
+    if (
+        actor is None
+        or not getattr(actor, "is_active", False)
+        or delivery is None
+        or delivery.recipient_user_id != getattr(actor, "pk", None)
+    ):
+        return None
+    membership = _active_membership_for_actor(
+        actor=actor,
+        association_id=run.letter.association_id,
+        lock=lock,
+    )
+    if membership is None:
+        return None
+    logs = WorkflowActionLog.objects.filter(
+        workflow_run=run,
+        created_delivery=delivery,
+        action=WorkflowStage.Action.DELEGATE,
+        delegated_to=membership,
+        to_stage=run.current_stage,
+    ).order_by("-occurred_at", "-pk")
+    if lock:
+        logs = logs.select_for_update(of=("self",))
+    delegation_log = logs.first()
+    if delegation_log is None:
+        return None
+    unit_id = (delegation_log.metadata or {}).get("delegation_unit_id")
+    if not unit_id:
+        return None
+    assignments = UnitAssignment.objects.filter(
+        membership=membership,
+        unit_id=unit_id,
+        is_active=True,
+        ended_at__isnull=True,
+        unit__is_active=True,
+        unit__association_id=run.letter.association_id,
+    )
+    if lock:
+        assignments = assignments.select_for_update(of=("self",))
+    if assignments.first() is None:
+        return None
+    return membership
 
 
 def _has_appointment_history(*, association_id, role_code):
@@ -239,7 +315,7 @@ def _get_locked_workflow_definition(*, definition_id):
 
 
 @transaction.atomic
-def create_workflow_definition(*, association_id, direction, name, actor, selection_key=None):
+def create_workflow_definition(*, association_id, direction, name, actor, selection_key=None, make_default=True):
     association = Association.objects.select_for_update().get(pk=association_id)
     require_workflow_manager(user=actor, association=association)
 
@@ -255,7 +331,7 @@ def create_workflow_definition(*, association_id, direction, name, actor, select
         direction = direction,
     )
     has_sibling = siblings.exists()
-    if has_sibling and not siblings.filter(is_default=True).exists():
+    if make_default and has_sibling and not siblings.filter(is_default=True).exists():
         # Backward compatibility: a workflow created before the default flag
         # existed should keep serving as default once a second workflow is added.
         active_version_exists = WorkflowVersion.objects.filter(
@@ -280,7 +356,7 @@ def create_workflow_definition(*, association_id, direction, name, actor, select
             direction=direction,
             name=(name or "").strip(),
             selection_key=selection_key,
-            is_default=not has_sibling,
+            is_default=bool(make_default and not has_sibling),
             is_enabled=True,
             created_by=actor,
         )
@@ -317,7 +393,7 @@ def clone_workflow_version(*, definition_id, source_version_id, actor, change_no
         change_note=(change_note or "نسخه جدید بر پایه نسخه قبلی")[:300],
     )
 
-    for stage in source.stages.select_related("target_unit").order_by("position", "pk"):
+    for stage in source.stages.select_related("target_unit", "delegation_unit", "target_membership").order_by("position", "pk"):
         WorkflowStage.objects.create(
             version=draft,
             position=stage.position,
@@ -325,6 +401,7 @@ def clone_workflow_version(*, definition_id, source_version_id, actor, change_no
             assignee_role=stage.assignee_role,
             target_unit=stage.target_unit,
             target_membership=stage.target_membership,
+            delegation_unit=stage.delegation_unit,
             due_days=stage.due_days,
             allowed_actions=list(stage.allowed_actions or []),
             instructions=stage.instructions,
@@ -333,7 +410,7 @@ def clone_workflow_version(*, definition_id, source_version_id, actor, change_no
 
 
 @transaction.atomic
-def publish_workflow_version(*, definition_id, version_id, actor):
+def publish_workflow_version(*, definition_id, version_id, actor, make_default_if_missing=True):
     definition = _get_locked_workflow_definition(definition_id=definition_id)
     require_workflow_manager(user=actor, association=definition.association)
     if not definition.association.is_active:
@@ -348,7 +425,7 @@ def publish_workflow_version(*, definition_id, version_id, actor):
 
     stages = list(
         version.stages.select_for_update(of = ("self",))
-        .select_related("target_unit")
+        .select_related("target_unit", "delegation_unit")
         .order_by("position", "pk")
     )
     if not stages:
@@ -375,7 +452,7 @@ def publish_workflow_version(*, definition_id, version_id, actor):
     version.activated_by = actor
     version.activated_at = timezone.now()
     version.save(update_fields=("status", "activated_by", "activated_at"))
-    if not WorkflowDefinition.objects.filter(
+    if make_default_if_missing and not WorkflowDefinition.objects.filter(
         association=definition.association,
         direction=definition.direction,
         is_default=True,
@@ -446,6 +523,8 @@ def start_letter_workflow_if_configured(*, letter, actor, workflow_key=None, del
     letter = Letter.objects.select_for_update(of=("self",)).select_related(
         "association"
     ).get(pk=letter.pk)
+    if letter.status != Letter.Status.REGISTERED:
+        raise ValidationError("فقط نامه ثبت‌شده و فعال می‌تواند وارد گردش کار شود.")
     existing_run = WorkflowRun.objects.select_for_update(of=("self",)).filter(
         letter_id=letter.pk
     ).first()
@@ -460,9 +539,11 @@ def start_letter_workflow_if_configured(*, letter, actor, workflow_key=None, del
         status=WorkflowVersion.Status.ACTIVE,
     ).select_related("definition")
 
-    # A caller may explicitly select a secondary workflow by its stable key.
-    # Existing integrations without a key use the marked default; for legacy
-    # installations with exactly one workflow, that sole candidate is safe.
+    # A caller may explicitly select a non-default workflow by stable key.
+    # Ordinary registration uses the marked default. Only unkeyed legacy
+    # workflows may be used as an implicit sole-candidate fallback; a keyed
+    # workflow is intentionally opt-in and must never capture every incoming
+    # letter merely because it is currently the only published definition.
     if workflow_key:
         candidates = candidates.filter(definition__selection_key=workflow_key)
     else:
@@ -470,14 +551,15 @@ def start_letter_workflow_if_configured(*, letter, actor, workflow_key=None, del
         if default_candidate is not None:
             candidates = candidates.filter(pk=default_candidate.pk)
         else:
-            candidate_ids = list(candidates.values_list("pk", flat=True)[:2])
+            legacy_candidates = candidates.filter(definition__selection_key__isnull=True)
+            candidate_ids = list(legacy_candidates.values_list("pk", flat=True)[:2])
             if len(candidate_ids) > 1:
                 raise ValidationError(
                     "برای این نوع نامه چند گردش کار منتشرشده وجود دارد؛ یکی را به‌عنوان پیش‌فرض انتخاب کنید."
                 )
             if not candidate_ids:
                 return None
-            candidates = candidates.filter(pk=candidate_ids[0])
+            candidates = legacy_candidates.filter(pk=candidate_ids[0])
 
     version = candidates.first()
     if version is None:
@@ -658,6 +740,12 @@ def actor_can_handle_workflow_stage(*, run, stage, actor, delivery=None, lock=Fa
         return False
 
     role = stage.assignee_role
+    # A delegated employee may act only on the exact child delivery created
+    # for them; this check must precede the association-level role check.
+    if delivery is not None and delegated_membership_for_delivery(
+        actor=actor, run=run, delivery=delivery, lock=lock
+    ) is not None:
+        return True
     if role in (WorkflowStage.AssigneeRole.PRESIDENT, WorkflowStage.AssigneeRole.INTERNAL_MANAGER):
         role_code = (
             WorkflowStage.AssigneeRole.PRESIDENT
@@ -720,16 +808,6 @@ def actor_can_handle_workflow_stage(*, run, stage, actor, delivery=None, lock=Fa
     if membership is None:
         return False
 
-    # A delegated employee may act on this exact child delivery, but never on
-    # another delivery or another run/stage.
-    if delivery is not None and WorkflowActionLog.objects.filter(
-        workflow_run=run,
-        created_delivery=delivery,
-        action=WorkflowStage.Action.DELEGATE,
-        delegated_to=membership,
-        to_stage=stage,
-    ).exists():
-        return True
     if role in (WorkflowStage.AssigneeRole.UNIT, WorkflowStage.AssigneeRole.UNIT_STAFF,
                 WorkflowStage.AssigneeRole.UNIT_MANAGER):
         assignments = UnitAssignment.objects.filter(
@@ -983,6 +1061,7 @@ def workflow_delivery_ids_for_user(user):
     related_paths = [
         "current_stage__target_unit",
         "current_stage__target_membership",
+        "current_stage__delegation_unit",
         "letter__association",
         "started_by",
         "current_delivery",
@@ -1040,17 +1119,20 @@ def workflow_delivery_ids_for_user(user):
     delivery_ids = {delivery.pk for delivery in delivery_by_run.values()}
     run_ids = set(delivery_by_run)
     stage_ids = {run.current_stage_id for run in runs if run.pk in delivery_by_run}
-    delegated_keys = set(
-        WorkflowActionLog.objects.filter(
-            workflow_run_id__in=run_ids,
-            created_delivery_id__in=delivery_ids,
-            to_stage_id__in=stage_ids,
-            delegated_to_id__in=membership_ids,
-            action=WorkflowStage.Action.DELEGATE,
-        ).values_list(
-            "workflow_run_id", "created_delivery_id", "to_stage_id", "delegated_to_id"
-        )
+    delegated_keys = set()
+    delegated_rows = WorkflowActionLog.objects.filter(
+        workflow_run_id__in=run_ids,
+        created_delivery_id__in=delivery_ids,
+        to_stage_id__in=stage_ids,
+        delegated_to_id__in=membership_ids,
+        action=WorkflowStage.Action.DELEGATE,
+    ).values_list(
+        "workflow_run_id", "created_delivery_id", "to_stage_id", "delegated_to_id", "metadata"
     )
+    for workflow_run_id, child_delivery_id, stage_id, membership_id, metadata in delegated_rows:
+        delegation_unit_id = (metadata or {}).get("delegation_unit_id")
+        if delegation_unit_id and (membership_id, delegation_unit_id) in assignment_roles:
+            delegated_keys.add((workflow_run_id, child_delivery_id, stage_id, membership_id))
 
     visible_ids = []
     active_association_ids = set(membership_by_association) | active_member_associations
@@ -1242,7 +1324,7 @@ def _workflow_event(*, delivery, event_type, actor, description, metadata):
 @transaction.atomic
 def perform_workflow_action(
     *, delivery_id, actor, action, description="", delegated_membership_id=None,
-    ip_address=None, user_agent="",
+    delegated_unit_id=None, ip_address=None, user_agent="",
 ):
     """Apply one configured workflow action under row locks and append-only audit."""
     # Per-letter lock order: Letter -> WorkflowRun -> Delivery -> Stage.
@@ -1251,9 +1333,13 @@ def perform_workflow_action(
     # concurrently. Appointment and membership rows are locked only as needed
     # after the current run/delivery has been identified.
     delivery_hint = Delivery.objects.only("letter_id").get(pk=delivery_id)
-    Letter.objects.select_for_update(of=("self",)).only("pk").get(
+    locked_letter = Letter.objects.select_for_update(of=("self",)).only("pk", "status").get(
         pk=delivery_hint.letter_id
     )
+    if locked_letter.status == Letter.Status.ARCHIVED:
+        raise ValidationError(
+            "نامه بایگانی نهایی شده است؛ ابتدا باید با مجوز از بایگانی بازگشایی شود."
+        )
     run = (
         WorkflowRun.objects.select_for_update(of=("self",))
         .select_related("version", "letter__association", "started_by")
@@ -1266,18 +1352,26 @@ def perform_workflow_action(
     if current_delivery is None or current_delivery.pk != delivery_id:
         raise ValidationError("این ارجاع دیگر مرحله جاری گردش کار نیست؛ صفحه را تازه‌سازی کنید.")
     stage = WorkflowStage.objects.select_for_update(of=("self",)).select_related(
-        "target_unit", "target_membership__user", "version__definition__association"
+        "target_unit", "target_membership__user", "delegation_unit", "version__definition__association"
     ).get(pk=run.current_stage_id)
 
     if action not in WorkflowStage.Action.values:
         raise ValidationError("اقدام درخواستی معتبر نیست.")
+    delegated_actor_membership = delegated_membership_for_delivery(
+        actor=actor, run=run, delivery=current_delivery, lock=True
+    )
+    if action == WorkflowStage.Action.COMPLETE_DELEGATION:
+        if delegated_actor_membership is None:
+            raise PermissionDenied("فقط کارمند دریافت‌کننده همین واگذاری می‌تواند گزارش را به مقام ارجاع‌دهنده بازگرداند.")
+    elif delegated_actor_membership is not None and action != WorkflowStage.Action.COMMENT:
+        raise PermissionDenied("کارمند ارجاع‌گیرنده فقط مجاز به ثبت نظر یا ارسال گزارش بررسی است و اختیار تصمیم نهایی ندارد.")
     if run.status == WorkflowRun.Status.ON_HOLD and action not in (
         WorkflowStage.Action.RESUME, WorkflowStage.Action.COMMENT,
     ):
         raise ValidationError("گردش کار متوقف است؛ ابتدا آن را ادامه دهید.")
     if run.status == WorkflowRun.Status.RUNNING and action == WorkflowStage.Action.RESUME:
         raise ValidationError("این گردش کار در وضعیت توقف نیست.")
-    if action != WorkflowStage.Action.RESUME:
+    if action not in (WorkflowStage.Action.RESUME, WorkflowStage.Action.COMPLETE_DELEGATION):
         hold_comment = run.status == WorkflowRun.Status.ON_HOLD and action == WorkflowStage.Action.COMMENT
         if not hold_comment and action not in (stage.allowed_actions or []):
             raise PermissionDenied("این اقدام در مرحله جاری مجاز نیست.")
@@ -1295,6 +1389,18 @@ def perform_workflow_action(
             "شما مجاز به مشاهده یا اقدام روی محتوای این نامه محرمانه نیستید."
         )
 
+    # Conflict-of-interest guard: the submitting lawyer may monitor their own
+    # request, but cannot decide it through an organizational appointment.
+    # They may issue a documented delegation or a non-decisional comment only.
+    if is_online_request_owner(actor=actor, letter_id=run.letter_id) and action not in (
+        WorkflowStage.Action.DELEGATE,
+        WorkflowStage.Action.COMMENT,
+        WorkflowStage.Action.RESUME,
+    ):
+        raise PermissionDenied(
+            "برای جلوگیری از تعارض منافع، درخواست شخصی شما باید توسط مسئول دیگری بررسی و تصمیم‌گیری شود."
+        )
+
     now = timezone.now()
     note = (description or "").strip()
     if action in (
@@ -1303,8 +1409,10 @@ def perform_workflow_action(
         WorkflowStage.Action.REQUEST_CHANGES,
         WorkflowStage.Action.HOLD,
         WorkflowStage.Action.COMMENT,
+        WorkflowStage.Action.DELEGATE,
+        WorkflowStage.Action.COMPLETE_DELEGATION,
     ) and not note:
-        raise ValidationError("برای رد، بازگشت، درخواست اصلاح، توقف یا ثبت نظر، درج توضیح الزامی است.")
+        raise ValidationError("برای رد، بازگشت، درخواست اصلاح، توقف، ثبت نظر یا واگذاری، درج توضیح الزامی است.")
     metadata = {
         "workflow_run_id": run.pk,
         "workflow_version_id": run.version_id,
@@ -1316,11 +1424,37 @@ def perform_workflow_action(
     }
     next_stage = None
     created_delivery = None
+    returned_to_delivery = None
     delegated_membership = None
 
     if action == WorkflowStage.Action.DELEGATE:
-        if not stage.target_unit_id:
-            raise ValidationError("واگذاری فقط برای مرحله دارای واحد مسئول امکان‌پذیر است.")
+        if not stage.target_unit_id and stage.assignee_role not in (
+            WorkflowStage.AssigneeRole.PRESIDENT,
+            WorkflowStage.AssigneeRole.INTERNAL_MANAGER,
+        ):
+            raise PermissionDenied("واگذاری مستقیم فقط در مرحله واحد مسئول یا مرحله ریاست و مدیریت مجاز است.")
+        if stage.target_unit_id:
+            if delegated_unit_id and delegated_unit_id != stage.target_unit_id:
+                raise ValidationError("واگذاری این مرحله فقط به واحد مسئول تعریف‌شده مجاز است.")
+            delegation_unit_id = stage.target_unit_id
+        else:
+            delegation_unit_id = delegated_unit_id or stage.delegation_unit_id
+        if stage.delegation_unit_id and delegation_unit_id != stage.delegation_unit_id:
+            raise ValidationError("واگذاری این مرحله فقط به واحد محدودشده در تنظیمات گردش کار مجاز است.")
+        if not delegation_unit_id:
+            raise ValidationError("برای واگذاری از سمت مدیریتی، واحد مقصد را انتخاب کنید.")
+        try:
+            delegation_unit = OrganizationalUnit.objects.select_for_update(of=("self",)).select_related(
+                "association"
+            ).get(pk=delegation_unit_id)
+        except OrganizationalUnit.DoesNotExist:
+            raise ValidationError("واحد مقصد واگذاری پیدا نشد.")
+        if (
+            delegation_unit.association_id != run.letter.association_id
+            or not delegation_unit.is_active
+            or not delegation_unit.association.is_active
+        ):
+            raise ValidationError("واحد مقصد واگذاری فعال یا متعلق به کانون همین نامه نیست.")
         try:
             delegated_membership = StaffMembership.objects.select_for_update(of=("self",)).select_related(
                 "user", "association"
@@ -1330,12 +1464,24 @@ def perform_workflow_action(
                 status=StaffMembership.Status.ACTIVE,
                 ended_at__isnull=True,
                 user__is_active=True,
-                assignments__unit_id=stage.target_unit_id,
+                assignments__unit_id=delegation_unit_id,
                 assignments__is_active=True,
                 assignments__ended_at__isnull=True,
             )
+            if delegated_membership.user_id == actor.pk:
+                raise StaffMembership.DoesNotExist
         except (StaffMembership.DoesNotExist, TypeError, ValueError):
-            raise ValidationError("کارمند انتخاب‌شده عضو فعال واحد مسئول این مرحله نیست.")
+            raise ValidationError("کارمند انتخاب‌شده عضو فعال واحد مقصد واگذاری نیست یا نمی‌تواند خودِ اقدام‌کننده باشد.")
+        active_assignment = UnitAssignment.objects.select_for_update(of=("self",)).filter(
+            membership=delegated_membership,
+            unit=delegation_unit,
+            is_active=True,
+            ended_at__isnull=True,
+            unit__is_active=True,
+            unit__association_id=run.letter.association_id,
+        ).first()
+        if active_assignment is None:
+            raise ValidationError("انتساب کارمند به واحد مقصد هم‌زمان تغییر کرده است؛ فهرست را تازه‌سازی کنید.")
         recipient_unit, recipient_user = None, delegated_membership.user
         created_delivery = Delivery(
             letter=current_delivery.letter,
@@ -1346,10 +1492,16 @@ def perform_workflow_action(
         )
         created_delivery.full_clean()
         created_delivery.save()
+        metadata["delegated_parent_status"] = current_delivery.status
         current_delivery.status = Delivery.Status.FORWARDED
         current_delivery.completed_at = now
         current_delivery.save(update_fields=("status", "completed_at"))
-        metadata.update({"to_stage_id": stage.pk, "delegated_membership_id": delegated_membership.pk})
+        metadata.update({
+            "to_stage_id": stage.pk,
+            "delegated_membership_id": delegated_membership.pk,
+            "delegation_unit_id": delegation_unit.pk,
+            "delegation_unit_name": delegation_unit.name,
+        })
         run.current_delivery = created_delivery
         run.save(update_fields=("current_delivery",))
         _workflow_event(
@@ -1366,6 +1518,59 @@ def perform_workflow_action(
             description=f"واگذاری از مرحله «{stage.name}»",
             metadata=metadata,
         )
+
+    elif action == WorkflowStage.Action.COMPLETE_DELEGATION:
+        delegation_log = WorkflowActionLog.objects.select_for_update(of=("self",)).filter(
+            workflow_run=run,
+            created_delivery=current_delivery,
+            action=WorkflowStage.Action.DELEGATE,
+            delegated_to=delegated_actor_membership,
+            to_stage=stage,
+        ).order_by("-occurred_at", "-pk").first()
+        if delegation_log is None or current_delivery.parent_delivery_id != delegation_log.delivery_id:
+            raise ValidationError("سوابق واگذاری با تحویل جاری سازگار نیست؛ گزارش بازگردانده نشد.")
+        parent_delivery = Delivery.objects.select_for_update(of=("self",)).get(pk=delegation_log.delivery_id)
+        if parent_delivery.status != Delivery.Status.FORWARDED:
+            raise ValidationError("تحویل مقام ارجاع‌دهنده دیگر در وضعیت انتظار گزارش نیست.")
+        previous_status = (delegation_log.metadata or {}).get("delegated_parent_status")
+        active_statuses = {
+            Delivery.Status.PENDING,
+            Delivery.Status.RECEIVED,
+            Delivery.Status.READ,
+            Delivery.Status.IN_PROGRESS,
+        }
+        if previous_status not in active_statuses:
+            previous_status = Delivery.Status.PENDING
+
+        current_delivery.status = Delivery.Status.COMPLETED
+        current_delivery.completed_at = now
+        current_delivery.save(update_fields=("status", "completed_at"))
+        parent_delivery.status = previous_status
+        parent_delivery.completed_at = None
+        parent_delivery.save(update_fields=("status", "completed_at"))
+        metadata.update({
+            "delegation_completed": True,
+            "delegation_log_id": delegation_log.pk,
+            "delegated_membership_id": delegated_actor_membership.pk,
+            "returned_to_delivery_id": parent_delivery.pk,
+        })
+        run.current_delivery = parent_delivery
+        run.save(update_fields=("current_delivery",))
+        _workflow_event(
+            delivery=current_delivery,
+            event_type=DeliveryEvent.Type.COMPLETED,
+            actor=actor,
+            description=note,
+            metadata=metadata,
+        )
+        _workflow_event(
+            delivery=parent_delivery,
+            event_type=DeliveryEvent.Type.NOTE_ADDED,
+            actor=actor,
+            description=f"گزارش کارمند ارجاع‌گیرنده:\n{note}",
+            metadata=metadata,
+        )
+        returned_to_delivery = parent_delivery
 
     elif action == WorkflowStage.Action.COMMENT:
         _workflow_event(
@@ -1490,10 +1695,188 @@ def perform_workflow_action(
         to_stage=next_stage if next_stage is not None else (stage if action in (
             WorkflowStage.Action.COMMENT, WorkflowStage.Action.HOLD,
             WorkflowStage.Action.RESUME, WorkflowStage.Action.DELEGATE,
+            WorkflowStage.Action.COMPLETE_DELEGATION,
         ) else None),
         delegated_to=delegated_membership,
         description=note,
         metadata=metadata,
     )
-    return run, created_delivery or current_delivery
+    return run, returned_to_delivery or created_delivery or current_delivery
 
+
+# HMB_SECRETARIAT_PRESIDENT_REVIEW_V1
+SECRETARIAT_PRESIDENT_REVIEW_WORKFLOW_KEY = "secretariat-president-review"
+
+
+def _get_secretariat_president_review_version(*, association_id, lock=False):
+    versions = WorkflowVersion.objects.filter(
+        definition__association_id=association_id,
+        definition__direction=WorkflowDefinition.Direction.INCOMING,
+        definition__selection_key=SECRETARIAT_PRESIDENT_REVIEW_WORKFLOW_KEY,
+        definition__is_default=False,
+        definition__is_enabled=True,
+        definition__association__is_active=True,
+        status=WorkflowVersion.Status.ACTIVE,
+    ).select_related("definition")
+    if lock:
+        versions = versions.select_for_update(of=("self",))
+    version = versions.order_by("-version_number", "-pk").first()
+    if version is None:
+        raise ValidationError(
+            "گردش‌کار انتخابی ارجاع به رئیس کانون هنوز پیکربندی و منتشر نشده است."
+        )
+
+    stages = list(version.stages.select_related("target_unit").order_by("position", "pk"))
+    required_president_actions = {
+        WorkflowStage.Action.DELEGATE,
+        WorkflowStage.Action.APPROVE,
+        WorkflowStage.Action.REJECT,
+        WorkflowStage.Action.RETURN,
+    }
+    if (
+        len(stages) != 2
+        or stages[0].assignee_role != WorkflowStage.AssigneeRole.UNIT
+        or stages[0].target_unit_id is None
+        or WorkflowStage.Action.REFER not in (stages[0].allowed_actions or [])
+        or stages[1].assignee_role != WorkflowStage.AssigneeRole.PRESIDENT
+        or stages[1].target_unit_id is not None
+        or stages[1].delegation_unit_id is not None
+        or not required_president_actions.issubset(set(stages[1].allowed_actions or []))
+    ):
+        raise ValidationError(
+            "ساختار گردش‌کار ارجاع به رئیس کانون با الگوی دبیرخانه، ریاست و واگذاری کارمند سازگار نیست."
+        )
+    return version
+
+
+def _validate_secretariat_president_review_start(*, delivery, actor, lock=False):
+    """Raise unless actor may selectively send this exact intake delivery to President."""
+    if actor is None or not getattr(actor, "is_authenticated", False) or not getattr(actor, "is_active", False):
+        raise PermissionDenied("برای ارجاع نامه به رئیس کانون باید با حساب فعال وارد شوید.")
+
+    letter = delivery.letter
+    unit = delivery.recipient_unit
+    if (
+        letter.direction != Letter.Direction.INCOMING
+        or letter.status != Letter.Status.REGISTERED
+        or delivery.parent_delivery_id is not None
+        or unit is None
+        or delivery.recipient_user_id is not None
+        or not unit.is_active
+        or not unit.is_routable
+        or not unit.association.is_active
+        or unit.association_id != letter.association_id
+        or not (
+            unit.unit_type == OrganizationalUnit.UnitType.SECRETARIAT
+            or (unit.code or "").casefold() == "secretariat"
+        )
+    ):
+        raise ValidationError(
+            "فقط نامه وارده ثبت‌شده در تحویل اصلی و فعال دبیرخانه قابل ارجاع انتخابی به رئیس است."
+        )
+
+    if delivery.status not in ACTIVE_DELIVERY_STATUSES:
+        raise ValidationError("وضعیت فعلی نامه برای ارجاع به رئیس کانون مناسب نیست.")
+    if delivery.child_deliveries.exists():
+        raise ValidationError("این نامه قبلاً ارجاع شده است و از این مسیر قابل ارسال مجدد نیست.")
+    if WorkflowRun.objects.filter(letter_id=letter.pk).exists():
+        raise ValidationError("این نامه قبلاً وارد یک گردش‌کار شده است.")
+
+    membership = _active_membership_for_actor(
+        actor=actor,
+        association_id=letter.association_id,
+        lock=lock,
+    )
+    if membership is None:
+        raise PermissionDenied("برای ارجاع نامه باید همکاری فعال با همین کانون داشته باشید.")
+
+    assignments = UnitAssignment.objects.filter(
+        membership=membership,
+        unit_id=unit.pk,
+        is_active=True,
+        ended_at__isnull=True,
+        unit__is_active=True,
+        unit__association_id=letter.association_id,
+    )
+    if lock:
+        assignments = assignments.select_for_update(of=("self",))
+    is_manager = assignments.filter(role=UnitAssignment.Role.UNIT_MANAGER).exists()
+    is_staff = assignments.filter(role=UnitAssignment.Role.STAFF).exists()
+    if not is_manager and not is_staff:
+        raise PermissionDenied("فقط کارمند یا مسئول فعال واحد دبیرخانه مجاز به ارجاع این نامه است.")
+    if not is_manager and delivery.assigned_by_id == actor.pk:
+        raise PermissionDenied("برای رعایت تفکیک وظایف، ثبت‌کننده اولیه نمی‌تواند خودش همان نامه را به ریاست ارجاع کند.")
+
+    from .confidentiality import can_view_confidential_delivery_content
+
+    if not can_view_confidential_delivery_content(actor=actor, delivery=delivery):
+        raise PermissionDenied("شما مجاز به مشاهده یا ارجاع محتوای این نامه محرمانه نیستید.")
+
+    version = _get_secretariat_president_review_version(
+        association_id=letter.association_id,
+        lock=lock,
+    )
+    first_stage = version.stages.filter(position=1).first()
+    if first_stage is None or first_stage.target_unit_id != unit.pk:
+        raise ValidationError("واحد مرحله دبیرخانه در گردش‌کار با واحد گیرنده این نامه مطابقت ندارد.")
+    return membership, version
+
+
+def can_start_secretariat_president_review(*, delivery, actor):
+    """Read-only predicate for showing the dedicated Secretariat -> President button."""
+    try:
+        _validate_secretariat_president_review_start(
+            delivery=delivery,
+            actor=actor,
+            lock=False,
+        )
+        return True
+    except (PermissionDenied, ValidationError, AttributeError, TypeError, ValueError):
+        return False
+
+
+@transaction.atomic
+def start_secretariat_president_review(*, delivery_id, actor, description=""):
+    """Start the non-default President workflow for one selected Secretariat letter."""
+    delivery_hint = Delivery.objects.only("letter_id").get(pk=delivery_id)
+    association_id = Letter.objects.only("association_id").get(pk=delivery_hint.letter_id).association_id
+    Association.objects.select_for_update().get(pk=association_id)
+    letter = Letter.objects.select_for_update(of=("self",)).select_related("association").get(
+        pk=delivery_hint.letter_id,
+    )
+    # Respect the global Letter -> WorkflowRun -> Delivery lock ordering used
+    # by the runtime transition service.
+    list(
+        WorkflowRun.objects.select_for_update(of=("self",))
+        .filter(letter_id=letter.pk)
+        .values_list("pk", flat=True)
+    )
+    delivery = Delivery.objects.select_for_update(of=("self",)).select_related(
+        "letter", "recipient_unit", "recipient_unit__association"
+    ).get(pk=delivery_id, letter_id=letter.pk)
+    _validate_secretariat_president_review_start(
+        delivery=delivery,
+        actor=actor,
+        lock=True,
+    )
+
+    run = start_letter_workflow_if_configured(
+        letter=letter,
+        actor=actor,
+        workflow_key=SECRETARIAT_PRESIDENT_REVIEW_WORKFLOW_KEY,
+        delivery=delivery,
+    )
+    if run is None or run.current_stage is None:
+        raise ValidationError("گردش‌کار انتخابی برای این نامه آغاز نشد.")
+    if run.current_stage.assignee_role != WorkflowStage.AssigneeRole.UNIT:
+        raise ValidationError("مرحله آغازین گردش‌کار انتخابی معتبر نیست.")
+
+    note = (description or "").strip() or "ارجاع انتخابی دبیرخانه به رئیس کانون برای بررسی و صدور دستور."
+    perform_workflow_action(
+        delivery_id=run.current_delivery_id,
+        actor=actor,
+        action=WorkflowStage.Action.REFER,
+        description=note,
+    )
+    run.refresh_from_db()
+    return run

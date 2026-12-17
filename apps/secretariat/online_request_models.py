@@ -188,6 +188,7 @@ class OnlineRequest(models.Model) :
         REGISTERED = "registered", "ثبت‌شده در دبیرخانه"
         REJECTED = "rejected", "ردشده"
         RETURNED = "returned", "عودت برای رفع نقص",
+        CLOSED = "closed", "مختومه"
 
     reference_code = models.CharField(
         max_length = 32,
@@ -235,6 +236,50 @@ class OnlineRequest(models.Model) :
         blank = True,
         verbose_name = "زمان ارجاع به واحد",
     )
+
+    routed_to_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="routed_online_requests",
+        verbose_name="شخص دریافت‌کننده فعلی ارجاع",
+    )
+    routed_to_appointment = models.ForeignKey(
+        "organizations.OrganizationalAppointment",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="current_routed_online_requests",
+        verbose_name="انتصاب مقصد ریاست",
+    )
+
+    return_to_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="online_requests_waiting_for_report",
+        verbose_name="مسئول بازگشت گزارش",
+    )
+    return_to_appointment = models.ForeignKey(
+        "organizations.OrganizationalAppointment",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="online_requests_awaiting_return_report",
+        verbose_name="انتصاب مقصد بازگشت گزارش",
+    )
+    return_to_unit = models.ForeignKey(
+        OrganizationalUnit,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="online_requests_awaiting_return_report",
+        verbose_name="واحد مقصد بازگشت گزارش",
+    )
+    # HMB_ONLINE_REQUEST_ACTION_WORKFLOW_V1
+    # HMB_ONLINE_REQUEST_ROLE_ROUTING_V1
     request_type = models.CharField(
         max_length = 32,
         choices = RequestType.choices,
@@ -426,7 +471,11 @@ class OnlineRequestEvent(models.Model) :
         ASSIGNMENT_PENDING = "assignment_pending", "در انتظار تعیین مسئول پذیرش"
         ASSIGNED = "assigned", "تخصیص به مسئول پذیرش"
         REASSIGNED = "reassigned", "تغییر مسئول پذیرش"
-        ROUTED = "routed", "ارجاع به واحد سازمانی"
+        ROUTED = "routed", "ارجاع درخواست به مقصد سازمانی"
+        INSTRUCTION_ISSUED = "instruction_issued", "صدور دستور رئیس"
+        REPORT_SUBMITTED = "report_submitted", "ثبت گزارش کارمند"
+        PRESIDENT_DECISION = "president_decision", "تصمیم رئیس کانون"
+        CLOSED = "closed", "مختومه‌سازی درخواست"
 
     online_request = models.ForeignKey(
         OnlineRequest,
@@ -596,3 +645,175 @@ class OnlineRequestReceptionSetting(models.Model) :
             f"تنظیم پذیرش کانون {self.association_id} "
             f"- کارمند {self.receptionist_id}"
         )
+
+
+class OnlineRequestActionQuerySet(models.QuerySet):
+    """Block bulk mutation paths that would bypass model-level immutability."""
+
+    def update(self, **kwargs):
+        raise ValidationError("سوابق اقدامات درخواست قابل ویرایش نیستند؛ اقدام جدید ثبت کنید.")
+
+    def delete(self):
+        raise ValidationError("سوابق اقدامات درخواست قابل حذف نیستند.")
+
+    def bulk_update(self, objs, fields, batch_size=None):
+        raise ValidationError("ویرایش گروهی سوابق اقدامات مجاز نیست.")
+
+    def bulk_create(self, objs, **kwargs):
+        raise ValidationError("ایجاد گروهی اقدامات بدون اعتبارسنجی مجاز نیست.")
+
+
+class OnlineRequestActionManager(models.Manager.from_queryset(OnlineRequestActionQuerySet)):
+    pass
+
+
+class OnlineRequestAction(models.Model):
+    """Append-only operational instruction, report or President decision."""
+
+    class Type(models.TextChoices):
+        INSTRUCTION = "instruction", "دستور رئیس کانون"
+        EMPLOYEE_REPORT = "employee_report", "گزارش اقدام کارمند"
+        PRESIDENT_DECISION = "president_decision", "تصمیم رئیس کانون"
+
+    class Decision(models.TextChoices):
+        SEND_TO_SECRETARIAT = "send_to_secretariat", "تأیید و ارسال به دبیرخانه برای ثبت رسمی"
+        CLOSE = "close", "مختومه‌سازی"
+        REJECT = "reject", "رد نهایی"
+        RETURN_FOR_CORRECTION = "return_for_correction", "عودت برای رفع نقص وکیل"
+
+    online_request = models.ForeignKey(
+        "secretariat.OnlineRequest",
+        on_delete=models.PROTECT,
+        related_name="actions",
+        verbose_name="درخواست آنلاین",
+    )
+    action_type = models.CharField(max_length=24, choices=Type.choices, db_index=True)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="online_request_actions",
+        verbose_name="اقدام‌کننده",
+    )
+    actor_appointment = models.ForeignKey(
+        "organizations.OrganizationalAppointment",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="online_request_actions_as_actor",
+        verbose_name="انتصاب اقدام‌کننده",
+    )
+    actor_assignment = models.ForeignKey(
+        "organizations.UnitAssignment",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="online_request_actions_as_actor",
+        verbose_name="انتساب سازمانی اقدام‌کننده",
+    )
+    recipient_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="received_online_request_actions",
+        verbose_name="دریافت‌کننده اقدام",
+    )
+    recipient_appointment = models.ForeignKey(
+        "organizations.OrganizationalAppointment",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="online_request_actions_as_recipient",
+        verbose_name="انتصاب دریافت‌کننده",
+    )
+    recipient_assignment = models.ForeignKey(
+        "organizations.UnitAssignment",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="online_request_actions_as_recipient",
+        verbose_name="انتساب سازمانی دریافت‌کننده",
+    )
+    parent_action = models.ForeignKey(
+        "self",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="responses",
+        verbose_name="اقدام مبنا",
+    )
+    decision = models.CharField(
+        max_length=32,
+        choices=Decision.choices,
+        blank=True,
+        default="",
+        verbose_name="نوع تصمیم",
+    )
+    body = models.TextField(blank=True, verbose_name="متن دستور، گزارش یا تصمیم")
+    metadata = models.JSONField(default=dict, blank=True, verbose_name="فراداده")
+    occurred_at = models.DateTimeField(auto_now_add=True, db_index=True, verbose_name="زمان اقدام")
+
+    objects = OnlineRequestActionManager()
+
+    class Meta:
+        verbose_name = "اقدام گردش درخواست آنلاین"
+        verbose_name_plural = "اقدامات گردش درخواست آنلاین"
+        ordering = ("occurred_at", "pk")
+        indexes = [
+            models.Index(fields=("online_request", "occurred_at"), name="onreq_action_req_time_idx"),
+            models.Index(fields=("online_request", "action_type"), name="onreq_action_req_type_idx"),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.parent_action_id:
+            if self.parent_action.online_request_id != self.online_request_id:
+                raise ValidationError({"parent_action": "اقدام مبنا باید متعلق به همین درخواست باشد."})
+            if self.action_type != self.Type.EMPLOYEE_REPORT or self.parent_action.action_type != self.Type.INSTRUCTION:
+                raise ValidationError({"parent_action": "فقط گزارش کارمند می‌تواند پاسخ یک دستور باشد."})
+            if self.parent_action.recipient_user_id != self.actor_id:
+                raise ValidationError({"parent_action": "گزارش باید توسط دریافت‌کننده همان دستور ثبت شود."})
+        if self.actor_assignment_id and self.actor_assignment.membership.user_id != self.actor_id:
+            raise ValidationError({"actor_assignment": "انتساب سازمانی باید متعلق به اقدام‌کننده باشد."})
+        if self.actor_appointment_id:
+            appointment_user_id = getattr(
+                getattr(self.actor_appointment, "member_association_membership", None),
+                "member_profile", None,
+            )
+            appointment_user_id = getattr(appointment_user_id, "user_id", None)
+            if appointment_user_id != self.actor_id:
+                raise ValidationError({"actor_appointment": "انتصاب باید متعلق به رئیس اقدام‌کننده باشد."})
+        if self.recipient_assignment_id and self.recipient_assignment.membership.user_id != self.recipient_user_id:
+            raise ValidationError({"recipient_assignment": "انتساب مقصد با شخص دریافت‌کننده یکسان نیست."})
+        if self.recipient_appointment_id:
+            recipient_profile = getattr(
+                getattr(self.recipient_appointment, "member_association_membership", None),
+                "member_profile", None,
+            )
+            if getattr(recipient_profile, "user_id", None) != self.recipient_user_id:
+                raise ValidationError({"recipient_appointment": "انتصاب مقصد با شخص دریافت‌کننده یکسان نیست."})
+        if self.action_type == self.Type.INSTRUCTION and (
+            not self.recipient_user_id or not self.recipient_assignment_id or not self.actor_appointment_id
+        ):
+            raise ValidationError({"recipient_user": "دستور رئیس باید به کارمند دارای انتساب فعال ارجاع شود."})
+        if self.action_type == self.Type.EMPLOYEE_REPORT and (not self.recipient_user_id or not self.actor_assignment_id):
+            raise ValidationError({"recipient_user": "مقصد بازگشت گزارش یا انتساب کارمند مشخص نیست."})
+        if self.action_type == self.Type.PRESIDENT_DECISION and (not self.decision or not self.actor_appointment_id):
+            raise ValidationError({"decision": "نوع تصمیم و انتصاب فعال رئیس الزامی است."})
+        if self.body and len(self.body) > 10000:
+            raise ValidationError({"body": "متن اقدام نمی‌تواند بیش از ۱۰۰۰۰ نویسه باشد."})
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("سوابق اقدامات درخواست قابل ویرایش نیستند؛ اقدام جدید ثبت کنید.")
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("سوابق اقدامات درخواست قابل حذف نیستند.")
+
+    def __str__(self):
+        return f"{self.get_action_type_display()} - {self.online_request_id}"
+
+
+# HMB_ONLINE_REQUEST_ACTION_WORKFLOW_V1

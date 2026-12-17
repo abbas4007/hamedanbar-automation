@@ -121,14 +121,17 @@ def send_ghasedak_otp_sms(*, mobile, code):
     return result
 
 # Dedicated single-SMS backend for MEMBER LOGIN OTP only.
+# HMB_GHASEDAK_ADMIN_INBOX_LEGACY_TRANSPORT_V4
 def send_ghasedak_single_sms(*, mobile, code):
-    """Send a Django-generated OTP from the association's dedicated line.
+    """Send the member-login OTP through the association's existing Ghasedak line.
 
-    The OTP lifecycle remains in apps.accounts.services. This function only
-    submits the message to Ghasedak's single-SMS endpoint.
+    Keep the already-used v2 simple-send API for compatibility with the
+    association's existing Ghasedak API key and dedicated sender line.
+    The admin inbox copy is handled separately by internal_sms_backends.py
+    after this function confirms provider acceptance.
     """
-    api_key = getattr(settings, "GHASEDAK_API_KEY", "").strip()
-    sender_number = os.environ.get("GHASEDAK_SENDER_NUMBER", "").strip()
+    api_key = str(getattr(settings, "GHASEDAK_API_KEY", "") or "").strip()
+    sender_number = str(os.environ.get("GHASEDAK_SENDER_NUMBER", "") or "").strip()
     timeout = float(getattr(settings, "GHASEDAK_TIMEOUT", 15))
     endpoint = "https://api.ghasedaksms.com/v2/sms/send/simple"
 
@@ -146,7 +149,7 @@ def send_ghasedak_single_sms(*, mobile, code):
         {
             "message": message,
             "sender": sender_number,
-            "receptor": mobile,
+            "receptor": str(mobile),
         }
     ).encode("utf-8")
     request = Request(
@@ -163,7 +166,7 @@ def send_ghasedak_single_sms(*, mobile, code):
 
     def safe_text(value):
         diagnostic = str(value or "")
-        for secret in (api_key, mobile, str(code), message):
+        for secret in (api_key, str(mobile), str(code), message):
             if secret:
                 diagnostic = diagnostic.replace(secret, "[REDACTED]")
         return diagnostic[:1000]
@@ -202,8 +205,7 @@ def send_ghasedak_single_sms(*, mobile, code):
     except (TypeError, ValueError):
         message_id = None
 
-    # Ghasedak's v2 single-send documentation defines messageids > 1000
-    # as an accepted send; lower values are provider error codes.
+    # Preserve the acceptance contract used by the previously working backend.
     if provider_result != "success" or message_id is None or message_id <= 1000:
         diagnostic = {
             "result": result.get("result"),
@@ -216,7 +218,6 @@ def send_ghasedak_single_sms(*, mobile, code):
         )
 
     return result
-
 
 def send_ghasedak_staff_password_reset_sms(*, mobile, code):
     """Send staff password-reset codes from the association's dedicated line.

@@ -302,6 +302,11 @@ def _get_delivery_unit(delivery):
 
 
 def _ensure_delivery_is_open(delivery):
+    if delivery.letter.status == Letter.Status.ARCHIVED:
+        raise ValidationError(
+            "نامه بایگانی نهایی شده است؛ برای ادامه کار ابتدا باید با مجوز از بایگانی بازگشایی شود."
+        )
+
     if delivery.letter.status == Letter.Status.CANCELED:
         raise ValidationError(
             "این نامه باطل شده و امکان ارجاع یا تخصیص مجدد آن وجود ندارد."
@@ -808,6 +813,27 @@ def register_letter(
     if letter.created_by_id != actor.pk:
         raise ValidationError("فقط ایجادکننده پیش‌نویس مجاز به ثبت آن است.")
 
+    # HMB_LETTERHEAD_SIGNATORY_SNAPSHOT_V1
+    # Freeze the official signatory and private asset names at registration time.
+    if letter.direction == Letter.Direction.OUTGOING:
+        from .models import AssociationLetterheadSettings
+        letterhead = AssociationLetterheadSettings.objects.select_for_update().filter(
+            association_id=letter.association_id
+        ).first()
+        if letterhead:
+            letter.signatory_name = (letterhead.president_name or "").strip()
+            letter.signatory_title = (letterhead.president_title or "").strip()
+            letter.president_signature_snapshot = (
+                letterhead.signature_image.name if letterhead.signature_image else ""
+            )
+            letter.president_seal_snapshot = (
+                letterhead.seal_image.name if letterhead.seal_image else ""
+            )
+        else:
+            # Backward-compatible fallback until official letterhead is configured.
+            letter.signatory_name = "رئیس کانون"
+            letter.signatory_title = "رئیس کانون وکلای دادگستری استان همدان"
+
     now = timezone.now()
     letter.registration_number = number
     letter.status = Letter.Status.REGISTERED
@@ -826,6 +852,10 @@ def register_letter(
                     "registered_by",
                     "registered_at",
                     "previous_letter",
+                    "signatory_name",
+                    "signatory_title",
+                    "president_signature_snapshot",
+                    "president_seal_snapshot",
                     "updated_at",
                 )
             )
@@ -1220,9 +1250,8 @@ def route_delivery_to_unit(
     if not can_view_confidential_delivery_content(actor=actor, delivery=parent):
         raise ValidationError("برای ارجاع این نامه، مجوز مشاهده محتوای آن را ندارید.")
 
-    # The default service contract stays manager-only. The dedicated HTTP
-    # intake flow may opt into a tightly-scoped, two-person Secretariat
-    # handoff; this can never authorize self-forwarding or later-unit routing.
+    # The service remains manager-only by default. The dedicated HTTP intake
+    # flow may opt into a tightly-scoped, two-person Secretariat handoff.
     initial_secretariat_staff_handoff = (
         allow_initial_secretariat_staff is True
         and parent.parent_delivery_id is None
@@ -1459,6 +1488,10 @@ def start_delivery_work(*, delivery_id, actor, description="", ip_address=None, 
 @transaction.atomic
 def complete_delivery(*, delivery_id, actor, description="", ip_address=None, user_agent=""):
     delivery = _get_locked_delivery(delivery_id)
+    if delivery.letter.status == Letter.Status.ARCHIVED:
+        raise ValidationError(
+            "نامه بایگانی نهایی شده است؛ برای ادامه کار ابتدا باید با مجوز از بایگانی بازگشایی شود."
+        )
     from .workflow_services import is_workflow_controlled_delivery
 
     if is_workflow_controlled_delivery(delivery):

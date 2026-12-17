@@ -476,7 +476,18 @@ class SecretariatAccessControlTests(TestCase):
                 kwargs={"delivery_id": delivery.pk, "attachment_id": 999999},
             )
         )
+        print("STATUS:", response.status_code)
+        print("CONTEXT KEYS:", list(response.context.keys()) if response.context else None)
 
+        if response.context :
+            for key in ("form", "route_form") :
+                form = response.context.get(key)
+                if form is not None and hasattr(form, "errors") :
+                    print(f"{key} ERRORS:", form.errors)
+                    print(f"{key} NON FIELD ERRORS:", form.non_field_errors())
+
+        print("RESPONSE CONTENT:")
+        print(response.content.decode("utf-8", errors = "replace")[:12000])
         self.assertEqual(response.status_code, 302)
         self.assertFalse(
             delivery.events.filter(

@@ -7,6 +7,9 @@ from apps.accounts.managers import EMPLOYEES_GROUP_NAME, MANAGERS_GROUP_NAME
 from apps.members.models import MemberProfile
 
 from .models import Association, OrganizationalUnit, StaffMembership, UnitAssignment
+from .staff_unit_policy import is_staff_assignable_unit
+
+# HMB_STAFF_UNIT_SCOPE_V1
 
 User = get_user_model()
 
@@ -133,6 +136,8 @@ def assign_staff_to_unit(*, membership_id, unit_id, title="", role=UnitAssignmen
 
     if membership.association_id != unit.association_id:
         raise ValidationError("واحد انتخاب‌شده متعلق به کانون این کارمند نیست.")
+    if not is_staff_assignable_unit(unit):
+        raise ValidationError("انتساب کارمند به هیئت‌مدیره، کمیسیون یا زیرواحدهای آن‌ها مجاز نیست.")
 
     start_date = started_at or timezone.localdate()
     if start_date < membership.joined_at:
@@ -170,6 +175,8 @@ def transfer_primary_assignment(*, membership_id, unit_id, title="", effective_d
 
     if membership.association_id != unit.association_id:
         raise ValidationError("واحد مقصد متعلق به کانون این کارمند نیست.")
+    if not is_staff_assignable_unit(unit):
+        raise ValidationError("انتقال کارمند به هیئت‌مدیره، کمیسیون یا زیرواحدهای آن‌ها مجاز نیست.")
 
     transfer_date = effective_date or timezone.localdate()
     if transfer_date < membership.joined_at:
@@ -400,6 +407,8 @@ def appoint_unit_manager(
         pk=unit_id
     )
     unit = _get_active_unit(unit.pk)
+    if not is_staff_assignable_unit(unit):
+        raise ValidationError("تعیین مسئول برای هیئت‌مدیره، کمیسیون یا زیرواحدهای آن‌ها از مسیر انتساب کارکنان مجاز نیست.")
 
     membership = _get_active_membership(membership_id)
 

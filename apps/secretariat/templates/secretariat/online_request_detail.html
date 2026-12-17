@@ -73,26 +73,102 @@
 {#    </div>#}
 </div>
 
+{# HMB_ONLINE_REQUEST_ROLE_ROUTING_V1 #}
 {% if can_route %}
 <div class="card mb-3 border-primary-subtle">
-    <div class="card-header">ارجاع مستقیم درخواست به واحد سازمانی</div>
+    <div class="card-header">{% if can_issue_instruction %}صدور دستور رئیس و ارجاع به کارمند{% else %}ارجاع مستقیم درخواست به واحد سازمانی یا سمت سازمانی{% endif %}</div>
     <div class="card-body">
-        <p class="small text-muted mb-3">این عملیات درخواست را در همان پرونده نگه می‌دارد؛ نامهٔ واردهٔ تکراری ایجاد نمی‌شود و سابقهٔ ارجاع ثبت خواهد شد.</p>
-        <form method="post" action="{% url 'secretariat:online_request_route' online_request.pk %}">
+        <p class="small text-muted mb-3">ابتدا سمت مقصد را انتخاب کنید؛ سپس شخص دارای آن سمت نمایش داده می‌شود. رئیس کانون از انتصاب فعال ریاست انتخاب می‌شود و واحد یا حساب کاربری ساختگی ایجاد نمی‌شود.</p>
+        <form method="post" action="{% url 'secretariat:online_request_route' online_request.pk %}" id="online-request-route-form">
             {% csrf_token %}
             <div class="row g-3 align-items-end">
-                <div class="col-lg-5">
-                    <label class="form-label" for="id_recipient_unit">{{ route_form.recipient_unit.label }}</label>
-                    {{ route_form.recipient_unit }}
-                    {% for error in route_form.recipient_unit.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                <div class="col-lg-4">
+                    <label class="form-label" for="id_recipient_role">{{ route_form.recipient_role.label }}</label>
+                    {{ route_form.recipient_role }}
+                    {% for error in route_form.recipient_role.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
                 </div>
-                <div class="col-lg-5">
+                <div class="col-lg-4">
+                    <label class="form-label" for="id_recipient_user">{{ route_form.recipient_user.label }}</label>
+                    {{ route_form.recipient_user }}
+                    {% for error in route_form.recipient_user.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                </div>
+                <div class="col-lg-4">
                     <label class="form-label" for="id_internal_note">{{ route_form.internal_note.label }}</label>
                     {{ route_form.internal_note }}
                     {% for error in route_form.internal_note.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
                 </div>
-                <div class="col-lg-2"><button type="submit" class="btn btn-primary w-100">ثبت ارجاع</button></div>
+                {% if can_issue_instruction %}
+                <div class="col-12">
+                    <label class="form-label" for="id_instruction_body">متن دستور رئیس</label>
+                    {{ instruction_form.body }}
+                    {% for error in instruction_form.body.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                    <div class="form-text">دستور کامل ثبت می‌شود و پس از گزارش کارمند برای رئیس قابل پیگیری خواهد بود.</div>
+                </div>
+                {% endif %}
+                <div class="col-12 text-end"><button type="submit" class="btn btn-primary">{% if can_issue_instruction %}ثبت دستور و ارجاع{% else %}ثبت ارجاع{% endif %}</button></div>
             </div>
+        </form>
+    </div>
+</div>
+<script>
+(function () {
+    const roleSelect = document.getElementById("id_recipient_role");
+    const recipientSelect = document.getElementById("id_recipient_user");
+    if (!roleSelect || !recipientSelect) return;
+    const allOptions = Array.from(recipientSelect.options).slice(1).map((option) => ({
+        value: option.value,
+        text: option.text,
+    }));
+    function refreshRecipients() {
+        const role = roleSelect.value;
+        recipientSelect.replaceChildren(new Option("ابتدا سمت را انتخاب کنید", ""));
+        allOptions.filter((item) => item.value.startsWith(role + "::")).forEach((item) => {
+            recipientSelect.add(new Option(item.text, item.value));
+        });
+        recipientSelect.value = "";
+    }
+    roleSelect.addEventListener("change", refreshRecipients);
+    refreshRecipients();
+})();
+</script>
+{% endif %}
+
+{% if can_submit_report %}
+<div class="card mb-3 border-success-subtle">
+    <div class="card-header">ثبت گزارش اقدام کارمند</div>
+    <div class="card-body">
+        <p class="small text-muted">پس از ثبت گزارش، درخواست به مسئول ارجاع‌دهنده بازمی‌گردد و گزارش در تاریخچه باقی می‌ماند.</p>
+        <form method="post" action="{% url 'secretariat:online_request_employee_report' online_request.pk %}">
+            {% csrf_token %}
+            <div class="mb-3">
+                <label class="form-label" for="id_report_body">{{ report_form.body.label }}</label>
+                {{ report_form.body }}
+                {% for error in report_form.body.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+            </div>
+            <button type="submit" class="btn btn-success">ثبت گزارش و ارسال برای مسئول ارجاع‌دهنده</button>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% if can_president_decide %}
+<div class="card mb-3 border-warning-subtle">
+    <div class="card-header">تصمیم و تعیین تکلیف رئیس کانون</div>
+    <div class="card-body">
+        <form method="post" action="{% url 'secretariat:online_request_president_decision' online_request.pk %}">
+            {% csrf_token %}
+            <div class="mb-3">
+                <label class="form-label" for="id_decision">{{ decision_form.decision.label }}</label>
+                {{ decision_form.decision }}
+                {% for error in decision_form.decision.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="id_decision_body">{{ decision_form.body.label }}</label>
+                {{ decision_form.body }}
+                {% for error in decision_form.body.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                <div class="form-text">برای مختومه‌سازی و رد نهایی حداقل ۵ نویسه و برای رفع نقص حداقل ۱۰ نویسه توضیح لازم است.</div>
+            </div>
+            <button type="submit" class="btn btn-warning">ثبت تصمیم رئیس</button>
         </form>
     </div>
 </div>
@@ -126,6 +202,26 @@
 {% endif %}
 
 <div class="card mb-3">
+    <div class="card-header">اقدامات ثبت‌شده</div>
+    <div class="list-group list-group-flush">
+        {% for action in actions %}
+            <div class="list-group-item">
+                <div class="d-flex justify-content-between align-items-start gap-3">
+                    <div>
+                        <div class="fw-semibold">{{ action.get_action_type_display }}{% if action.decision %} — {{ action.get_decision_display }}{% endif %}</div>
+                        <div class="small text-muted">اقدام‌کننده: {{ action.actor.get_full_name|default:action.actor.username }}{% if action.recipient_user %} · مقصد: {{ action.recipient_user.get_full_name|default:action.recipient_user.username }}{% endif %}{% if action.parent_action %} · در پاسخ به دستور قبلی{% endif %}</div>
+                    </div>
+                    <small class="text-muted text-nowrap">{{ action.occurred_at|jalali_datetime }}</small>
+                </div>
+                <div class="mt-2">{{ action.body|linebreaksbr }}</div>
+            </div>
+        {% empty %}
+            <div class="list-group-item text-muted">هنوز دستور، گزارش یا تصمیم عملیاتی ثبت نشده است.</div>
+        {% endfor %}
+    </div>
+</div>
+
+<div class="card mb-3">
     <div class="card-header">تاریخچه و گردش درخواست</div>
     <div class="list-group list-group-flush">
         {% for event in events %}
@@ -139,3 +235,5 @@
 
 {#<small class="text-muted">{% if event.actor %}{{ event.actor.get_full_name|default:event.actor.username }}{% else %}سامانه{% endif %}</small>#}
 {% endblock %}
+
+{# HMB_ONLINE_REQUEST_ACTION_WORKFLOW_V1 #}

@@ -271,6 +271,15 @@ class UnitAssignment(models.Model):
         if self.membership_id and self.unit_id:
             membership = self.membership
             unit = self.unit
+            # HMB_STAFF_UNIT_SCOPE_V1: legacy restricted-unit rows remain endable; new/re-targeted rows are blocked.
+            validate_unit_scope = self._state.adding
+            if self.pk and not self._state.adding:
+                old_unit_id = type(self).objects.filter(pk=self.pk).values_list("unit_id", flat=True).first()
+                validate_unit_scope = old_unit_id != self.unit_id
+            if validate_unit_scope:
+                from .staff_unit_policy import is_staff_assignable_unit
+                if not is_staff_assignable_unit(unit):
+                    raise ValidationError({"unit": "انتساب کارمند به هیئت‌مدیره، کمیسیون یا زیرواحدهای آن‌ها مجاز نیست."})
 
             if membership.association_id != unit.association_id:
                 raise ValidationError({"unit": "واحد انتخاب‌شده متعلق به کانون این کارمند نیست."})

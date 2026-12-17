@@ -6,6 +6,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .models import OTPCode
+from .development_sms_models import DevelopmentSMSMessage
 
 
 logger = logging.getLogger(__name__)
@@ -53,17 +54,26 @@ def cleanup_expired_otp_codes():
             created_at__lt=retention_cutoff,
         ).delete()
 
+        # HMB_EXPIRED_ADMIN_SMS_CAPTURE_CLEANUP_V3
+        expired_sms_deleted, _ = DevelopmentSMSMessage.objects.filter(
+            is_sensitive=True,
+            expires_at__isnull=False,
+            expires_at__lte=now,
+        ).delete()
+
     logger.info(
         (
             "OTP cleanup completed: "
-            "expired_invalidated=%s deleted=%s retention_days=%s"
+            "expired_invalidated=%s deleted=%s expired_sms_deleted=%s retention_days=%s"
         ),
         invalidated_count,
         deleted_count,
+        expired_sms_deleted,
         OTP_CODE_RETENTION_DAYS,
     )
 
     return {
         "expired_invalidated": invalidated_count,
         "deleted": deleted_count,
+        "expired_sms_deleted": expired_sms_deleted,
     }

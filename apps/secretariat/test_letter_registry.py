@@ -93,6 +93,33 @@ class LetterRegistryTests(TestCase):
         self.assertContains(outgoing_response, outgoing.subject)
         self.assertNotContains(outgoing_response, incoming.subject)
 
+    def test_registry_create_button_uses_direction_specific_intake_form(self):
+        incoming_response = self.client.get(reverse("secretariat:incoming_letters"))
+        self.assertEqual(incoming_response.status_code, 200)
+        self.assertContains(
+            incoming_response,
+            f'<a class="btn btn-primary" href="{reverse("secretariat:letter_create")}">ثبت نامه وارده</a>',
+            html=True,
+        )
+        self.assertNotContains(
+            incoming_response,
+            f'<a class="btn btn-primary" href="{reverse("secretariat:outgoing_letter_create")}">ثبت نامه صادره</a>',
+            html=True,
+        )
+
+        outgoing_response = self.client.get(reverse("secretariat:outgoing_letters"))
+        self.assertEqual(outgoing_response.status_code, 200)
+        self.assertContains(
+            outgoing_response,
+            f'<a class="btn btn-primary" href="{reverse("secretariat:outgoing_letter_create")}">ثبت نامه صادره</a>',
+            html=True,
+        )
+        self.assertNotContains(
+            outgoing_response,
+            f'<a class="btn btn-primary" href="{reverse("secretariat:letter_create")}">ثبت نامه صادره</a>',
+            html=True,
+        )
+
     def test_registered_letter_detail_is_read_only_and_does_not_open_delivery_actions(self):
         letter = self._create_registered_letter(
             direction=Letter.Direction.INCOMING,

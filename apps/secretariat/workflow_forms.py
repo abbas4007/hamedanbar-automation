@@ -76,13 +76,24 @@ class WorkflowStageForm(forms.ModelForm):
         label="کارمند مسئول مشخص", queryset=StaffMembership.objects.none(), required=False,
         empty_label="— انتخاب کارمند فعال —", widget=forms.Select(attrs={**BOOTSTRAP_SELECT, "class": "form-select js-target-membership"}),
     )
+    delegation_unit = forms.ModelChoiceField(
+        label="محدودیت واحد مقصد واگذاری (اختیاری)", queryset=OrganizationalUnit.objects.none(), required=False,
+        empty_label="— انتخاب واحد برای واگذاری —",
+        widget=forms.Select(attrs={**BOOTSTRAP_SELECT, "class": "form-select js-delegation-unit"}),
+        help_text="اختیاری است؛ در صورت خالی‌بودن، رئیس یا مدیر داخلی هنگام صدور دستور واحد مقصد را انتخاب می‌کند.",
+    )
     due_days = forms.IntegerField(
         label="مهلت رسیدگی (روز)", min_value=0, max_value=365, required=True,
         widget=forms.NumberInput(attrs={"class": "form-control", "min": 0, "max": 365}),
         help_text="صفر یعنی بدون مهلت زمانی.",
     )
     allowed_actions = forms.MultipleChoiceField(
-        label="اقدام‌های مجاز", choices=WorkflowStage.Action.choices, required=True,
+        label="اقدام‌های مجاز",
+        choices=tuple(
+            choice for choice in WorkflowStage.Action.choices
+            if choice[0] != WorkflowStage.Action.COMPLETE_DELEGATION
+        ),
+        required=True,
         widget=forms.CheckboxSelectMultiple(attrs={"class": "form-check-input"}),
     )
     name = forms.CharField(
@@ -96,16 +107,20 @@ class WorkflowStageForm(forms.ModelForm):
 
     class Meta:
         model = WorkflowStage
-        fields = ("position", "name", "assignee_role", "target_unit", "target_membership", "due_days", "allowed_actions", "instructions")
+        fields = ("position", "name", "assignee_role", "target_unit", "target_membership", "delegation_unit", "due_days", "allowed_actions", "instructions")
 
     def __init__(self, *args, association=None, **kwargs):
+        self.association = association
         super().__init__(*args, **kwargs)
         if association is None and self.instance.pk:
             association = self.instance.version.definition.association
+        self.association = association
         if association is not None:
-            self.fields["target_unit"].queryset = OrganizationalUnit.objects.filter(
+            active_units = OrganizationalUnit.objects.filter(
                 association=association, is_active=True, association__is_active=True
             ).order_by("name")
+            self.fields["target_unit"].queryset = active_units
+            self.fields["delegation_unit"].queryset = active_units
             memberships = StaffMembership.objects.filter(
                 association=association,
                 status=StaffMembership.Status.ACTIVE,
@@ -130,9 +145,11 @@ class WorkflowStageForm(forms.ModelForm):
         role = cleaned.get("assignee_role")
         unit = cleaned.get("target_unit")
         membership = cleaned.get("target_membership")
+        delegation_unit = cleaned.get("delegation_unit")
         actions = cleaned.get("allowed_actions") or []
         unit_roles = (WorkflowStage.AssigneeRole.UNIT, WorkflowStage.AssigneeRole.UNIT_MANAGER, WorkflowStage.AssigneeRole.UNIT_STAFF)
         association_roles = (WorkflowStage.AssigneeRole.PRESIDENT, WorkflowStage.AssigneeRole.INTERNAL_MANAGER, WorkflowStage.AssigneeRole.PREVIOUS_ACTOR)
+        delegation_roles = (WorkflowStage.AssigneeRole.PRESIDENT, WorkflowStage.AssigneeRole.INTERNAL_MANAGER)
         specific = WorkflowStage.AssigneeRole.SPECIFIC_EMPLOYEE
         if not role and (cleaned.get("name") or "").strip():
             self.add_error("assignee_role", "نوع مسئول مرحله را انتخاب کنید.")
@@ -144,6 +161,11 @@ class WorkflowStageForm(forms.ModelForm):
             self.add_error("target_membership", "برای مسئول مشخص، یک کارمند فعال انتخاب کنید.")
         elif role != specific and membership is not None:
             self.add_error("target_membership", "این فیلد فقط برای نوع مسئولیت کارمند مشخص استفاده می‌شود.")
+        if role in delegation_roles and delegation_unit is not None and self.association is not None:
+            if delegation_unit.association_id != self.association.pk or not delegation_unit.is_active:
+                self.add_error("delegation_unit", "واحد مقصد باید فعال و متعلق به همین کانون باشد.")
+        elif role not in delegation_roles and delegation_unit is not None:
+            self.add_error("delegation_unit", "این فیلد فقط برای مرحله رئیس کانون یا مدیر داخلی مجاز است.")
         if role == specific and membership is not None and unit is not None:
             if not UnitAssignment.objects.filter(membership=membership, unit=unit, is_active=True, ended_at__isnull=True).exists():
                 self.add_error("target_membership", "کارمند انتخاب‌شده به واحد انتخاب‌شده منتسب نیست.")
@@ -181,6 +203,6 @@ class BaseWorkflowStageFormSet(BaseInlineFormSet):
 
 WorkflowStageFormSet = inlineformset_factory(
     WorkflowVersion, WorkflowStage, form=WorkflowStageForm, formset=BaseWorkflowStageFormSet,
-    fields=("position", "name", "assignee_role", "target_unit", "target_membership", "due_days", "allowed_actions", "instructions"),
+    fields=("position", "name", "assignee_role", "target_unit", "target_membership", "delegation_unit", "due_days", "allowed_actions", "instructions"),
     extra=6, can_delete=True, max_num=30, validate_max=True,
 )

@@ -2,10 +2,12 @@ from django.urls import path
 from .reports import management_dashboard
 from . import views
 from . import letter_registry_views
+from . import letterhead_views
 from . import workflow_views
 from . import workflow_runtime_views
 from . import member_delivery_views
 from . import online_request_views
+from . import online_request_action_views
 from . import online_request_notification_views
 from . import online_request_dashboard_views
 from . import online_request_export_views
@@ -19,6 +21,8 @@ app_name = "secretariat"
 urlpatterns = [
     path("workflows/my-tasks/", workflow_runtime_views.workflow_my_tasks, name="workflow_my_tasks"),
     path("workflows/deliveries/<int:delivery_id>/act/", workflow_runtime_views.workflow_delivery_action, name="workflow_delivery_action"),
+    # HMB_SECRETARIAT_PRESIDENT_SEND_TO_PRESIDENT_URL_V1
+    path("workflows/deliveries/<int:delivery_id>/send-to-president/", workflow_runtime_views.workflow_send_to_president, name="workflow_send_to_president"),
 
     # BEGIN versioned secretariat workflow configuration
     path("workflows/", workflow_views.workflow_list, name="workflow_list"),
@@ -35,8 +39,14 @@ urlpatterns = [
     path("letters/create/", views.letter_create, name = "letter_create"),
     path("letters/outgoing/create/", views.outgoing_letter_create, name="outgoing_letter_create"),
     path("letters/history/search/", letter_registry_views.search_previous_letters, name="letter_history_search"),
+    path("letters/search/", letterhead_views.letter_search, name="letter_search"),
     path("letters/incoming/", letter_registry_views.incoming_letters, name="incoming_letters"),
+    path("letters/archived/", letterhead_views.archived_letters, name="archived_letters"),
     path("letters/outgoing/", letter_registry_views.outgoing_letters, name="outgoing_letters"),
+    path("letters/<int:pk>/archive/", letterhead_views.letter_archive, name="letter_archive"),
+    path("letters/<int:pk>/reopen/", letterhead_views.letter_reopen, name="letter_reopen"),
+    path("letters/<int:pk>/signature-asset/<str:asset>/", letterhead_views.letter_signature_asset, name="letter_signature_asset"),
+    path("letterhead-settings/", letterhead_views.letterhead_settings, name="letterhead_settings"),
     path("letters/<int:pk>/dispatch/", letter_registry_views.dispatch_outgoing_letter, name="letter_dispatch"),
     path("letters/<int:pk>/print/", letter_registry_views.print_outgoing_letter, name="letter_print"),
     path("letters/drafts/", views.letter_draft_list, name = "letter_draft_list"),
@@ -86,6 +96,8 @@ path(
     online_request_views.route_request,
     name="online_request_route",
 ),
+path("online-requests/<int:pk>/report/", online_request_action_views.submit_employee_report, name="online_request_employee_report"),
+path("online-requests/<int:pk>/president-decision/", online_request_action_views.president_decision, name="online_request_president_decision"),
 path(
     "online-requests/<int:pk>/",
     online_request_views.request_detail,
@@ -141,3 +153,5 @@ path(
     path("staff-notifications/mark-all-read/", staff_delivery_notification_views.mark_all_read, name="staff_delivery_notifications_mark_all_read"),
 
 ]
+
+# HMB_ONLINE_REQUEST_ACTION_WORKFLOW_V1

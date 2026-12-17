@@ -8,7 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
-from apps.organizations.models import StaffMembership, UnitAssignment
+from apps.organizations.models import OrganizationalUnit, StaffMembership, UnitAssignment
 from .models import Delivery
 from .workflow_models import WorkflowRun, WorkflowStage
 from .workflow_services import (
@@ -18,7 +18,10 @@ from .workflow_services import (
     has_workflow_leadership_role,
     has_pending_previous_actor_workflow,
     perform_workflow_action,
+    start_secretariat_president_review,
     workflow_delivery_ids_for_user,
+    is_online_request_owner,
+    delegated_membership_for_delivery,
 )
 from apps.members.models import MemberProfile
 from django.core.paginator import Paginator
@@ -63,20 +66,51 @@ class WorkflowRuntimeActionForm(forms.Form) :
         label = "توضیحات / علت اقدام", required = False,
         widget = forms.Textarea(attrs = {"rows" : 4, "class" : "form-control"}),
     )
+    delegation_unit = forms.ModelChoiceField(
+        label="واحد مقصد دستور", required=False,
+        queryset=OrganizationalUnit.objects.none(),
+        empty_label="— انتخاب واحد مقصد —",
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
     delegated_to = forms.ModelChoiceField(
         label = "واگذاری به کارمند", required = False,
         queryset = StaffMembership.objects.none(),
+        help_text="پس از انتخاب واحد مقصد، فهرست کارکنان فعال همان واحد نمایش داده می‌شود.",
+        widget=forms.Select(attrs={"class": "form-select"}),
     )
 
     def __init__(self, *args, run, actor, delivery, **kwargs) :
         super().__init__(*args, **kwargs)
+        self.is_request_owner = is_online_request_owner(actor=actor, letter_id=run.letter_id)
         stage = run.current_stage
+        self.delegated_membership = delegated_membership_for_delivery(
+            actor=actor, run=run, delivery=delivery
+        )
+        self.is_delegated_employee = self.delegated_membership is not None
         actions = list(stage.allowed_actions or [])
-        if not stage.target_unit_id :
+        leadership_roles = (
+            WorkflowStage.AssigneeRole.PRESIDENT,
+            WorkflowStage.AssigneeRole.INTERNAL_MANAGER,
+        )
+        self.is_leadership_stage = (
+            stage.assignee_role in leadership_roles and not self.is_delegated_employee
+        )
+        if not self.is_leadership_stage and not stage.target_unit_id:
             actions = [value for value in actions if value != WorkflowStage.Action.DELEGATE]
-        if run.status == WorkflowRun.Status.ON_HOLD :
+        if run.status == WorkflowRun.Status.ON_HOLD:
             actions = [WorkflowStage.Action.RESUME]
-            if WorkflowStage.Action.COMMENT in (stage.allowed_actions or []) :
+            if WorkflowStage.Action.COMMENT in (stage.allowed_actions or []):
+                actions.append(WorkflowStage.Action.COMMENT)
+        if self.is_request_owner:
+            actions = [
+                value for value in actions
+                if value in (WorkflowStage.Action.DELEGATE, WorkflowStage.Action.COMMENT, WorkflowStage.Action.RESUME)
+            ]
+        if self.is_delegated_employee:
+            # Delegatees submit findings only; the President keeps all final
+            # authority (approve/reject/refer/return) at the parent delivery.
+            actions = [WorkflowStage.Action.COMPLETE_DELEGATION]
+            if WorkflowStage.Action.COMMENT in (stage.allowed_actions or []):
                 actions.append(WorkflowStage.Action.COMMENT)
         self.fields["action"].choices = [
             (value, label) for value, label in WorkflowStage.Action.choices if value in actions
@@ -84,25 +118,74 @@ class WorkflowRuntimeActionForm(forms.Form) :
         self.fields["action"].widget.attrs.update({"class" : "form-select"})
         self.fields["delegated_to"].widget.attrs.update({"class" : "form-select"})
         self.fields["description"].widget.attrs.update({"class" : "form-control"})
-        if stage.target_unit_id :
-            self.fields["delegated_to"].queryset = StaffMembership.objects.filter(
-                association_id = run.letter.association_id,
-                status = StaffMembership.Status.ACTIVE,
-                ended_at__isnull = True,
-                user__is_active = True,
-                assignments__unit_id = stage.target_unit_id,
-                assignments__is_active = True,
-                assignments__ended_at__isnull = True,
-            ).select_related("user").distinct().order_by("user__last_name", "user__first_name", "pk")
-        else :
+
+        if self.is_delegated_employee:
+            self.fields["delegation_unit"].widget = forms.HiddenInput()
             self.fields["delegated_to"].widget = forms.HiddenInput()
+            self.fields["delegated_to"].queryset = StaffMembership.objects.none()
+
+        active_units = OrganizationalUnit.objects.filter(
+            association_id=run.letter.association_id,
+            association__is_active=True,
+            is_active=True,
+        ).order_by("name")
+        if self.is_leadership_stage:
+            if stage.delegation_unit_id:
+                active_units = active_units.filter(pk=stage.delegation_unit_id)
+            self.fields["delegation_unit"].queryset = active_units
+            if stage.delegation_unit_id:
+                self.initial["delegation_unit"] = stage.delegation_unit_id
+            unit_value = (
+                self.data.get(self.add_prefix("delegation_unit"))
+                if self.is_bound else stage.delegation_unit_id
+            )
+        else:
+            self.fields["delegation_unit"].widget = forms.HiddenInput()
+            unit_value = stage.target_unit_id
+
+        employees = StaffMembership.objects.filter(
+            association_id=run.letter.association_id,
+            status=StaffMembership.Status.ACTIVE,
+            ended_at__isnull=True,
+            user__is_active=True,
+            assignments__is_active=True,
+            assignments__ended_at__isnull=True,
+            assignments__unit__is_active=True,
+            assignments__unit__association_id=run.letter.association_id,
+        )
+        if unit_value:
+            employees = employees.filter(assignments__unit_id=unit_value)
+        elif self.is_leadership_stage:
+            # Require choosing the target unit first. On the returned bound
+            # form, the employee list is scoped to that validated unit.
+            employees = employees.none()
+        self.fields["delegated_to"].queryset = employees.exclude(
+            user_id=actor.pk
+        ).select_related("user").distinct().order_by(
+            "user__last_name", "user__first_name", "pk"
+        )
 
     def clean(self) :
         cleaned = super().clean()
-        if cleaned.get("action") == WorkflowStage.Action.DELEGATE and not cleaned.get("delegated_to") :
+        if cleaned.get("action") == WorkflowStage.Action.DELEGATE and not cleaned.get("delegated_to"):
             self.add_error("delegated_to", "برای واگذاری، کارمند مقصد را انتخاب کنید.")
-        elif cleaned.get("action") != WorkflowStage.Action.DELEGATE :
+        elif cleaned.get("action") != WorkflowStage.Action.DELEGATE:
             cleaned["delegated_to"] = None
+        if cleaned.get("action") == WorkflowStage.Action.DELEGATE and self.is_leadership_stage and not cleaned.get("delegation_unit"):
+            self.add_error("delegation_unit", "برای صدور دستور، واحد مقصد را انتخاب کنید.")
+        if cleaned.get("action") in (
+            WorkflowStage.Action.DELEGATE,
+            WorkflowStage.Action.COMPLETE_DELEGATION,
+        ) and not (cleaned.get("description") or "").strip():
+            self.add_error("description", "متن دستور یا گزارش بررسی را وارد کنید.")
+        if self.is_delegated_employee and cleaned.get("action") not in (
+            WorkflowStage.Action.COMPLETE_DELEGATION, WorkflowStage.Action.COMMENT,
+        ):
+            self.add_error("action", "کارمند ارجاع‌گیرنده فقط می‌تواند گزارش بررسی ثبت کند.")
+        if self.is_request_owner and cleaned.get("action") not in (
+            WorkflowStage.Action.DELEGATE, WorkflowStage.Action.COMMENT, WorkflowStage.Action.RESUME,
+        ):
+            self.add_error("action", "در درخواست شخصی، فقط واگذاری یا اقدام غیرتصمیمی مجاز است.")
         return cleaned
 
 
@@ -171,6 +254,10 @@ def workflow_delivery_action(request, delivery_id) :
                         form.cleaned_data["delegated_to"].pk
                         if form.cleaned_data.get("delegated_to") else None
                     ),
+                    delegated_unit_id=(
+                        form.cleaned_data["delegation_unit"].pk
+                        if form.cleaned_data.get("delegation_unit") else None
+                    ),
                     ip_address = request.META.get("REMOTE_ADDR") or None,
                     user_agent = request.META.get("HTTP_USER_AGENT", "")[:500],
                 )
@@ -192,3 +279,26 @@ def workflow_delivery_action(request, delivery_id) :
         "form" : form,
         "cancel_url" : reverse("secretariat:delivery_detail", args = (delivery.pk,)),
     })
+
+# HMB_SECRETARIAT_PRESIDENT_SEND_TO_PRESIDENT_V1
+@login_required
+@require_http_methods(["POST"])
+def workflow_send_to_president(request, delivery_id):
+    """Selectively send one eligible registered Secretariat intake to the President."""
+    _require_workflow_staff(request.user)
+    delivery = get_object_or_404(
+        Delivery.objects.select_related("letter", "recipient_unit", "recipient_user"),
+        pk=delivery_id,
+    )
+    try:
+        start_secretariat_president_review(
+            delivery_id=delivery.pk,
+            actor=request.user,
+            description=(request.POST.get("description") or "").strip(),
+        )
+    except ValidationError as exc:
+        for message in exc.messages:
+            messages.error(request, message)
+        return redirect("secretariat:delivery_detail", pk=delivery.pk)
+    messages.success(request, "نامه با موفقیت به کارتابل رئیس کانون ارجاع شد.")
+    return redirect("secretariat:inbox")

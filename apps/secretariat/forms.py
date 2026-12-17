@@ -463,18 +463,6 @@ class OutgoingLetterIntakeForm(LetterIntakeForm):
         required=False,
         widget=forms.TextInput(attrs={"class": "form-control"}),
     )
-    signatory_name = forms.CharField(
-        label="نام امضاکننده مجاز",
-        max_length=250,
-        required=True,
-        widget=forms.TextInput(attrs={"class": "form-control"}),
-    )
-    signatory_title = forms.CharField(
-        label="سمت امضاکننده",
-        max_length=250,
-        required=True,
-        widget=forms.TextInput(attrs={"class": "form-control"}),
-    )
     registry_note = forms.CharField(
         label="یادداشت داخلی دبیرخانه",
         required=False,

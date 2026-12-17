@@ -47,6 +47,8 @@
             <div class="detail-item"><dt>واحد صادرکننده داخلی</dt><dd>{{ letter.origin_unit.name|default:'—' }}</dd></div>
             <div class="detail-item"><dt>زمان ایجاد</dt><dd>{{ letter.created_at|jalali_datetime }}</dd></div>
             {% if letter.registered_at %}<div class="detail-item"><dt>زمان ثبت دبیرخانه</dt><dd>{{ letter.registered_at|jalali_datetime }}</dd></div>{% endif %}
+            {% if letter.archived_at %}<div class="detail-item"><dt>آخرین زمان بایگانی</dt><dd>{{ letter.archived_at|jalali_datetime }}</dd></div>{% endif %}
+            {% if letter.archived_by %}<div class="detail-item"><dt>بایگانی‌کننده</dt><dd>{{ letter.archived_by.get_full_name|default:letter.archived_by.username }}</dd></div>{% endif %}
             <div class="detail-item detail-item-wide"><dt>متن نامه</dt><dd class="letter-body rich-document">{% if letter.body %}{{ letter.body|sanitize_rich_html }}{% else %}—{% endif %}</dd></div>
         </dl>
     </div>
@@ -95,7 +97,13 @@
 
 {% if is_draft and can_register %}
     <section class="next-step-panel"><div class="next-step-mark">✓</div><div class="next-step-copy"><strong>پیش‌نویس آماده ثبت نهایی است</strong><span>با ثبت نهایی، شماره دبیرخانه تعیین می‌شود و نامه وارد کارتابل دبیرخانه خواهد شد.</span></div><a class="btn btn-success" href="{% url 'secretariat:letter_register' letter.pk %}">ثبت در دبیرخانه</a></section>
-{% elif not is_draft and letter.direction == "outgoing" and letter.status != "canceled" %}
+{% elif not is_draft %}
+    {% if can_archive_letter %}
+        <section class="next-step-panel mb-3"><div class="next-step-mark">✓</div><div class="next-step-copy"><strong>تمام ارجاع‌ها تکمیل شده‌اند</strong><span>مسئول مجاز واحد می‌تواند گردش اداری نامه را نهایی و آن را بایگانی کند.</span></div><form method="post" action="{% url 'secretariat:letter_archive' letter.pk %}">{% csrf_token %}<button class="btn btn-success" type="submit">نهایی‌سازی و بایگانی نامه</button></form></section>
+    {% endif %}
+    {% if can_reopen_letter %}<div class="d-flex justify-content-end mb-3"><a class="btn btn-outline-warning" href="{% url 'secretariat:letter_reopen' letter.pk %}">بازگشایی نامه بایگانی‌شده</a></div>{% endif %}
+    {% if letter.direction == "outgoing" and letter.status != "canceled" %}
     <div class="d-flex justify-content-end mb-4"><a class="btn btn-primary" target="_blank" rel="noopener" href="{% url 'secretariat:letter_print' letter.pk %}">چاپ نامه / ذخیره PDF</a></div>
+    {% endif %}
 {% endif %}
 {% endblock %}

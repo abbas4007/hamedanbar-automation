@@ -3,16 +3,16 @@ jdp-container,
 .jdp-container {
     z-index: 2050 !important;
     direction: rtl;
-    font-family: Vazirmatn, Tahoma, sans-serif !important;
-    border: 1px solid #e1e6ed !important;
+    font-family: var(--hmb-font-family) !important;
+    border: 1px solid var(--hmb-line) !important;
     border-radius: 18px !important;
-    box-shadow: 0 18px 48px rgba(13, 29, 52, .22) !important;
+    box-shadow: var(--hmb-shadow-soft) !important;
     overflow: hidden;
 }
 
 jdp-container *,
 .jdp-container * {
-    font-family: Vazirmatn, Tahoma, sans-serif !important;
+    font-family: var(--hmb-font-family) !important;
 }
 
 jdp-container .jdp-icon-plus,
@@ -42,6 +42,7 @@ jdp-container .jdp-icon-minus.not-in-range,
 
 jdp-container .jdp-day,
 .jdp-container .jdp-day {
+    min-height: 44px;
     border-radius: 9px;
     transition: background-color .15s ease, color .15s ease, transform .15s ease;
 }
@@ -75,10 +76,10 @@ jdp-container .jdp-day:hover,
 .sjd-trigger {
     flex: 0 0 44px;
     min-width: 44px;
-    border: 1px solid #d6deea;
+    border: 1px solid var(--hmb-line);
     border-radius: 10px;
-    background: #f7f9fc;
-    color: #233d61;
+    background: var(--hmb-surface-soft);
+    color: var(--hmb-navy-2);
     font-size: 1.2rem;
     line-height: 1;
     cursor: pointer;
@@ -87,8 +88,8 @@ jdp-container .jdp-day:hover,
 
 .sjd-trigger:hover,
 .sjd-trigger:focus-visible {
-    background: #edf2f8;
-    border-color: #9eafc5;
+    background: var(--hmb-gold-soft);
+    border-color: var(--hmb-gold);
     outline: 2px solid transparent;
 }
 
@@ -99,12 +100,12 @@ jdp-container .jdp-day:hover,
     max-width: calc(100vw - 24px);
     padding: 14px;
     direction: rtl;
-    color: #203047;
-    background: #fff;
-    border: 1px solid #dce3ed;
+    color: var(--hmb-ink);
+    background: var(--hmb-surface);
+    border: 1px solid var(--hmb-line);
     border-radius: 15px;
-    box-shadow: 0 16px 42px rgba(19, 37, 62, .22);
-    font-family: Vazirmatn, Tahoma, sans-serif;
+    box-shadow: var(--hmb-shadow-soft);
+    font-family: var(--hmb-font-family);
 }
 
 .sjd-popup[hidden] {
@@ -113,7 +114,7 @@ jdp-container .jdp-day:hover,
 
 .sjd-header {
     display: grid;
-    grid-template-columns: 34px 34px minmax(0, 1fr) 34px 34px;
+    grid-template-columns: 44px 44px minmax(0, 1fr) 44px 44px;
     align-items: center;
     gap: 4px;
     margin-bottom: 12px;
@@ -124,16 +125,16 @@ jdp-container .jdp-day:hover,
     text-align: center;
     white-space: nowrap;
     font-size: .94rem;
-    font-weight: 800;
+    font-weight: 600;
 }
 
 .sjd-nav-button,
 .sjd-footer-button {
-    min-height: 34px;
-    border: 1px solid #e2e8f0;
+    min-height: 44px;
+    border: 1px solid var(--hmb-line);
     border-radius: 9px;
-    background: #f8fafc;
-    color: #294365;
+    background: var(--hmb-surface-soft);
+    color: var(--hmb-navy-2);
     cursor: pointer;
     font: inherit;
 }
@@ -141,13 +142,13 @@ jdp-container .jdp-day:hover,
 .sjd-nav-button {
     padding: 0;
     font-size: 1.15rem;
-    font-weight: 700;
+    font-weight: 600;
 }
 
 .sjd-nav-button:hover:not(:disabled),
 .sjd-footer-button:hover {
-    background: #edf3fa;
-    border-color: #bfccdc;
+    background: var(--hmb-gold-soft);
+    border-color: var(--hmb-gold);
 }
 
 .sjd-nav-button:disabled {
@@ -164,12 +165,12 @@ jdp-container .jdp-day:hover,
 
 .sjd-select-label select {
     width: 100%;
-    min-height: 37px;
+    min-height: 44px;
     padding: 5px 9px;
-    border: 1px solid #dce3ed;
+    border: 1px solid var(--hmb-line);
     border-radius: 9px;
-    background: #fff;
-    color: #203047;
+    background: var(--hmb-surface);
+    color: var(--hmb-ink);
     font: inherit;
     font-size: .86rem;
 }
@@ -184,16 +185,16 @@ jdp-container .jdp-day:hover,
     display: grid;
     min-height: 30px;
     place-items: center;
-    color: #718096;
-    font-size: .72rem;
-    font-weight: 700;
+    color: var(--hmb-muted);
+    font-size: 12px;
+    font-weight: 600;
 }
 
 .sjd-day,
 .sjd-day-empty {
     display: grid;
     min-width: 0;
-    min-height: 36px;
+    min-height: 44px;
     place-items: center;
 }
 
@@ -202,7 +203,7 @@ jdp-container .jdp-day:hover,
     border: 1px solid transparent;
     border-radius: 9px;
     background: transparent;
-    color: #263a55;
+    color: var(--hmb-ink);
     cursor: pointer;
     font: inherit;
     font-size: .84rem;
@@ -210,20 +211,20 @@ jdp-container .jdp-day:hover,
 }
 
 .sjd-day:hover {
-    border-color: #cbd7e6;
-    background: #eef3f9;
+    border-color: var(--hmb-gold);
+    background: var(--hmb-surface-soft);
 }
 
 .sjd-day.is-today {
-    border-color: #b4c5db;
-    font-weight: 800;
+    border-color: var(--hmb-gold);
+    font-weight: 600;
 }
 
 .sjd-day.is-selected {
-    border-color: #1e4778;
-    background: #234d7d;
+    border-color: var(--hmb-gold);
+    background: var(--hmb-navy-2);
     color: #fff;
-    font-weight: 800;
+    font-weight: 600;
 }
 
 .sjd-footer {
@@ -232,7 +233,7 @@ jdp-container .jdp-day:hover,
     gap: 8px;
     margin-top: 12px;
     padding-top: 10px;
-    border-top: 1px solid #edf0f4;
+    border-top: 1px solid var(--hmb-line);
 }
 
 .sjd-footer-button {
@@ -242,7 +243,7 @@ jdp-container .jdp-day:hover,
 }
 
 .sjd-clear-button {
-    color: #68778a;
+    color: var(--hmb-muted);
 }
 
 .sjd-visually-hidden {
@@ -258,32 +259,32 @@ jdp-container .jdp-day:hover,
 }
 
 [data-theme="dark"] .sjd-popup {
-    color: #e7edf6;
-    background: #172235;
-    border-color: #394961;
-    box-shadow: 0 16px 42px rgba(0, 0, 0, .42);
+    color: var(--hmb-ink);
+    background: var(--hmb-surface);
+    border-color: var(--hmb-line);
+    box-shadow: var(--hmb-shadow-soft);
 }
 
 [data-theme="dark"] .sjd-trigger,
 [data-theme="dark"] .sjd-nav-button,
 [data-theme="dark"] .sjd-footer-button,
 [data-theme="dark"] .sjd-select-label select {
-    color: #e7edf6;
-    background: #202e43;
-    border-color: #465771;
+    color: var(--hmb-ink);
+    background: var(--hmb-surface-soft);
+    border-color: var(--hmb-line);
 }
 
 [data-theme="dark"] .sjd-day {
-    color: #e7edf6;
+    color: var(--hmb-ink);
 }
 
 [data-theme="dark"] .sjd-day:hover {
-    background: #2a3a52;
+    background: var(--hmb-surface-soft);
 }
 
 [data-theme="dark"] .sjd-day.is-selected {
-    background: #376aa3;
-    border-color: #6f9acb;
+    background: var(--hmb-navy-2);
+    border-color: var(--hmb-gold);
 }
 
 @media (max-width: 420px) {
@@ -293,6 +294,6 @@ jdp-container .jdp-day:hover,
     }
     .sjd-day,
     .sjd-day-empty {
-        min-height: 34px;
+        min-height: 44px;
     }
 }

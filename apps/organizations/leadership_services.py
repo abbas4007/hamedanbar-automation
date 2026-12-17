@@ -10,7 +10,7 @@ from .models import Association, StaffMembership
 def assign_association_leadership_role(
     *, association_id, membership_id, role, started_at=None
 ):
-    """Assign the association president or internal manager.
+    """Assign the employee internal manager only.
 
     The association row is locked first so concurrent assignments through
     this service cannot appoint two people to the same active position.
@@ -30,8 +30,9 @@ def assign_association_leadership_role(
         raise ValidationError("انتصاب فقط برای کارمند دارای همکاری فعال مجاز است.")
     if not membership.user.is_active:
         raise ValidationError("حساب کاربری کارمند غیرفعال است.")
-    if role not in AssociationLeadershipAssignment.Role.values:
-        raise ValidationError("سمت مدیریتی انتخاب‌شده معتبر نیست.")
+    # HMB_ASSOCIATION_LEADERSHIP_SEPARATION_V1: this service creates employee internal-manager roles only.
+    if role != AssociationLeadershipAssignment.Role.INTERNAL_MANAGER:
+        raise ValidationError("در این بخش فقط مسئولیت مدیر داخلی برای کارمند ثبت می‌شود؛ رئیس کانون از مسیر انتصاب تشکیلاتی وکیل ثبت می‌شود.")
 
     start_date = started_at or timezone.localdate()
     if start_date > timezone.localdate():

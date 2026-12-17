@@ -1,31 +1,31 @@
 /* Shared responsive shell and persistent light/dark themes for staff and lawyer portals. */
 :root {
     color-scheme: light;
-    --ui-canvas: #f5f6f8;
-    --ui-surface: #ffffff;
-    --ui-surface-soft: #f8fafc;
-    --ui-ink: #243247;
-    --ui-muted: #8290a2;
-    --ui-line: #e7ecf2;
-    --ui-gold: #c5a052;
-    --ui-gold-soft: #f7f1e5;
-    --ui-primary: #183452;
-    --ui-shadow: 0 8px 24px rgba(13, 29, 52, .05);
+    --ui-canvas: var(--hmb-canvas);
+    --ui-surface: var(--hmb-surface);
+    --ui-surface-soft: var(--hmb-surface-soft);
+    --ui-ink: var(--hmb-ink);
+    --ui-muted: var(--hmb-muted);
+    --ui-line: var(--hmb-line);
+    --ui-gold: var(--hmb-gold);
+    --ui-gold-soft: var(--hmb-gold-soft);
+    --ui-primary: var(--hmb-primary);
+    --ui-shadow: var(--hmb-shadow-soft);
 }
 
 html[data-theme="light"] { color-scheme: light; }
 html[data-theme="dark"] {
     color-scheme: dark;
-    --ui-canvas: #0b1422;
-    --ui-surface: #121f31;
-    --ui-surface-soft: #17263a;
-    --ui-ink: #e7edf5;
-    --ui-muted: #9aabc0;
-    --ui-line: #2a3a50;
-    --ui-gold: #d7b66d;
-    --ui-gold-soft: #332d20;
-    --ui-primary: #d8e5f3;
-    --ui-shadow: 0 10px 28px rgba(0, 0, 0, .22);
+    --ui-canvas: var(--hmb-canvas);
+    --ui-surface: var(--hmb-surface);
+    --ui-surface-soft: var(--hmb-surface-soft);
+    --ui-ink: var(--hmb-ink);
+    --ui-muted: var(--hmb-muted);
+    --ui-line: var(--hmb-line);
+    --ui-gold: var(--hmb-gold);
+    --ui-gold-soft: var(--hmb-gold-soft);
+    --ui-primary: var(--hmb-primary);
+    --ui-shadow: var(--hmb-shadow-soft);
 }
 
 html, body { min-height: 100%; }
@@ -61,7 +61,7 @@ body.secretariat-app {
     background: var(--ui-surface);
     font: inherit;
     font-size: .74rem;
-    font-weight: 700;
+    font-weight: 600;
     line-height: 1.3;
     cursor: pointer;
     transition: border-color .16s ease, background-color .16s ease, transform .16s ease;

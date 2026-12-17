@@ -11,6 +11,11 @@ from apps.accounts.managers import (
     MANAGERS_GROUP_NAME,
 )
 from apps.members.models import MemberProfile
+from apps.organizations.appointment_models import (
+    MemberAssociationMembership,
+    OrganizationalAppointment,
+    OrganizationalPosition,
+)
 from apps.organizations.leadership_models import AssociationLeadershipAssignment
 from apps.organizations.models import (
     Association,
@@ -156,23 +161,38 @@ class OnlineRequestRBACTests(TestCase):
             role=AssociationLeadershipAssignment.Role.INTERNAL_MANAGER,
         )
 
-        # President of association A.
+        # HMB_PRESIDENT_RBAC_FIXTURE_V1
+        # President is a lawyer/member; the President role comes from an
+        # organizational appointment, never from a staff membership.
         cls.president = User.objects.create_user(
             username="rbac-president",
             password="test-password",
         )
-        cls.president.groups.add(cls.manager_group)
-
-        cls.president_membership = StaffMembership.objects.create(
+        cls.president_profile = MemberProfile.objects.create(
             user=cls.president,
-            association=cls.association_a,
-            status=StaffMembership.Status.ACTIVE,
+            member_type=MemberProfile.MemberType.LAWYER,
+            membership_status=MemberProfile.MembershipStatus.ACTIVE,
         )
-
-        AssociationLeadershipAssignment.objects.create(
+        cls.president_member_membership = MemberAssociationMembership.objects.create(
+            member_profile=cls.president_profile,
             association=cls.association_a,
-            membership=cls.president_membership,
-            role=AssociationLeadershipAssignment.Role.PRESIDENT,
+            started_at=timezone.localdate(),
+        )
+        cls.president_position = OrganizationalPosition.objects.create(
+            association=cls.association_a,
+            code="president",
+            title="رئیس کانون",
+            scope=OrganizationalPosition.Scope.ASSOCIATION,
+            max_active_holders=1,
+            allow_members=True,
+            eligible_member_types=[MemberProfile.MemberType.LAWYER],
+            allow_staff=False,
+        )
+        cls.president_appointment = OrganizationalAppointment.objects.create(
+            association=cls.association_a,
+            position=cls.president_position,
+            member_association_membership=cls.president_member_membership,
+            started_at=timezone.localdate(),
         )
 
         # Employee assigned to another unit, not Secretariat.
@@ -443,9 +463,26 @@ class OnlineRequestRBACTests(TestCase):
             "secretariat:online_request_register", args=[self.request_assigned.pk]
         ))
 
+        from apps.organizations.models import UnitAssignment
+        from apps.secretariat.online_request_forms import OnlineRequestRouteForm
+        finance_assignment = UnitAssignment.objects.get(membership=self.finance_membership, unit=self.finance_a)
+        route_form = OnlineRequestRouteForm(
+            association_id=self.association_a.pk,
+            current_unit_id=self.request_assigned.current_unit_id,
+            submitter_user_id=self.profile_a.user_id,
+        )
+        recipient_value = next(
+            value for value, _ in route_form.fields["recipient_user"].choices
+            if value.endswith(f"::u:{finance_assignment.pk}")
+        )
+        recipient_role = recipient_value.split("::", 1)[0]
         response = self.client.post(
             reverse("secretariat:online_request_route", args=[self.request_assigned.pk]),
-            {"recipient_unit": self.finance_a.pk, "internal_note": "ارجاع آزمایشی"},
+            {
+                "recipient_role": recipient_role,
+                "recipient_user": recipient_value,
+                "internal_note": "ارجاع آزمایشی",
+            },
         )
         self.assertEqual(response.status_code, 302)
         self.request_assigned.refresh_from_db()
@@ -526,14 +563,16 @@ class OnlineRequestRBACTests(TestCase):
 
         Leadership must remain read-only even in this situation.
         """
-        UnitAssignment.objects.create(
-            membership=membership,
-            unit=self.secretariat_a,
-            role=UnitAssignment.Role.STAFF,
-            is_primary=True,
-            is_active=True,
-        )
+        if membership is not None:
+            UnitAssignment.objects.create(
+                membership=membership,
+                unit=self.secretariat_a,
+                role=UnitAssignment.Role.STAFF,
+                is_primary=True,
+                is_active=True,
+            )
 
+        # Assigning a request does not grant the member-leader staff powers.
         self.request_assigned.assigned_to = user
         self.request_assigned.assigned_at = timezone.now()
         self.request_assigned.save(
@@ -591,7 +630,7 @@ class OnlineRequestRBACTests(TestCase):
     def test_president_remains_read_only_even_if_assigned(self):
         self.assert_leadership_cannot_perform_actions(
             self.president,
-            self.president_membership,
+            None,
         )
 
     def test_superuser_cannot_process_online_requests(self):
@@ -622,7 +661,7 @@ class OnlineRequestRBACTests(TestCase):
     def test_leadership_cannot_be_designated_as_receptionist(self):
         self.give_leadership_secretariat_assignment(
             self.president,
-            self.president_membership,
+            None,
         )
         setting = OnlineRequestReceptionSetting.objects.get(
             association=self.association_a,

@@ -13,10 +13,45 @@ from . import staff_lawyer_views
 from . import staff_lawyer_photo_views
 from . import staff_password_reset_views
 from . import staff_member_profile_views
+from . import staff_organization_views
 
 app_name = "accounts"
 
 urlpatterns = [
+    path("staff/management/", staff_organization_views.staff_management_home, name="staff_management_home"),
+    path("staff/management/associations/", staff_organization_views.staff_association_list, name="staff_associations"),
+    path("staff/management/associations/new/", staff_organization_views.staff_association_create, name="staff_association_create"),
+    path("staff/management/associations/<int:pk>/edit/", staff_organization_views.staff_association_edit, name="staff_association_edit"),
+    path("staff/management/units/", staff_organization_views.staff_org_unit_list, name="staff_org_units"),
+    path("staff/management/units/new/", staff_organization_views.staff_org_unit_create, name="staff_org_unit_create"),
+    path("staff/management/units/<int:pk>/edit/", staff_organization_views.staff_org_unit_edit, name="staff_org_unit_edit"),
+    path("staff/management/units/<int:pk>/deactivate/", staff_organization_views.staff_org_unit_deactivate, name="staff_org_unit_deactivate"),
+    path("staff/management/memberships/", staff_organization_views.staff_membership_list, name="staff_memberships"),
+    path("staff/management/memberships/new/", staff_organization_views.staff_membership_create, name="staff_membership_create"),
+    path("staff/management/memberships/<int:pk>/", staff_organization_views.staff_membership_detail, name="staff_membership_detail"),
+    path("staff/management/memberships/<int:pk>/edit/", staff_organization_views.staff_membership_edit, name="staff_membership_edit"),
+    path("staff/management/memberships/<int:pk>/deactivate/", staff_organization_views.staff_membership_deactivate, name="staff_membership_deactivate"),
+    path("staff/management/assignments/new/", staff_organization_views.staff_unit_assignment_create, name="staff_unit_assignment_create"),
+    path("staff/management/memberships/<int:membership_id>/transfer-primary/", staff_organization_views.staff_primary_assignment_transfer, name="staff_primary_assignment_transfer"),
+    path("staff/management/assignments/<int:pk>/end/", staff_organization_views.staff_unit_assignment_end, name="staff_unit_assignment_end"),
+    path("staff/management/assignments/<int:pk>/title/", staff_organization_views.staff_unit_assignment_title_update, name="staff_unit_assignment_title_update"),
+    path("staff/management/positions/", staff_organization_views.staff_org_position_list, name="staff_org_positions"),
+    path("staff/management/positions/new/", staff_organization_views.staff_org_position_create, name="staff_org_position_create"),
+    path("staff/management/positions/<int:pk>/edit/", staff_organization_views.staff_org_position_edit, name="staff_org_position_edit"),
+    path("staff/management/positions/<int:pk>/deactivate/", staff_organization_views.staff_org_position_deactivate, name="staff_org_position_deactivate"),
+    path("staff/management/appointments/", staff_organization_views.staff_org_appointment_list, name="staff_org_appointments"),
+    # HMB_ORG_MEMBER_APPOINTMENT_SEARCH_V1
+    path("staff/management/appointments/member-search/", staff_organization_views.staff_org_member_search, name="staff_org_member_search"),
+    path("staff/management/appointments/new/", staff_organization_views.staff_org_appointment_create, name="staff_org_appointment_create"),
+    path("staff/management/appointments/<int:pk>/end/", staff_organization_views.staff_org_appointment_end, name="staff_org_appointment_end"),
+    path("staff/management/leadership/", staff_organization_views.staff_org_leadership_list, name="staff_org_leadership"),
+    path("staff/management/leadership/new/", staff_organization_views.staff_org_leadership_create, name="staff_org_leadership_create"),
+    path("staff/management/leadership/<int:pk>/end/", staff_organization_views.staff_org_leadership_end, name="staff_org_leadership_end"),
+    path("staff/management/reception-settings/", staff_organization_views.staff_reception_setting_list, name="staff_reception_settings"),
+    path("staff/management/reception-settings/new/", staff_organization_views.staff_reception_setting_create, name="staff_reception_setting_create"),
+    path("staff/management/reception-settings/<int:pk>/edit/", staff_organization_views.staff_reception_setting_edit, name="staff_reception_setting_edit"),
+    path("staff/management/security/otp-codes/", staff_organization_views.staff_otp_audit, name="staff_otp_audit"),
+    path("staff/management/security/development-sms/", staff_organization_views.staff_development_sms, name="staff_development_sms"),
     path("staff/login/", views.staff_login, name = "staff_login"),
     path("lawyer/login/", views.lawyer_login, name = "lawyer_login"),
     path("lawyer/verify-otp/", views.verify_otp, name = "verify_otp"),
@@ -47,6 +82,7 @@ urlpatterns = [
         member_portal_views.lawyer_attachment_download,
         name = "lawyer_attachment_download",
     ),
+    
     # Online requests submitted by lawyers
     path(
         "lawyer/requests/",

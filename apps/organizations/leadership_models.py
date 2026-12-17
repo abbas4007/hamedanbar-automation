@@ -46,7 +46,7 @@ class AssociationLeadershipAssignment(models.Model):
         StaffMembership,
         on_delete=models.PROTECT,
         related_name="leadership_assignments",
-        verbose_name="عضویت سازمانی",
+        verbose_name="کارمند کانون",
     )
     role = models.CharField(
         max_length=24,
@@ -97,6 +97,13 @@ class AssociationLeadershipAssignment(models.Model):
 
     def clean(self):
         super().clean()
+
+        # HMB_ASSOCIATION_LEADERSHIP_SEPARATION_V1: PRESIDENT remains a legacy value only. New president assignments
+        # belong to OrganizationalAppointment and a lawyer/trainee membership.
+        if self._state.adding and self.role == self.Role.PRESIDENT:
+            raise ValidationError({
+                "role": "رئیس کانون از مسیر انتصاب تشکیلاتی وکیل ثبت می‌شود؛ این بخش فقط برای مدیر داخلی است."
+            })
 
         if not self.membership_id:
             return

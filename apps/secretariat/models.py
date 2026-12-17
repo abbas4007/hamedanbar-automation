@@ -14,6 +14,17 @@ from .normalization import (
 )
 
 
+def letterhead_asset_upload_to(instance, filename):
+    """Use unpredictable immutable asset names so replacing settings never overwrites history."""
+    suffix = Path(filename).suffix.lower()[:10]
+    return f"letterhead/{instance.association_id}/{uuid.uuid4().hex}{suffix}"
+
+
+def letter_signature_snapshot_upload_to(instance, filename):
+    suffix = Path(filename).suffix.lower()[:10]
+    return f"letterhead-snapshots/{instance.association_id}/{uuid.uuid4().hex}{suffix}"
+
+
 def letter_attachment_upload_to(instance, filename) :
     """Store attachments under a non-user-controlled, unique filename."""
     suffix = Path(filename).suffix.lower()[:20]
@@ -155,6 +166,22 @@ class Letter(models.Model) :
     )
     signatory_title = models.CharField(
         max_length=250, blank=True, verbose_name="سمت امضاکننده"
+    )
+    # Immutable references to the official identity assets used at registration.
+    president_signature_snapshot = models.FileField(
+        storage=PrivateOnlineRequestStorage(), upload_to=letter_signature_snapshot_upload_to,
+        blank=True, max_length=500, verbose_name="نسخه تاریخی امضای رئیس",
+    )
+    president_seal_snapshot = models.FileField(
+        storage=PrivateOnlineRequestStorage(), upload_to=letter_signature_snapshot_upload_to,
+        blank=True, max_length=500, verbose_name="نسخه تاریخی مهر کانون",
+    )
+    archived_at = models.DateTimeField(
+        null=True, blank=True, db_index=True, verbose_name="زمان بایگانی نهایی",
+    )
+    archived_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="archived_secretariat_letters", verbose_name="بایگانی‌کننده",
     )
     registry_note = models.TextField(
         blank=True, verbose_name="یادداشت داخلی دبیرخانه"
@@ -332,6 +359,51 @@ class Letter(models.Model) :
 
     def __str__(self) :
         return self.registration_number or self.subject
+
+class AssociationLetterheadSettings(models.Model):
+    """Current official signature/stamp assets; letters keep immutable file-name snapshots."""
+    association = models.OneToOneField(
+        Association, on_delete=models.PROTECT, related_name="letterhead_settings",
+        verbose_name="کانون",
+    )
+    president_name = models.CharField(max_length=250, verbose_name="نام رئیس کانون")
+    president_title = models.CharField(
+        max_length=250, default="رئیس کانون وکلای دادگستری استان همدان",
+        verbose_name="عنوان سمت رئیس",
+    )
+    signature_image = models.FileField(
+        storage=PrivateOnlineRequestStorage(), upload_to=letterhead_asset_upload_to,
+        blank=True, max_length=500, verbose_name="تصویر امضای رسمی رئیس",
+    )
+    seal_image = models.FileField(
+        storage=PrivateOnlineRequestStorage(), upload_to=letterhead_asset_upload_to,
+        blank=True, max_length=500, verbose_name="تصویر مهر کانون",
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="updated_letterhead_settings", verbose_name="آخرین ویرایش‌کننده",
+    )
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="آخرین ویرایش")
+
+    class Meta:
+        verbose_name = "تنظیمات سربرگ و امضای رسمی"
+        verbose_name_plural = "تنظیمات سربرگ و امضای رسمی"
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if not (self.president_name or "").strip():
+            errors["president_name"] = "نام رئیس کانون الزامی است."
+        if not (self.president_title or "").strip():
+            errors["president_title"] = "عنوان سمت رئیس الزامی است."
+        if not self.signature_image and not self.seal_image:
+            errors["signature_image"] = "حداقل تصویر امضای رئیس یا مهر کانون باید ثبت شود."
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self):
+        return f"سربرگ رسمی {self.association}"
+
 
 class LetterCancellation(models.Model):
     """
@@ -596,7 +668,9 @@ class DeliveryEvent(models.Model) :
         ASSIGNED = "assigned", "تخصیص به کارمند"
         FORWARDED = "forwarded", "ارجاع مجدد"
         IN_PROGRESS = "in_progress", "شروع رسیدگی"
-        COMPLETED = "completed", "مختومه‌شدن"
+        COMPLETED = "completed", "اتمام اقدام"
+        ARCHIVED = "archived", "بایگانی نهایی نامه"
+        REOPENED = "reopened", "بازگشایی از بایگانی"
         RETURNED = "returned", "عودت"
         CANCELED = "canceled", "لغو"
         NOTE_ADDED = "note_added", "ثبت توضیح"
@@ -663,6 +737,7 @@ from .online_request_models import (
     OnlineRequest,
     OnlineRequestAttachment,
     OnlineRequestEvent,
+    OnlineRequestAction,
 )
 
 # Staff notifications for online-request events.
@@ -675,6 +750,7 @@ from .online_request_models import (
     OnlineRequest,
     OnlineRequestAttachment,
     OnlineRequestEvent,
+    OnlineRequestAction,
     OnlineRequestReceptionSetting,
 )
 
@@ -692,3 +768,5 @@ from . import notification_pwa_signals  # noqa: F401
 
 # HMB_LAWYER_NOTIFICATIONS_RETURN_SMS_V1
 from .online_request_returned_sms_outbox_models import OnlineRequestReturnedSMSOutbox  # noqa: F401
+
+# HMB_ONLINE_REQUEST_ACTION_WORKFLOW_V1

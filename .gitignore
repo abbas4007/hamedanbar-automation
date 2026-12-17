@@ -87,3 +87,9 @@ celerybeat.pid
 
 # Private PWA VAPID keys
 .secrets/
+.env.production
+.env.production.*
+!*.example
+deploy/secrets/*.txt
+!deploy/secrets/*.example
+deploy/secrets/*.pem

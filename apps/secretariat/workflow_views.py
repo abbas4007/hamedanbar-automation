@@ -99,7 +99,9 @@ def workflow_create(request):
 @login_required
 def workflow_detail(request, definition_id):
     definition = _definition_for_user(request.user, definition_id)
-    versions = definition.versions.prefetch_related("stages__target_unit", "stages__target_membership__user").order_by("-version_number")
+    versions = definition.versions.prefetch_related(
+        "stages__target_unit", "stages__target_membership__user", "stages__delegation_unit"
+    ).order_by("-version_number")
     active_version = versions.filter(status=WorkflowVersion.Status.ACTIVE).first()
     page_obj = Paginator(versions, 25).get_page(request.GET.get("page"))
     return render(

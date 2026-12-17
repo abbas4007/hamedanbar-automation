@@ -6,6 +6,7 @@ from pathlib import Path
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.core.files.storage import FileSystemStorage
+from apps.private_zip_storage import ZipAtRestStorageMixin
 from django.utils.deconstruct import deconstructible
 
 
@@ -46,7 +47,7 @@ def _private_media_root() -> Path:
 
 
 @deconstructible
-class PrivateOnlineRequestStorage(FileSystemStorage):
+class PrivateOnlineRequestStorage(ZipAtRestStorageMixin, FileSystemStorage):
     """Store all legal attachments in a private, non-URL-addressable directory.
 
     Resolve the root dynamically so override_settings(PRIVATE_MEDIA_ROOT=...)

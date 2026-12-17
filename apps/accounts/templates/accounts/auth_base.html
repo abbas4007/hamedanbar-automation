@@ -4,22 +4,23 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#0d4c78">
+    <meta name="theme-color" content="#142B49">
     <title>{% block title %}ورود به سامانه ابلاغ کانون وکلای دادگستری{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'secretariat/css/design-tokens.css' %}?v=hmb-design-v1">
 
     <!-- Bootstrap 5 RTL, Font Awesome and Vazirmatn: same visual stack as the supplied design -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.rtl.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600&display=swap">
 
     <style>
         :root {
-            --auth-blue: #0d6efd;
-            --auth-blue-dark: #0b4771;
-            --auth-ink: #182b3b;
-            --auth-muted: #718096;
-            --auth-border: #dce4eb;
-            --auth-soft: #f1f7fc;
+            --auth-blue: var(--hmb-navy-2);
+            --auth-blue-dark: var(--hmb-navy);
+            --auth-ink: var(--hmb-ink);
+            --auth-muted: var(--hmb-muted);
+            --auth-border: var(--hmb-line);
+            --auth-soft: var(--hmb-surface-soft);
         }
 
         * { box-sizing: border-box; }
@@ -30,7 +31,7 @@
             margin: 0;
             font-family: 'Vazirmatn', sans-serif;
             color: var(--auth-ink);
-            background: #f5f7fa;
+            background: var(--hmb-canvas);
             overflow-x: hidden;
         }
 
@@ -52,11 +53,11 @@
             box-shadow: 0 8px 26px rgba(22, 66, 103, .12);
         }
         .brand-logo { width: 70px; height: 70px; object-fit: contain; }
-        .brand-title { font-weight: 800; color: #153e5c; font-size: 1.05rem; }
+        .brand-title { font-weight: 600; color: var(--hmb-navy); font-size: 1.05rem; }
         .brand-subtitle { color: var(--auth-muted); font-size: .83rem; margin-top: 3px; }
 
         .auth-heading { text-align: center; margin-bottom: 23px; }
-        .auth-heading h1 { font-size: 1.45rem; font-weight: 800; margin: 0 0 8px; color: #183b56; }
+        .auth-heading h1 { font-size: 1.45rem; font-weight: 600; margin: 0 0 8px; color: var(--hmb-navy); }
         .auth-heading p { color: var(--auth-muted); font-size: .91rem; line-height: 1.9; margin: 0; }
 
         .user-type-switch {
@@ -71,18 +72,18 @@
         }
         .user-type-link:hover { color: var(--auth-blue); background: #fff; }
         .user-type-link.active {
-            color: #0b62c5; background: #fff; font-weight: 800;
+            color: var(--hmb-navy-2); background: #fff; font-weight: 600;
             box-shadow: 0 2px 9px rgba(22, 66, 103, .09);
         }
 
-        .form-label { color: #526477; font-size: .88rem; font-weight: 650; margin-bottom: 8px; }
+        .form-label { color: #526477; font-size: .88rem; font-weight: 600; margin-bottom: 8px; }
         .auth-input .input-group-text, .auth-input .form-control {
             min-height: 52px; border-color: var(--auth-border); background: #fff;
         }
         .auth-input .input-group-text { color: #72869a; min-width: 48px; justify-content: center; }
         .auth-input .form-control { font-size: .95rem; box-shadow: none; }
         .auth-input .form-control::placeholder { color: #a4b0bc; }
-        .auth-input .form-control:focus { border-color: #83b7f0; box-shadow: 0 0 0 .22rem rgba(13, 110, 253, .12); }
+        .auth-input .form-control:focus { border-color: var(--hmb-gold); box-shadow: var(--hmb-focus-ring); }
         .auth-input .input-group-text:first-child { border-radius: 0 10px 10px 0; }
         .auth-input .form-control:last-child { border-radius: 10px 0 0 10px; }
         .auth-input .form-control:only-child { border-radius: 10px; }
@@ -95,20 +96,20 @@
             padding: 11px 13px; border-radius: 10px; color: #557087;
             background: var(--auth-soft); border: 1px solid #e0edf7; font-size: .78rem; line-height: 1.9;
         }
-        .auth-hint i { color: #2781cb; margin-top: 4px; }
+        .auth-hint i { color: var(--hmb-gold-text); margin-top: 4px; }
         .btn-auth {
             min-height: 51px; border: 0; border-radius: 10px; color: #fff;
-            background: linear-gradient(115deg, #1479d2, #0c5aa5);
-            font-weight: 800; font-size: .96rem; box-shadow: 0 7px 18px rgba(13, 110, 253, .19);
+            background: var(--hmb-navy-2);
+            font-weight: 600; font-size: .96rem; box-shadow: 0 6px 16px rgba(16, 36, 63, .16);
             transition: transform .2s ease, box-shadow .2s ease;
         }
-        .btn-auth:hover { color: #fff; transform: translateY(-1px); box-shadow: 0 10px 22px rgba(13, 110, 253, .25); }
-        .btn-auth:focus-visible, .user-type-link:focus-visible, .auth-link:focus-visible { outline: 3px solid rgba(13, 110, 253, .35); outline-offset: 3px; }
+        .btn-auth:hover { color: #fff; transform: translateY(-1px); box-shadow: 0 8px 20px rgba(16, 36, 63, .20); }
+        .btn-auth:focus-visible, .user-type-link:focus-visible, .auth-link:focus-visible { outline: 3px solid rgba(209, 174, 97, .58); outline-offset: 3px; }
 
         .auth-footer { display: flex; justify-content: center; align-items: center; gap: 8px; margin-top: 24px; color: #8a98a6; font-size: .77rem; text-align: center; }
         .auth-footer i { color: #2e8a69; }
-        .auth-link { color: #0b69bd; text-decoration: none; font-size: .85rem; font-weight: 700; }
-        .auth-link:hover { color: #084f91; text-decoration: underline; }
+        .auth-link { color: var(--hmb-navy-2); text-decoration: none; font-size: .85rem; font-weight: 600; }
+        .auth-link:hover { color: var(--hmb-navy); text-decoration: underline; }
         .form-alerts .alert { border-radius: 10px; font-size: .83rem; line-height: 1.8; padding: 10px 13px; }
 
         .hero-section {
@@ -119,7 +120,7 @@
         }
         .hero-overlay {
             position: absolute; inset: 0; z-index: 1;
-            background: linear-gradient(135deg, rgba(8, 67, 112, .58), rgba(10, 91, 155, .70));
+            background: rgba(16, 36, 63, .76);
         }
         .digital-pattern {
             position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: .7;
@@ -137,14 +138,14 @@
             flex-direction: column; justify-content: center; align-items: center;
             padding: 48px; text-align: center; color: #fff;
         }
-.hero-content h2 { font-weight: 900; font-size: clamp(1.55rem, 2.5vw, 2.25rem); line-height: 1.8; text-shadow: 0 3px 12px rgba(0,0,0,.42); }
+.hero-content h2 { font-weight: 600; font-size: clamp(1.55rem, 2.5vw, 2.25rem); line-height: 1.8; text-shadow: 0 3px 12px rgba(0,0,0,.42); }
         .hero-content p { max-width: 510px; margin-top: 10px; color: rgba(255,255,255,.92); font-size: 1.04rem; line-height: 2.1; text-shadow: 0 2px 8px rgba(0,0,0,.4); }
-        .hero-badge { display: inline-flex; gap: 9px; align-items: center; margin-top: 24px; padding: 10px 17px; border: 1px solid rgba(255,255,255,.35); border-radius: 30px; color: #fff; background: rgba(255,255,255,.12); font-size: .82rem; backdrop-filter: blur(5px); }
+        .hero-badge { display: inline-flex; gap: 9px; align-items: center; margin-top: 24px; padding: 10px 17px; border: 1px solid rgba(255,255,255,.35); border-radius: 30px; color: #fff; background: rgba(255,255,255,.12); font-size: .82rem; backdrop-filter: none; }
         @keyframes windFloat { 0%,100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-8px) rotate(1deg); } }
 
-        .otp-field { text-align: center; direction: ltr; letter-spacing: .55rem; font-size: 1.6rem !important; font-weight: 800; min-height: 62px !important; }
+        .otp-field { text-align: center; direction: ltr; letter-spacing: .55rem; font-size: 1.6rem !important; font-weight: 600; min-height: 62px !important; }
         .otp-actions { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 14px; }
-        .resend-button { border: 0; padding: 0; background: transparent; color: #0b69bd; font-size: .83rem; font-weight: 700; }
+        .resend-button { border: 0; padding: 0; background: transparent; color: var(--hmb-navy-2); font-size: .83rem; font-weight: 600; }
         .resend-button:disabled { color: #9aa9b7; cursor: not-allowed; }
         .resend-status { min-height: 24px; color: #62798d; font-size: .78rem; }
 
@@ -189,14 +190,14 @@
             width: 18px;
             height: 18px;
             fill: none;
-            stroke: #c5a052;
+            stroke: var(--hmb-gold);
             stroke-width: 1.8;
             stroke-linecap: round;
             stroke-linejoin: round;
         }
         .auth-developer-credit strong {
             color: #b28d42;
-            font-weight: 800;
+            font-weight: 600;
         }
 
         @media (prefers-reduced-motion: reduce) {
@@ -204,8 +205,9 @@
         }
     </style>
     {% block extra_css %}{% endblock %}
+    <link rel="stylesheet" href="{% static 'secretariat/css/design-system.css' %}?v=hmb-design-v1">
 </head>
-<body>
+<body class="auth-shell">
 <div class="container-fluid p-0">
     <div class="row g-0 auth-row">
         <!-- In RTL layout this first column is on the right, like the supplied design. -->
@@ -215,7 +217,7 @@
                    <a class="brand" href="/" aria-label="بازگشت به سایت کانون">
     <span class="brand-logo-wrap">
         <img class="brand-logo"
-             src="https://hamedanbar.ir/static/asset/img/logo.png"
+             src="{% static 'secretariat/images/sidebar-crest-v5.png' %}"
              alt="لوگوی کانون وکلای دادگستری">
     </span>
     <span class="brand-title">کانون وکلای دادگستری استان همدان</span>
@@ -270,7 +272,7 @@
 </div>
 
 <footer class="auth-developer-credit" aria-label="طراح و پیاده‌ساز سامانه">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#c5a052" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--hmb-gold)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
     <path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" />
 </svg>
     <span>طراحی و پیاده‌سازی</span>

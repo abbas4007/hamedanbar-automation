@@ -3,6 +3,7 @@ from __future__ import annotations
 import shutil
 import tempfile
 import zlib
+import io
 
 from pathlib import Path
 from unittest.mock import patch
@@ -12,6 +13,9 @@ from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
+from PIL import Image
+
+# PHOTO_SUFFIX_JPEG_TEST_FIX_V1
 from django.urls import reverse
 
 from apps.members.models import MemberProfile
@@ -49,6 +53,17 @@ def valid_png():
         + png_chunk(b"IDAT", image_data)
         + png_chunk(b"IEND", b"")
     )
+
+
+def valid_jpeg():
+    """Return a real, tiny JPEG accepted by the shared image validator."""
+    buffer = io.BytesIO()
+    Image.new("RGB", (2, 2), (255, 255, 255)).save(
+        buffer,
+        format="JPEG",
+        quality=80,
+    )
+    return buffer.getvalue()
 
 
 class LawyerPhotoImportServiceTests(TestCase):
@@ -97,10 +112,27 @@ class LawyerPhotoImportServiceTests(TestCase):
         )
 
     def upload(self, filename, content=None):
+        suffix = Path(filename).suffix.lower()
+        if suffix in {".jpg", ".jpeg"}:
+            default_content = valid_jpeg()
+            content_type = "image/jpeg"
+        elif suffix == ".webp":
+            buffer = io.BytesIO()
+            Image.new("RGB", (2, 2), (255, 255, 255)).save(
+                buffer,
+                format="WEBP",
+                quality=80,
+            )
+            default_content = buffer.getvalue()
+            content_type = "image/webp"
+        else:
+            default_content = valid_png()
+            content_type = "image/png"
+
         return SimpleUploadedFile(
             filename,
-            content if content is not None else valid_png(),
-            content_type="image/png",
+            content if content is not None else default_content,
+            content_type=content_type,
         )
 
     def stage(self, uploads):
@@ -137,6 +169,97 @@ class LawyerPhotoImportServiceTests(TestCase):
 
         self.profile.refresh_from_db()
         self.assertFalse(self.profile.profile_photo)
+
+    def test_short_numeric_filename_matches_zero_padded_four_digit_suffix(self):
+        User = get_user_model()
+        target_user = User.objects.create_lawyer(
+            mobile="09120000162",
+            first_name="وکیل",
+            last_name="شماره یک",
+        )
+        target_profile = MemberProfile.objects.create(
+            user=target_user,
+            member_type=MemberProfile.MemberType.LAWYER,
+            license_number="1405203013120001",
+        )
+
+        entries = self.stage([self.upload("1.jpg")])
+        self.assertEqual(entries[0]["case_number"], "0001")
+
+        results = preview_photo_batch(entries, self.user.pk)
+        self.assertEqual(results[0]["status"], "matched")
+        self.assertEqual(results[0]["profile"].pk, target_profile.pk)
+        self.assertEqual(results[0]["license_number"], "0001")
+
+    def test_legacy_staged_short_filename_is_normalized_during_preview(self):
+        User = get_user_model()
+        target_user = User.objects.create_lawyer(
+            mobile="09120000162",
+            first_name="وکیل",
+            last_name="شماره بیست‌ودو",
+        )
+        target_profile = MemberProfile.objects.create(
+            user=target_user,
+            member_type=MemberProfile.MemberType.LAWYER,
+            license_number="1405203013120022",
+        )
+
+        entries = self.stage([self.upload("22.jpg")])
+        # Simulate the session payload created by the pre-patch uploader.
+        entries[0]["case_number"] = "22"
+
+        results = preview_photo_batch(entries, self.user.pk)
+        self.assertEqual(results[0]["status"], "matched")
+        self.assertEqual(results[0]["profile"].pk, target_profile.pk)
+
+    def test_duplicate_four_digit_suffix_is_marked_ambiguous(self):
+        User = get_user_model()
+        first_user = User.objects.create_lawyer(
+            mobile="09120000162",
+            first_name="وکیل",
+            last_name="اول",
+        )
+        second_user = User.objects.create_lawyer(
+            mobile="09120000163",
+            first_name="وکیل",
+            last_name="دوم",
+        )
+        MemberProfile.objects.create(
+            user=first_user,
+            member_type=MemberProfile.MemberType.LAWYER,
+            license_number="1405203013121234",
+        )
+        MemberProfile.objects.create(
+            user=second_user,
+            member_type=MemberProfile.MemberType.LAWYER,
+            license_number="1405203013991234",
+        )
+
+        entries = self.stage([self.upload("1234.jpg")])
+        results = preview_photo_batch(entries, self.user.pk)
+        self.assertEqual(results[0]["status"], "ambiguous")
+        self.assertIsNone(results[0]["profile"])
+
+    def test_short_suffix_photo_can_be_committed(self):
+        User = get_user_model()
+        target_user = User.objects.create_lawyer(
+            mobile="09120000162",
+            first_name="وکیل",
+            last_name="شماره بیست‌ودو",
+        )
+        target_profile = MemberProfile.objects.create(
+            user=target_user,
+            member_type=MemberProfile.MemberType.LAWYER,
+            license_number="1405203013120022",
+        )
+
+        entries = self.stage([self.upload("22.jpg")])
+        result = commit_photo_batch(entries, self.user.pk)
+        target_profile.refresh_from_db()
+
+        self.assertTrue(result["committed"])
+        self.assertEqual(result["matched_count"], 1)
+        self.assertTrue(target_profile.profile_photo)
 
     def test_unknown_case_number_is_reported(self):
         entries = self.stage([

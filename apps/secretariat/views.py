@@ -10,7 +10,7 @@ from django.db.models import Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.views.decorators.http import require_POST, require_http_methods
+from django.views.decorators.http import require_http_methods, require_POST
 
 from apps.accounts.managers import EMPLOYEES_GROUP_NAME, MANAGERS_GROUP_NAME
 from apps.members.models import MemberProfile
@@ -49,7 +49,9 @@ from .services import (
     start_delivery_work,
     upload_letter_attachments,
     update_letter_content,
+    assign_delivery_to_employee,
     cancel_registered_letter,
+    complete_delivery,
 )
 from .confidentiality import (
     can_view_confidential_delivery_content,
@@ -250,7 +252,7 @@ def _can_manage_delivery(user, delivery) :
 
 
 def _can_route_delivery(user, delivery):
-    """Allow managers to route normally and Secretariat staff to forward a separate initial intake."""
+    """Managers may route normally; Secretariat staff may route first intake only."""
     from .workflow_services import is_workflow_controlled_delivery
 
     if _is_tracking_only_delivery(user, delivery):
@@ -284,8 +286,6 @@ def _can_route_delivery(user, delivery):
             role=UnitAssignment.Role.STAFF,
         ).exists()
     )
-
-
 def _can_handle_workflow_delivery(user, delivery) :
     """Allow inspection only when this user owns the delivery's current workflow stage.
 
@@ -302,8 +302,32 @@ def _can_handle_workflow_delivery(user, delivery) :
 
 
 def _get_visible_delivery(user, delivery_id) :
-    _require_active_staff(user)
+    # Workflow authorization is an independent, narrowly scoped path. A
+    # member-President (or an explicitly delegated employee) may open only
+    # the exact current workflow delivery, without becoming a staff account.
+    workflow_delivery = (
+        Delivery.objects.select_related(
+            "letter",
+            "letter__association",
+            "letter__origin_unit",
+            "recipient_unit",
+            "recipient_user",
+            "assigned_by",
+            "parent_delivery",
+            "parent_delivery__recipient_unit",
+            "parent_delivery__parent_delivery",
+        )
+        .filter(pk=delivery_id)
+        .first()
+    )
+    if (
+        workflow_delivery is not None
+        and _can_handle_workflow_delivery(user, workflow_delivery)
+        and can_view_confidential_delivery_content(actor=user, delivery=workflow_delivery)
+    ):
+        return workflow_delivery
 
+    _require_active_staff(user)
     visible_details = _visible_delivery_details(user)
 
     # First: normal content access through the centralized policy.
@@ -317,21 +341,7 @@ def _get_visible_delivery(user, delivery_id) :
         return delivery
 
     # Load the exact delivery for narrowly scoped manager/workflow checks.
-    delivery = (
-        Delivery.objects.select_related(
-            "letter",
-            "letter__association",
-            "letter__origin_unit",
-            "recipient_unit",
-            "recipient_user",
-            "assigned_by",
-            "parent_delivery",
-            "parent_delivery__recipient_unit",
-            "parent_delivery__parent_delivery",
-        )
-        .filter(pk = delivery_id)
-        .first()
-    )
+    delivery = workflow_delivery
 
     if delivery is not None :
         # A responsible manager must not be reduced to tracking-only
@@ -739,10 +749,6 @@ def letter_create(request) :
     _require_active_staff(request.user)
     if request.method == "POST" :
         form = LetterIntakeForm(request.POST, request.FILES, user = request.user)
-        form.fields["direction"].choices = (
-            (Letter.Direction.INCOMING, Letter.Direction.INCOMING.label),
-            (Letter.Direction.INTERNAL, Letter.Direction.INTERNAL.label),
-        )
         action = (request.POST.get("workflow_action") or "draft").strip()
         if form.is_valid() :
             data = form.cleaned_data
@@ -846,10 +852,6 @@ def letter_create(request) :
                 form.add_error(None, "عملیات درخواستی معتبر نیست. صفحه را تازه‌سازی و دوباره تلاش کنید.")
     else :
         form = LetterIntakeForm(user = request.user)
-        form.fields["direction"].choices = (
-            (Letter.Direction.INCOMING, Letter.Direction.INCOMING.label),
-            (Letter.Direction.INTERNAL, Letter.Direction.INTERNAL.label),
-        )
 
     association = form.association
     if association is not None :
@@ -908,19 +910,44 @@ def outgoing_letter_create(request):
         action = (request.POST.get("workflow_action") or "register").strip()
         if form.is_valid():
             data = form.cleaned_data
+            # Defensive compatibility: some deployed form variants may omit the
+            # signatory fields from cleaned_data even though the fields are bound.
+            # Re-run the declared field validators before using their POST values.
+            for field_name in ("signatory_name", "signatory_title"):
+                if field_name not in data:
+                    raw_value = request.POST.get(field_name, "")
+                    field = form.fields.get(field_name)
+                    if field is not None:
+                        try:
+                            data[field_name] = field.clean(raw_value)
+                        except ValidationError as exc:
+                            form.add_error(field_name, exc)
+                            data[field_name] = ""
+                    else:
+                        # Keep deployments with a partially declared form safe as
+                        # well: accept only short text, then enforce non-empty below.
+                        value = str(raw_value or "").strip()
+                        if len(value) > 250:
+                            form.add_error(None, "طول اطلاعات امضاکننده نباید بیش از ۲۵۰ نویسه باشد.")
+                            value = ""
+                        data[field_name] = value
+
+            data.setdefault("signatory_name", "")
+            data.setdefault("signatory_title", "")
             metadata = {
-                "recipient_name": data["recipient_name"],
-                "recipient_organization": data["recipient_organization"],
-                "recipient_department": data["recipient_department"],
-                "recipient_address": data["recipient_address"],
-                "recipient_title": data["recipient_title"],
-                "issue_date": data["issue_date"],
-                "beneficiary_name": data["beneficiary_name"],
-                "beneficiary_license_number": data["beneficiary_license_number"],
-                "signatory_name": data["signatory_name"],
-                "signatory_title": data["signatory_title"],
-                "registry_note": data["registry_note"],
+                "recipient_name": data.get("recipient_name", ""),
+                "recipient_organization": data.get("recipient_organization", ""),
+                "recipient_department": data.get("recipient_department", ""),
+                "recipient_address": data.get("recipient_address", ""),
+                "recipient_title": data.get("recipient_title", ""),
+                "issue_date": data.get("issue_date"),
+                "beneficiary_name": data.get("beneficiary_name", ""),
+                "beneficiary_license_number": data.get("beneficiary_license_number", ""),
+                "signatory_name": data.get("signatory_name", ""),
+                "signatory_title": data.get("signatory_title", ""),
+                "registry_note": data.get("registry_note", ""),
             }
+            # HMB_OUTGOING_LETTER_CREATE_FIX_V2
             if action == "draft":
                 try:
                     letter = create_draft_letter(
@@ -947,9 +974,9 @@ def outgoing_letter_create(request):
             elif action == "register":
                 if not data["issue_date"]:
                     form.add_error("issue_date", "برای ثبت نهایی، تاریخ صدور الزامی است.")
-                if not data["signatory_name"].strip():
+                if not (data.get("signatory_name") or "").strip():
                     form.add_error("signatory_name", "برای ثبت نهایی، نام امضاکننده الزامی است.")
-                if not data["signatory_title"].strip():
+                if not (data.get("signatory_title") or "").strip():
                     form.add_error("signatory_title", "برای ثبت نهایی، سمت امضاکننده الزامی است.")
                 if form.errors:
                     pass
@@ -1032,19 +1059,26 @@ def letter_draft_list(request) :
 
 
 @login_required
-def letter_detail(request, pk) :
+def letter_detail(request, pk):
     _require_active_staff(request.user)
-    letter = get_object_or_404(Letter.objects.select_related("association", "created_by"), pk = pk)
+    letter = get_object_or_404(
+        Letter.objects.select_related("association", "created_by", "origin_unit"),
+        pk=pk,
+    )
 
-    if letter.status == Letter.Status.DRAFT :
+    if letter.status == Letter.Status.DRAFT:
         can_register = _has_secretariat_access(request.user, letter.association_id)
-        is_creator = letter.created_by_id == request.user.pk
-        if not is_creator :
+        if letter.created_by_id != request.user.pk:
             raise PermissionDenied("فقط ایجادکننده پیش‌نویس مجاز به مشاهده آن است.")
         return render(
             request,
             "secretariat/letter_detail.html",
-            {"letter" : letter, "is_draft": True, "can_register" : can_register, "attachments" : letter.attachments.all()},
+            {
+                "letter": letter,
+                "is_draft": True,
+                "can_register": can_register,
+                "attachments": letter.attachments.all(),
+            },
         )
 
     delivery_candidates = _visible_delivery_details(request.user).filter(letter=letter)
@@ -1057,6 +1091,7 @@ def letter_detail(request, pk) :
         raise Http404
 
     from apps.members.online_request_forms import SIGNATURE_ATTACHMENT_NAME
+
     attachments = (
         letter.attachments
         .exclude(original_name=SIGNATURE_ATTACHMENT_NAME)
@@ -1132,8 +1167,6 @@ def letter_register(request, pk) :
                     **_request_metadata(request),
                 )
                 messages.success(request, "نامه در دبیرخانه ثبت شد.")
-                if letter.direction == Letter.Direction.OUTGOING:
-                    return redirect("secretariat:letter_detail", pk=letter.pk)
                 return redirect("secretariat:delivery_detail", pk = delivery.pk)
             except ValidationError as exc :
                 _show_validation_error(request, exc)
@@ -1170,19 +1203,12 @@ def letter_register(request, pk) :
         "secretariat/action_form.html",
         {
             "form" : form,
-            "title" : (
-                "ثبت نهایی نامه صادره"
-                if letter.direction == Letter.Direction.OUTGOING
-                else "ثبت نامه در دبیرخانه"
-            ),
+            "title" : "ثبت نامه در دبیرخانه",
             "cancel_url" : reverse("secretariat:letter_detail", args = (letter.pk,)),
             "show_last_registered_number" : letter.direction in (Letter.Direction.INCOMING, Letter.Direction.OUTGOING),
             "last_registered_number" : last_registered_number,
             "letter_direction_label" : letter.get_direction_display(),
-            "show_letter_history_fields" : letter.direction in (
-                Letter.Direction.INCOMING,
-                Letter.Direction.OUTGOING,
-            ),
+            "show_letter_history_fields" : True,
             "letter_association_id" : letter.association_id,
         },
     )
@@ -1229,7 +1255,9 @@ def delivery_detail(request, pk) :
     )
 
     can_perform_delivery_actions = can_act and can_view_content
-    can_view_internal_history = can_perform_delivery_actions
+    can_view_internal_history = can_view_content and (
+        can_perform_delivery_actions or can_view_workflow_content
+    )
     # Cancellation authority belongs to the responsible unit manager.
     if delivery.letter.direction == Letter.Direction.INCOMING :
         cancellation_unit = OrganizationalUnit.objects.filter(
@@ -1256,10 +1284,17 @@ def delivery_detail(request, pk) :
     )
     )
     if can_view_internal_history :
+        if can_view_workflow_content:
+            # Exact current workflow assignees may inspect this letter's audit
+            # trail and direct child referrals, but gain no unit-management
+            # permission and no access to unrelated deliveries.
+            child_queryset = Delivery.objects.filter(parent_delivery=delivery)
+        else:
+            child_queryset = _visible_delivery_details(request.user).filter(parent_delivery=delivery)
         child_deliveries = (
             filter_visible_content_deliveries(
                 request.user,
-                _visible_delivery_details(request.user).filter(parent_delivery = delivery),
+                child_queryset.select_related("letter", "recipient_unit", "recipient_user"),
             )
             .order_by("sent_at")
         )
@@ -1354,6 +1389,14 @@ def delivery_detail(request, pk) :
                                  or _can_manage_delivery(request.user, delivery)
                          )
 
+    # HMB_SECRETARIAT_PRESIDENT_SELECTIVE_REVIEW_V1
+    from .workflow_services import can_start_secretariat_president_review
+    president_workflow_start_url = (
+        reverse("secretariat:workflow_send_to_president", args=(delivery.pk,))
+        if can_start_secretariat_president_review(delivery=delivery, actor=request.user)
+        else None
+    )
+
     context = {
         "can_send_to_member" : can_send_to_member,
         "can_edit_letter" : can_edit_letter,
@@ -1368,6 +1411,11 @@ def delivery_detail(request, pk) :
         "can_list_attachments" : can_list_attachments,
         "can_view_content" : can_view_content,
         "can_view_internal_history" : can_view_internal_history,
+        "workflow_action_url" : (
+            reverse("secretariat:workflow_delivery_action", args=(delivery.pk,))
+            if can_view_workflow_content else None
+        ),
+        "president_workflow_start_url" : president_workflow_start_url,
         "can_download_attachments" : can_view_content,
         "can_receive" : (
                 can_perform_delivery_actions

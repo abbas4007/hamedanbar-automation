@@ -417,7 +417,7 @@ def staff_lawyer_photo_management(request) :
         return redirect("accounts:staff_lawyer_photos")
 
     matched = [row for row in rows if row["status"] == "matched"]
-    unmatched = [row for row in rows if row["status"] == "not_found"]
+    unmatched = [row for row in rows if row["status"] in {"not_found", "ambiguous"}]
 
     existing_photos = [
         row for row in matched
@@ -528,7 +528,7 @@ def staff_lawyer_photo_commit(request) :
 
         unmatched_count = sum(
             1 for row in rows
-            if row["status"] == "not_found"
+            if row["status"] in {"not_found", "ambiguous"}
         )
 
         if existing_count and not replace_existing :

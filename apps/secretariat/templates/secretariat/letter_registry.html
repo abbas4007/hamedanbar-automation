@@ -9,7 +9,11 @@
         <h1 class="page-title">{{ title }}</h1>
         <p class="page-subtitle">فهرست نامه‌های ثبت‌شده و قابل مشاهده بر اساس سطح دسترسی شما.</p>
     </div>
-    <a class="btn btn-primary" href="{% url 'secretariat:letter_create' %}">ثبت نامه جدید</a>
+    {% if is_outgoing %}
+    <a class="btn btn-primary" href="{% url 'secretariat:outgoing_letter_create' %}">ثبت نامه صادره</a>
+    {% else %}
+    <a class="btn btn-primary" href="{% url 'secretariat:letter_create' %}">ثبت نامه وارده</a>
+    {% endif %}
 </section>
 
 <section class="card app-card mb-3">

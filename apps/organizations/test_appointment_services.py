@@ -205,6 +205,20 @@ class OrganizationalAppointmentServiceTests(TestCase):
             allow_staff=allow_staff,
         )
 
+    def _create_legacy_staff_appointment(self):
+        """Create a pre-policy employee appointment to verify legacy closure/history."""
+        legacy = OrganizationalAppointment(
+            association=self.association,
+            position=self.internal_manager_position,
+            staff_membership=self.staff_membership,
+            position_title_snapshot=self.internal_manager_position.title,
+            started_at=self.today - timedelta(days=10),
+            created_at=timezone.now(),
+        )
+        # Bypass current create safeguards only to model a row that predates this policy.
+        legacy.save_base(raw=True, force_insert=True)
+        return OrganizationalAppointment.objects.get(pk=legacy.pk)
+
     # =====================================================
     # Appointment assignment tests
     # =====================================================
@@ -231,22 +245,54 @@ class OrganizationalAppointmentServiceTests(TestCase):
             self.president_position.title,
         )
 
-    def test_employee_can_receive_staff_position(self):
-        appointment = assign_appointment(
-            actor=self.actor,
-            association_id=self.association.pk,
-            position_id=self.internal_manager_position.pk,
-            staff_membership_id=self.staff_membership.pk,
+    # HMB_ORG_APPOINTMENT_MEMBERS_ONLY_V2: employees use UnitAssignment/leadership, not member positions.
+    def test_employee_cannot_receive_organizational_position(self):
+        with self.assertRaises(ValidationError):
+            assign_appointment(
+                actor=self.actor,
+                association_id=self.association.pk,
+                position_id=self.internal_manager_position.pk,
+                staff_membership_id=self.staff_membership.pk,
+            )
+
+        self.assertFalse(
+            OrganizationalAppointment.objects.filter(
+                staff_membership=self.staff_membership,
+                position=self.internal_manager_position,
+            ).exists()
         )
 
-        self.assertEqual(
-            appointment.staff_membership_id,
-            self.staff_membership.pk,
-        )
+    def test_employee_selector_is_absent_from_organizational_appointment_form(self):
+        from apps.organizations.appointment_admin_forms import OrganizationalAppointmentAdminForm
 
-        self.assertIsNone(
-            appointment.member_association_membership_id
-        )
+        form = OrganizationalAppointmentAdminForm()
+        self.assertIn("member_association_membership", form.fields)
+        self.assertNotIn("staff_membership", form.fields)
+        self.assertNotIn("person_type", form.fields)
+
+        from django.contrib import admin
+        from apps.organizations.admin import OrganizationalAppointmentAdmin
+
+        model_admin = OrganizationalAppointmentAdmin(OrganizationalAppointment, admin.site)
+        add_fields = model_admin.get_fields(request=None, obj=None)
+        self.assertNotIn("staff_membership", add_fields)
+        self.assertNotIn("person_type", add_fields)
+
+    def test_employee_eligibility_is_absent_from_position_definition_form(self):
+        from apps.organizations.appointment_admin_forms import OrganizationalPositionAdminForm
+
+        form = OrganizationalPositionAdminForm()
+        self.assertNotIn("allow_members", form.fields)
+        self.assertNotIn("allow_staff", form.fields)
+
+    def test_model_rejects_direct_creation_of_employee_organizational_appointment(self):
+        with self.assertRaises(ValidationError):
+            OrganizationalAppointment.objects.create(
+                association=self.association,
+                position=self.internal_manager_position,
+                staff_membership=self.staff_membership,
+                started_at=self.today,
+            )
 
     def test_membership_from_another_association_is_rejected(self):
         with self.assertRaises(ValidationError):
@@ -368,17 +414,42 @@ class OrganizationalAppointmentServiceTests(TestCase):
             1,
         )
 
+    # HMB_ORG_LEGACY_STAFF_APPOINTMENT_TEST_FIX_V1: create a legacy row directly; new employee appointments remain forbidden.
+    def test_existing_staff_appointment_can_be_ended_after_position_becomes_member_only(self):
+        formerly_shared_position = OrganizationalPosition.objects.create(
+            association=self.association,
+            code="test_shared_then_member_only",
+            title="سمت با تغییر ضابطه",
+            scope=OrganizationalPosition.Scope.ASSOCIATION,
+            allow_members=True,
+            eligible_member_types=["lawyer"],
+            allow_staff=True,
+        )
+        appointment = self._create_legacy_staff_appointment()
+
+        # New assignments are now member-only, but an existing staff
+        # appointment must still be closable and remain in history.
+        formerly_shared_position.allow_staff = False
+        formerly_shared_position.save()
+
+        ended = end_appointment(
+            actor=self.actor,
+            appointment_id=appointment.pk,
+            ended_at=self.today,
+        )
+
+        self.assertEqual(ended.ended_at, self.today)
+        self.assertEqual(
+            OrganizationalAppointment.objects.filter(pk=appointment.pk).count(),
+            1,
+        )
+
     # =====================================================
     # Staff deactivation tests
     # =====================================================
 
-    def test_staff_deactivation_ends_new_staff_appointments(self):
-        appointment = assign_appointment(
-            actor=self.actor,
-            association_id=self.association.pk,
-            position_id=self.internal_manager_position.pk,
-            staff_membership_id=self.staff_membership.pk,
-        )
+    def test_staff_deactivation_ends_legacy_staff_appointments(self):
+        appointment = self._create_legacy_staff_appointment()
 
         deactivate_staff_membership(
             membership_id=self.staff_membership.pk,
@@ -406,12 +477,7 @@ class OrganizationalAppointmentServiceTests(TestCase):
             member_association_membership_id=self.member_membership.pk,
         )
 
-        assign_appointment(
-            actor=self.actor,
-            association_id=self.association.pk,
-            position_id=self.internal_manager_position.pk,
-            staff_membership_id=self.staff_membership.pk,
-        )
+        self._create_legacy_staff_appointment()
 
         deactivate_staff_membership(
             membership_id=self.staff_membership.pk,

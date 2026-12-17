@@ -58,7 +58,7 @@
                         <tr>
                             <td>{{ stage.position }}</td>
                             <td>{{ stage.name }}</td>
-                            <td>{{ stage.get_assignee_role_display }}{% if stage.target_unit %} · {{ stage.target_unit.name }}{% endif %}</td>
+                            <td>{{ stage.get_assignee_role_display }}{% if stage.target_unit %} · {{ stage.target_unit.name }}{% endif %}{% if stage.delegation_unit %}<div class="small text-muted">واگذاری به: {{ stage.delegation_unit.name }}</div>{% endif %}</td>
                             <td>
                                 {% for action in stage.allowed_actions %}
                                     {% if action == "approve" %}<span class="role-chip">تأیید</span>

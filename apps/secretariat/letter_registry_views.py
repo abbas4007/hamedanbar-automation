@@ -136,6 +136,57 @@ def _registry(request, direction):
     )
 
 
+
+
+@login_required
+def archived_letters(request):
+    """Show archived incoming and outgoing letters within the user's visibility scope."""
+    _require_active_staff(request.user)
+    visible_letter_ids = filter_visible_content_deliveries(
+        request.user, _visible_delivery_details(request.user)
+    ).values("letter_id")
+    visible_association_ids = _active_memberships(request.user).values("association_id")
+    queryset = (
+        Letter.objects.filter(
+            association_id__in=visible_association_ids,
+            pk__in=visible_letter_ids,
+            status=Letter.Status.ARCHIVED,
+            registered_at__isnull=False,
+            registration_number__gt="",
+        )
+        .select_related(
+            "association", "origin_unit", "created_by", "registered_by",
+            "dispatched_by", "previous_letter",
+        )
+        .defer("body")
+    )
+
+    query = (request.GET.get("q") or "").strip()
+    if query:
+        queryset = queryset.filter(
+            Q(subject__icontains=query)
+            | Q(registration_number__icontains=query)
+            | Q(sender_name__icontains=query)
+            | Q(sender_reference_number__icontains=query)
+            | Q(recipient_name__icontains=query)
+            | Q(recipient_organization__icontains=query)
+            | Q(recipient_department__icontains=query)
+            | Q(recipient_title__icontains=query)
+            | Q(beneficiary_name__icontains=query)
+            | Q(beneficiary_license_number__icontains=query)
+            | Q(origin_unit__name__icontains=query)
+        )
+
+    page_obj = Paginator(
+        queryset.order_by("-registered_at", "-pk"), PAGE_SIZE
+    ).get_page(request.GET.get("page"))
+    return render(
+        request,
+        "secretariat/archived_letters.html",
+        {"page_obj": page_obj, "query": query, "title": "بایگانی مکاتبات"},
+    )
+
+
 @login_required
 def incoming_letters(request):
     return _registry(request, Letter.Direction.INCOMING)

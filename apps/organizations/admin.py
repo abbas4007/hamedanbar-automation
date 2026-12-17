@@ -1,6 +1,7 @@
 
 from django.contrib import admin, messages
 from .leadership_models import AssociationLeadershipAssignment
+from .leadership_admin_forms import AssociationLeadershipAssignmentAdminForm
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 from django.utils import timezone
@@ -31,11 +32,20 @@ from .appointment_services import (
     end_appointment,
 )
 from .employee_admin import EmployeeManagementAdminMixin
+from .organizational_unit_admin_forms import OrganizationalUnitAdminForm
 
 class OrganizationalUnitInline(admin.TabularInline):
     model = OrganizationalUnit
+    form = OrganizationalUnitAdminForm
     extra = 0
-    fields = ("name", "code", "parent", "is_active")
+    fields = (
+        "name",
+        "code",
+        "unit_type",
+        "parent",
+        "is_routable",
+        "is_active",
+    )
     show_change_link = True
 
 
@@ -67,14 +77,17 @@ class AssociationAdmin(admin.ModelAdmin):
 
 @admin.register(OrganizationalUnit)
 class OrganizationalUnitAdmin(admin.ModelAdmin):
+    form = OrganizationalUnitAdminForm
     list_display = (
         "name",
         "code",
         "association",
+        "unit_type",
         "parent",
+        "is_routable",
         "is_active",
     )
-    list_filter = ("association", "is_active")
+    list_filter = ("association", "unit_type", "is_routable", "is_active")
     search_fields = ("name", "code", "association__name")
     list_select_related = ("association", "parent")
 
@@ -223,7 +236,9 @@ class UnitAssignmentAdmin(admin.ModelAdmin):
 
 @admin.register(AssociationLeadershipAssignment)
 class AssociationLeadershipAssignmentAdmin(admin.ModelAdmin):
-    """Admin UI for association-wide president/internal-manager appointments."""
+    # HMB_ASSOCIATION_LEADERSHIP_SEPARATION_V1
+    form = AssociationLeadershipAssignmentAdminForm
+    """Admin UI for new internal-manager assignments and legacy history."""
 
     list_display = ("association", "membership", "role", "started_at", "ended_at")
     list_filter = ("association", "role")
@@ -264,18 +279,16 @@ class AssociationLeadershipAssignmentAdmin(admin.ModelAdmin):
 
 @admin.register(OrganizationalPosition)
 class OrganizationalPositionAdmin(admin.ModelAdmin):
+    # HMB_ORG_APPOINTMENT_MEMBERS_ONLY_V2
 
     form = OrganizationalPositionAdminForm
 
     list_display = (
         "title",
-        "code",
         "association",
         "scope",
         "unit_type",
         "max_active_holders",
-        "allow_members",
-        "allow_staff",
         "is_active",
     )
 
@@ -284,13 +297,10 @@ class OrganizationalPositionAdmin(admin.ModelAdmin):
         "scope",
         "unit_type",
         "is_active",
-        "allow_members",
-        "allow_staff",
     )
 
     search_fields = (
         "title",
-        "code",
         "association__name",
     )
 
@@ -344,9 +354,9 @@ class OrganizationalPositionAdmin(admin.ModelAdmin):
         fields = list(super().get_readonly_fields(request, obj))
 
         if obj is not None:
+            # HMB_POSITION_INTERNAL_CODE_V2: technical code is internal and must not be rendered.
             fields.extend((
                 "association",
-                "code",
                 "scope",
                 "unit_type",
             ))
@@ -472,7 +482,6 @@ class OrganizationalAppointmentAdmin(admin.ModelAdmin):
                 "position",
                 "unit",
                 "member_association_membership",
-                "staff_membership",
                 "started_at",
                 "notes",
             )
@@ -524,7 +533,6 @@ class OrganizationalAppointmentAdmin(admin.ModelAdmin):
             member_association_membership_id=(
                 obj.member_association_membership_id
             ),
-            staff_membership_id=obj.staff_membership_id,
             started_at=obj.started_at,
             notes=obj.notes,
         )

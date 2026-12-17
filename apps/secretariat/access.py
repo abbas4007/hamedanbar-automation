@@ -5,10 +5,14 @@ from apps.accounts.managers import EMPLOYEES_GROUP_NAME, MANAGERS_GROUP_NAME
 from django.db.models import F
 
 from apps.members.models import MemberProfile
-from apps.organizations.leadership_models import AssociationLeadershipAssignment
-from apps.organizations.leadership_permissions import active_association_leadership
 from apps.organizations.models import StaffMembership, UnitAssignment
 from apps.organizations.permissions import has_active_unit_role
+
+
+def _workflow_leadership_association_ids(user):
+    """Use the appointment model and its legacy fallback as leadership truth."""
+    from .workflow_services import workflow_leadership_association_ids
+    return workflow_leadership_association_ids(user)
 
 
 def active_staff_assignments(user):
@@ -39,27 +43,22 @@ def active_staff_assignments(user):
 def active_secretariat_assignments(user):
     """Return Secretariat assignments that are allowed to process lawyer requests.
 
-    The association-wide Internal Manager role is intentionally excluded from
-    the general lawyer-request queue. That role can inspect only workflow items
-    currently assigned to it through the workflow runtime.
+    Association leadership is intentionally excluded from operational
+    reception. Leaders can inspect requests and act only through their
+    configured workflow stages; they are not receptionist accounts.
     """
     if not getattr(user, "is_authenticated", False) or not getattr(user, "is_active", False):
         return UnitAssignment.objects.none()
     assignments = active_staff_assignments(user).filter(
         unit__code__iexact="secretariat"
     )
-    internal_manager_association_ids = active_association_leadership(user).filter(
-        role=AssociationLeadershipAssignment.Role.INTERNAL_MANAGER
-    ).values_list("association_id", flat=True)
+    # Both President and Internal Manager are leadership actors, never
+    # operational receptionists, even if a legacy staff assignment remains.
+    leadership_association_ids = _workflow_leadership_association_ids(user)
     return assignments.exclude(
-        unit__association_id__in=internal_manager_association_ids
+        unit__association_id__in=leadership_association_ids
     )
 
-
-ONLINE_REQUEST_LEADERSHIP_ROLES = (
-    AssociationLeadershipAssignment.Role.PRESIDENT,
-    AssociationLeadershipAssignment.Role.INTERNAL_MANAGER,
-)
 
 
 def active_online_request_reception_assignments(user, association_id=None):
@@ -72,11 +71,7 @@ def active_online_request_reception_assignments(user, association_id=None):
 
     # Association leadership has read-only access to online requests and
     # must never qualify as the operational receptionist.
-    leadership_association_ids = (
-        active_association_leadership(user)
-        .filter(role__in=ONLINE_REQUEST_LEADERSHIP_ROLES)
-        .values_list("association_id", flat=True)
-    )
+    leadership_association_ids = _workflow_leadership_association_ids(user)
 
     assignments = (
         active_staff_assignments(user)
@@ -104,10 +99,7 @@ def can_process_online_request(user, online_request) -> bool:
     if MemberProfile.objects.filter(user_id=user.pk).exists():
         return False
     # Association leadership has read-only access, not reception privileges.
-    if active_association_leadership(
-        user,
-        online_request.association_id,
-    ).filter(role__in=ONLINE_REQUEST_LEADERSHIP_ROLES).exists():
+    if online_request.association_id in _workflow_leadership_association_ids(user):
         return False
 
     if online_request.current_unit_id is not None:
@@ -135,9 +127,7 @@ def can_process_routed_online_request(user, online_request) -> bool:
         return False
     if MemberProfile.objects.filter(user_id=user.pk).exists():
         return False
-    if active_association_leadership(
-        user, online_request.association_id
-    ).filter(role__in=ONLINE_REQUEST_LEADERSHIP_ROLES).exists():
+    if online_request.association_id in _workflow_leadership_association_ids(user):
         return False
     return active_staff_assignments(user).filter(
         unit_id=online_request.current_unit_id,
@@ -172,7 +162,7 @@ def can_view_online_request(user, online_request) -> bool:
     if getattr(user, "is_superuser", False):
         return True
 
-    if MemberProfile.objects.filter(user_id=user.pk).exists():
+    if online_request.member_profile.user_id == user.pk:
         return False
 
     if (
@@ -181,10 +171,7 @@ def can_view_online_request(user, online_request) -> bool:
     ):
         return True
 
-    return active_association_leadership(
-        user,
-        online_request.association_id,
-    ).filter(role__in=ONLINE_REQUEST_LEADERSHIP_ROLES).exists()
+    return online_request.association_id in _workflow_leadership_association_ids(user)
 
 
 def can_access_online_requests(user) -> bool:
@@ -199,8 +186,9 @@ def can_access_online_requests(user) -> bool:
     if getattr(user, "is_superuser", False):
         return True
 
+    leadership_association_ids = _workflow_leadership_association_ids(user)
     if MemberProfile.objects.filter(user_id=user.pk).exists():
-        return False
+        return bool(leadership_association_ids)
 
     if active_online_request_reception_assignments(user).exists():
         return True
@@ -211,6 +199,64 @@ def can_access_online_requests(user) -> bool:
     if OnlineRequest.objects.filter(current_unit_id__in=unit_ids).exists():
         return True
 
-    return active_association_leadership(user).filter(
-        role__in=ONLINE_REQUEST_LEADERSHIP_ROLES
-    ).exists()
+    return bool(leadership_association_ids)
+
+
+# HMB_ONLINE_REQUEST_ROLE_ROUTING_V1
+def can_process_routed_online_request(user, online_request) -> bool:
+    """Exact recipient, active unit manager, or the currently appointed President."""
+    from apps.members.models import MemberProfile
+    from apps.organizations.appointment_permissions import active_organizational_appointments
+    from apps.organizations.models import UnitAssignment
+    from .online_request_models import OnlineRequest
+
+    if (
+        not getattr(user, "is_authenticated", False)
+        or not getattr(user, "is_active", False)
+        or getattr(user, "is_superuser", False)
+        or online_request.status != OnlineRequest.Status.IN_REVIEW
+    ):
+        return False
+
+    if online_request.member_profile.user_id == user.pk:
+        return False
+
+    if online_request.routed_to_appointment_id:
+        if not MemberProfile.objects.filter(user_id=user.pk).exists():
+            return False
+        appointments = active_organizational_appointments(
+            user,
+            association=online_request.association_id,
+            position_code="president",
+        )
+        return any(item.pk == online_request.routed_to_appointment_id for item in appointments)
+
+    if not online_request.current_unit_id:
+        return False
+
+    assignments = active_staff_assignments(user).filter(
+        unit_id=online_request.current_unit_id,
+        unit__association_id=online_request.association_id,
+    )
+    if not assignments.exists():
+        return False
+    if online_request.routed_to_user_id and online_request.routed_to_user_id != user.pk:
+        return assignments.filter(role=UnitAssignment.Role.UNIT_MANAGER).exists()
+    return True
+
+
+def can_route_online_request(user, online_request) -> bool:
+    """The current receptionist, assigned President, or current unit manager may route."""
+    from .online_request_models import OnlineRequest
+
+    if online_request.status != OnlineRequest.Status.IN_REVIEW:
+        return False
+    if online_request.routed_to_appointment_id:
+        return can_process_routed_online_request(user, online_request)
+    if online_request.current_unit_id is None:
+        return can_process_online_request(user, online_request)
+    if not can_process_routed_online_request(user, online_request):
+        return False
+    from apps.organizations.models import UnitAssignment
+    return has_active_unit_role(user, online_request.current_unit, UnitAssignment.Role.UNIT_MANAGER)
+

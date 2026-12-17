@@ -94,7 +94,13 @@
                                 <label class="form-label" for="{{ form.target_unit.id_for_label }}">{{ form.target_unit.label }}</label>
                                 {{ form.target_unit }}
                                 {% for error in form.target_unit.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
-                                <div class="form-text">برای رئیس کانون و مدیر داخلی، این فیلد باید خالی بماند.</div>
+                                <div class="form-text">این فیلد، مسئول مرحله‌های واحدی را مشخص می‌کند. برای مرحله رئیس کانون و مدیر داخلی خالی بماند.</div>
+                            </div>
+                            <div class="col-12 col-lg-6">
+                                <label class="form-label" for="{{ form.delegation_unit.id_for_label }}">{{ form.delegation_unit.label }}</label>
+                                {{ form.delegation_unit }}
+                                {% if form.delegation_unit.help_text %}<div class="form-text">{{ form.delegation_unit.help_text }}</div>{% endif %}
+                                {% for error in form.delegation_unit.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
                             </div>
                             <div class="col-12">
                                 <label class="form-label d-block">{{ form.allowed_actions.label }}</label>

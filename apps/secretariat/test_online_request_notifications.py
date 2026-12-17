@@ -192,16 +192,23 @@ class SecretariatNotificationLeadershipSourceTests(TestCase):
             started_at=self.today - timedelta(days=30),
         )
 
+    # HMB_ONLINE_REQUEST_NOTIFICATION_LEGACY_APPOINTMENT_FIX_V1: preserve legacy-row coverage without weakening the model policy.
+    # HMB_ONLINE_REQUEST_NOTIFICATION_LEGACY_APPOINTMENT_FIX_V2: raw legacy inserts explicitly set auto_now_add timestamps.
     def test_ended_new_appointment_history_does_not_revive_legacy_manager(self):
         # Any modern history for this role suppresses the legacy source,
         # even if the modern appointment has ended and no current assignee exists.
-        OrganizationalAppointment.objects.create(
+        legacy_appointment = OrganizationalAppointment(
             association=self.association,
             position=self.position,
             staff_membership=self.membership,
             started_at=self.today - timedelta(days=30),
             ended_at=self.today - timedelta(days=1),
+            position_title_snapshot=self.position.title,
+            created_at=timezone.now(),
         )
+        # Simulate a row created before the member-only appointment policy.
+        # New staff appointments must continue to be rejected by model.clean().
+        legacy_appointment.save_base(raw=True, force_insert=True)
         self._create_legacy_manager()
 
         result = notification_services._leadership_recipient_ids(

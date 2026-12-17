@@ -111,6 +111,38 @@ def _photo_path(user_id, token, suffix):
     return _staging_directory(user_id) / f"{token}{suffix}"
 
 
+# PHOTO_SUFFIX_MATCH_V1
+_PHOTO_DIGIT_TRANSLATION = str.maketrans(
+    "۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩",
+    "01234567890123456789",
+)
+
+
+def _normalize_photo_identifier(value):
+    """Normalize a photo filename identifier.
+
+    The Bar's photo archive stores the last four digits of the license number.
+    Some filenames omit leading zeroes, so 1.jpg, 22.jpg and 123.jpg become
+    0001, 0022 and 0123 respectively. Full identifiers remain unchanged.
+    """
+    normalized = normalize_case_number(value).translate(_PHOTO_DIGIT_TRANSLATION)
+    if normalized.isdigit() and 1 <= len(normalized) <= 4:
+        return normalized.zfill(4)
+    return normalized
+
+
+def _profile_photo_match_keys(value):
+    """Return exact and four-digit suffix keys for a member license number."""
+    normalized = str(value or "").strip().translate(_PHOTO_DIGIT_TRANSLATION)
+    if not normalized:
+        return set()
+    if normalized.isdigit():
+        keys = {normalized}
+        keys.add(normalized[-4:].zfill(4) if len(normalized) >= 4 else normalized.zfill(4))
+        return keys
+    return {normalized}
+
+
 def _parse_photo_filename(uploaded_file):
     """
     Extract case number from filename.
@@ -135,7 +167,7 @@ def _parse_photo_filename(uploaded_file):
     raw_case_number = PurePosixPath(original_name).stem
 
     try:
-        case_number = normalize_case_number(raw_case_number)
+        case_number = _normalize_photo_identifier(raw_case_number)
     except ValueError as exc:
         raise ValidationError(
             f"شماره پرونده در نام فایل «{original_name}» معتبر نیست."
@@ -531,7 +563,7 @@ def append_photo_batch(existing_entries, new_entries, user_id):
     seen_case_numbers = set()
 
     for entry in combined_entries:
-        case_number = str(entry.get("case_number") or "").strip()
+        case_number = _normalize_photo_identifier(entry.get("case_number") or "")
 
         if case_number in seen_case_numbers:
             raise ValidationError(
@@ -544,18 +576,43 @@ def append_photo_batch(existing_entries, new_entries, user_id):
 
 
 def _profiles_by_official_number(numbers, *, lock=False):
-    """Return unambiguous profiles indexed by official number.
+    """Resolve exact identifiers and four-digit license suffixes safely.
 
-    Legacy columns are queried only as a transition fallback. If more than
-    one profile owns a number, fail closed rather than attaching a photo to
-    whichever profile happened to be returned last by the database.
+    Numeric filename identifiers of up to four digits are normalized to a
+    four-digit suffix before reaching this function. A suffix is accepted
+    only when it points to exactly one lawyer profile. Ambiguous suffixes are
+    returned separately and must never be attached to a profile.
     """
+    numbers = {
+        _normalize_photo_identifier(number)
+        for number in numbers
+        if number not in (None, "")
+    }
+    if not numbers:
+        return {}, set()
+
+    suffix_numbers = {
+        number for number in numbers
+        if number.isdigit() and len(number) == 4
+    }
+    exact_numbers = numbers - suffix_numbers
+
+    lookup = Q()
+    has_lookup = False
+    if exact_numbers:
+        lookup |= Q(license_number__in=exact_numbers)
+        has_lookup = True
+    for suffix in suffix_numbers:
+        lookup |= Q(license_number__endswith=suffix)
+        has_lookup = True
+
+    if not has_lookup:
+        return {}, set()
+
     queryset = (
         MemberProfile.objects
-        .filter(
-            member_type=MemberProfile.MemberType.LAWYER,
-            license_number__in=numbers,
-        )
+        .filter(member_type=MemberProfile.MemberType.LAWYER)
+        .filter(lookup)
         .select_related("user")
         .order_by("pk")
     )
@@ -565,48 +622,51 @@ def _profiles_by_official_number(numbers, *, lock=False):
     indexed = {}
     ambiguous = set()
     for profile in queryset:
-        number = profile.license_number
-        if not number:
-            continue
-        if number in indexed and indexed[number].pk != profile.pk:
-            ambiguous.add(number)
-        else:
-            indexed[number] = profile
+        for key in _profile_photo_match_keys(profile.license_number):
+            if key not in numbers:
+                continue
+            if key in indexed and indexed[key].pk != profile.pk:
+                ambiguous.add(key)
+            else:
+                indexed[key] = profile
 
-    if ambiguous:
-        sample = ", ".join(sorted(ambiguous)[:10])
-        raise ValidationError(
-            "شماره پرونده/پروانه به بیش از یک عضو متصل است و تطبیق عکس امن نیست: "
-            + sample
-        )
-    return indexed
+    for key in ambiguous:
+        indexed.pop(key, None)
 
+    return indexed, ambiguous
 
 def preview_photo_batch(entries, user_id):
-    """
-    Match staged photos against existing lawyer profiles.
-    """
-
+    """Match staged photos against existing lawyer profiles."""
     verified = verify_photo_batch(entries, user_id)
 
+    # Normalize here too, so uploads staged before this patch are recognized.
     case_numbers = [
-        entry["case_number"]
+        _normalize_photo_identifier(entry["case_number"])
         for entry, path in verified
     ]
 
-    profiles_by_case = _profiles_by_official_number(case_numbers)
-
+    profiles_by_case, ambiguous_numbers = _profiles_by_official_number(case_numbers)
     results = []
 
-    for entry, path in verified:
-        profile = profiles_by_case.get(entry["case_number"])
-
-        if profile is None:
+    for (entry, path), match_number in zip(verified, case_numbers):
+        if match_number in ambiguous_numbers:
             entry["profile_id"] = None
-
             results.append({
                 **entry,
-                "license_number": entry.get("license_number") or entry.get("case_number", ""),
+                "license_number": match_number,
+                "status": "ambiguous",
+                "match_message": "این چهار رقم انتهایی به بیش از یک وکیل تعلق دارد؛ عکس متصل نمی‌شود.",
+                "profile": None,
+                "has_existing_photo": False,
+            })
+            continue
+
+        profile = profiles_by_case.get(match_number)
+        if profile is None:
+            entry["profile_id"] = None
+            results.append({
+                **entry,
+                "license_number": match_number,
                 "status": "not_found",
                 "profile": None,
                 "has_existing_photo": False,
@@ -615,15 +675,14 @@ def preview_photo_batch(entries, user_id):
 
         entry["profile_id"] = profile.pk
         user = profile.user
-
         display_name = (
-                           f"{(profile.first_name or '').strip()} "
-                           f"{(profile.last_name or '').strip()}"
-                       ).strip() or user.mobile or user.username
+            f"{(profile.first_name or '').strip()} "
+            f"{(profile.last_name or '').strip()}"
+        ).strip() or user.mobile or user.username
 
         results.append({
             **entry,
-            "license_number": entry.get("license_number") or entry.get("case_number", ""),
+            "license_number": match_number,
             "status": "matched",
             "profile": profile,
             "display_name": display_name,
@@ -652,24 +711,18 @@ def commit_photo_batch(
     replace_existing=False,
     skip_unmatched=False,
 ):
-    """
-    Commit matched lawyer photos transactionally.
-
-    New files are written first.
-    Database changes happen atomically.
-    Old files are deleted only after successful DB commit.
-    """
-
+    """Commit uniquely matched lawyer photos transactionally."""
     verified = verify_photo_batch(entries, user_id)
 
+    # Normalize here too, so already-staged batches can be committed safely.
     case_numbers = [
-        entry["case_number"]
+        _normalize_photo_identifier(entry["case_number"])
         for entry, path in verified
     ]
 
     if len(case_numbers) != len(set(case_numbers)):
         raise ValidationError(
-            "شماره پرونده تکراری در فهرست تصاویر وجود دارد."
+            "شماره چهاررقمی تکراری در فهرست تصاویر وجود دارد."
         )
 
     new_files = []
@@ -678,26 +731,22 @@ def commit_photo_batch(
 
     try:
         with transaction.atomic():
-
-            profiles_by_case = _profiles_by_official_number(
+            profiles_by_case, ambiguous_numbers = _profiles_by_official_number(
                 case_numbers,
                 lock=True,
             )
 
             matched = []
-
-            for entry, path in verified:
-                profile = profiles_by_case.get(entry["case_number"])
-
-                if profile is None:
-                    unmatched.append(entry["case_number"])
+            for (entry, path), match_number in zip(verified, case_numbers):
+                profile = profiles_by_case.get(match_number)
+                if match_number in ambiguous_numbers or profile is None:
+                    unmatched.append(match_number)
                     continue
-
                 matched.append((entry, path, profile))
 
             if unmatched and not skip_unmatched:
                 raise ValidationError(
-                    "برخی تصاویر با پرونده وکلا تطبیق ندارند."
+                    "برخی تصاویر با پرونده وکلا تطبیق یکتا ندارند؛ احتمال تکراری بودن چهار رقم انتهایی وجود دارد."
                 )
 
             if not matched:
@@ -718,7 +767,6 @@ def commit_photo_batch(
                 )
 
             for entry, path, profile in matched:
-
                 storage = profile.profile_photo.storage
                 old_name = profile.profile_photo.name
 
@@ -730,28 +778,22 @@ def commit_photo_batch(
                     )
 
                 new_name = profile.profile_photo.name
-
                 new_files.append((storage, new_name))
-
                 profile.save(
-                    update_fields=[
-                        "profile_photo",
-                        "updated_at",
-                    ]
+                    update_fields=["profile_photo", "updated_at"]
                 )
 
                 if old_name and old_name != new_name:
                     old_files.append((storage, old_name))
 
-            # Old files must never be deleted before DB commit.
-            for old_storage, old_name in old_files :
+            # Delete old files only after the database transaction commits.
+            for old_storage, old_name in old_files:
                 transaction.on_commit(
-                    lambda current_storage=old_storage, name=old_name :
+                    lambda current_storage=old_storage, name=old_name:
                     _delete_old_photo(current_storage, name)
                 )
 
     except Exception:
-        # DB transaction has rolled back before this cleanup.
         for storage, new_name in new_files:
             try:
                 storage.delete(new_name)
@@ -769,3 +811,4 @@ def commit_photo_batch(
         "unmatched_count": len(unmatched),
         "unmatched_case_numbers": unmatched,
     }
+

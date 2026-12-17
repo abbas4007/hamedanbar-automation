@@ -6,6 +6,8 @@ from .models import (
     LetterAttachment,
     OnlineRequestTemplate,
     OnlineRequestReceptionSetting,
+    OnlineRequestAction,
+    AssociationLetterheadSettings,
 )
 
 class ReadOnlyWorkflowAdmin(admin.ModelAdmin):
@@ -162,3 +164,20 @@ class OnlineRequestReceptionSettingAdmin(admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None):
         # Reception settings should be changed, not deleted.
         return False
+
+@admin.register(AssociationLetterheadSettings)
+class AssociationLetterheadSettingsAdmin(ReadOnlyWorkflowAdmin):
+    list_display = ("association", "president_name", "president_title", "updated_by", "updated_at")
+    search_fields = ("association__name", "president_name", "president_title")
+    list_select_related = ("association", "updated_by")
+
+
+@admin.register(OnlineRequestAction)
+class OnlineRequestActionAdmin(ReadOnlyWorkflowAdmin):
+    list_display = ("online_request", "action_type", "actor", "recipient_user", "decision", "occurred_at")
+    list_filter = ("action_type", "decision", "occurred_at")
+    search_fields = ("online_request__reference_code", "online_request__subject", "body", "actor__username", "recipient_user__username")
+    list_select_related = ("online_request", "actor", "recipient_user", "actor_appointment", "recipient_appointment")
+    date_hierarchy = "occurred_at"
+
+# HMB_ONLINE_REQUEST_ACTION_WORKFLOW_V1

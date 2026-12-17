@@ -1,18 +1,17 @@
+# HMB_ORG_APPOINTMENT_MEMBERS_ONLY_V2: new internal-manager responsibilities use AssociationLeadershipAssignment.
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
-from django.utils import timezone
 
-from apps.organizations.appointment_models import (
-    OrganizationalAppointment,
-    OrganizationalPosition,
-)
-from apps.organizations.models import Association, StaffMembership, UnitAssignment
+from apps.organizations.appointment_models import OrganizationalAppointment
+from apps.organizations.leadership_models import AssociationLeadershipAssignment
+from apps.organizations.leadership_services import assign_association_leadership_role
+from apps.organizations.models import Association, StaffMembership
 from apps.organizations.services import create_staff_membership
 
 
 class Command(BaseCommand):
-    help = "Appoint an employee as the association-wide internal manager without changing unit managers."
+    help = "Appoint an employee as the association-wide internal manager using the leadership model."
 
     def add_arguments(self, parser):
         parser.add_argument("--username", default="taheri")
@@ -52,89 +51,47 @@ class Command(BaseCommand):
             or membership.ended_at is not None
         ):
             raise CommandError(
-                "عضویت کارمندی طاهری در این کانون غیرفعال است؛ برای حفظ سوابق، این دستور آن را خودکار فعال نمی‌کند."
+                "عضویت کارمندی غیرفعال است؛ برای حفظ سوابق، این دستور آن را خودکار فعال نمی‌کند."
             )
 
-        position, _ = OrganizationalPosition.objects.get_or_create(
+        role = AssociationLeadershipAssignment.Role.INTERNAL_MANAGER
+        legacy_assignment = OrganizationalAppointment.objects.filter(
             association=association,
-            code="internal_manager",
-            defaults={
-                "title": "مدیر داخلی کانون",
-                "scope": OrganizationalPosition.Scope.ASSOCIATION,
-                "unit_type": "",
-                "max_active_holders": 1,
-                "allow_members": False,
-                "eligible_member_types": [],
-                "allow_staff": True,
-                "is_active": True,
-            },
-        )
-
-        if position.scope != OrganizationalPosition.Scope.ASSOCIATION:
-            raise CommandError(
-                "سمت internal_manager از قبل وجود دارد اما محدوده آن association نیست؛ برای جلوگیری از تغییر ناخواسته، انتصاب متوقف شد."
-            )
-
-        # Keep this reserved position staff-only, association-wide, and single-holder.
-        desired = {
-            "title": "مدیر داخلی کانون",
-            "unit_type": "",
-            "max_active_holders": 1,
-            "allow_members": False,
-            "eligible_member_types": [],
-            "allow_staff": True,
-            "is_active": True,
-        }
-        changed = []
-        for field, value in desired.items():
-            if getattr(position, field) != value:
-                setattr(position, field, value)
-                changed.append(field)
-        if changed:
-            position.save(update_fields=changed + ["updated_at"])
-
-        active_slot = OrganizationalAppointment.objects.select_for_update().filter(
-            association=association,
-            position=position,
+            position__code="internal_manager",
             unit__isnull=True,
             ended_at__isnull=True,
-        )
-
-        existing = active_slot.filter(staff_membership=membership).first()
-        if existing:
-            self.stdout.write(self.style.SUCCESS(
-                f"Already appointed: {username} | {association.name} | {position.title} | appointment={existing.pk}"
-            ))
-            self.stdout.write("No UnitAssignment records were created or modified.")
-            return
-
-        other_holder = active_slot.first()
-        if other_holder is not None:
-            holder = (
-                other_holder.staff_membership.user.get_username()
-                if other_holder.staff_membership_id
-                else "عضو حرفه‌ای"
+        ).select_related("staff_membership__user", "member_association_membership__member_profile__user").first()
+        if legacy_assignment and legacy_assignment.staff_membership_id != membership.pk:
+            legacy_holder = legacy_assignment.user
+            legacy_name = (
+                legacy_holder.get_username() if legacy_holder else "فرد نامشخص"
             )
             raise CommandError(
-                f"سمت مدیر داخلی کانون هم‌اکنون متصدی فعال دارد ({holder}). ابتدا باید تغییر مسئولیت به‌صورت رسمی ثبت شود."
+                f"یک انتصاب قدیمی و فعال مدیر داخلی برای {legacy_name!r} وجود دارد. ابتدا آن سابقه را تعیین تکلیف کنید."
             )
 
-        appointment = OrganizationalAppointment(
+        existing = AssociationLeadershipAssignment.objects.filter(
             association=association,
-            unit=None,
-            position=position,
-            staff_membership=membership,
-            member_association_membership=None,
-            position_title_snapshot=position.title,
-            started_at=timezone.localdate(),
-            created_by=None,
-            notes="انتصاب مدیر داخلی در سطح کل کانون؛ بدون تغییر مسئولیت مسئولان واحدها.",
-        )
-        appointment.full_clean()
-        appointment.save()
+            role=role,
+            ended_at__isnull=True,
+        ).first()
+        if existing:
+            if existing.membership_id == membership.pk:
+                self.stdout.write(self.style.SUCCESS(
+                    f"Already appointed: {username} | {association.name} | {existing.get_role_display()} | assignment={existing.pk}"
+                ))
+                return
+            current_user = existing.membership.user.get_username()
+            raise CommandError(
+                f"سمت مدیر داخلی کانون هم‌اکنون به کاربر {current_user!r} واگذار شده است. ابتدا خاتمه مسئولیت را ثبت کنید."
+            )
 
+        assignment = assign_association_leadership_role(
+            association_id=association.pk,
+            membership_id=membership.pk,
+            role=role,
+        )
         self.stdout.write(self.style.SUCCESS(
-            f"Appointed: {username} | {association.name} | {position.title} | appointment={appointment.pk}"
+            f"Appointed: {username} | {association.name} | {assignment.get_role_display()} | assignment={assignment.pk}"
         ))
         self.stdout.write("No UnitAssignment records were created or modified.")
-        self.stdout.write("Unit manager assignments (including دبیرخانه / rashedi) remain unchanged.")

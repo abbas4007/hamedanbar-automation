@@ -9,8 +9,10 @@
         <h1 class="page-title">داشبورد کاری</h1>
         <p class="page-subtitle">نمای کلی ارجاع‌ها و فعالیت‌های قابل دسترس برای حساب شما</p>
     </div>
-    <a class="btn btn-primary btn-lg" href="{% url 'secretariat:letter_create' %}"><span class="button-icon">＋</span> ثبت نامه وارده</a>
-    <a class="btn btn-outline-primary btn-lg" href="{% url 'secretariat:outgoing_letter_create' %}">ثبت نامه صادره</a>
+    <div class="dashboard-heading-actions">
+        <a class="btn btn-primary btn-lg" href="{% url 'secretariat:letter_create' %}"><span class="button-icon">＋</span> ثبت نامه وارده</a>
+        <a class="btn btn-outline-primary btn-lg" href="{% url 'secretariat:outgoing_letter_create' %}">ثبت نامه صادره</a>
+    </div>
 </section>
 
 <section class="row g-3 g-xl-4 stats-grid mb-4" aria-label="آمار ارجاع‌ها">

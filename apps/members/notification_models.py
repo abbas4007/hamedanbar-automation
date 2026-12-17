@@ -16,6 +16,7 @@ class MemberNotification(models.Model):
         REQUEST_REGISTERED = "request_registered", "ثبت درخواست در دبیرخانه"
         REQUEST_REJECTED = "request_rejected", "رد درخواست"
         REQUEST_RETURNED = "request_returned", "عودت برای رفع نقص"
+        REQUEST_CLOSED = "request_closed", "مختومه شدن درخواست"
 
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -87,3 +88,5 @@ class MemberNotification(models.Model):
 
     def __str__(self) -> str:
         return f"{self.title} - {self.recipient_id}"
+
+# HMB_ONLINE_REQUEST_ACTION_WORKFLOW_V1

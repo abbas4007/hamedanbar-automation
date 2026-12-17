@@ -394,10 +394,17 @@ def record_online_request_attachment_download(*, online_request, attachment, act
     if actor is None or not actor.is_active :
         raise PermissionDenied("حساب کاربری فعال نیست.")
     actor_profile = MemberProfile.objects.filter(user_id = actor.pk).first()
-    if actor_profile is not None :
-        if actor_profile.pk != online_request.member_profile_id or not actor.groups.filter(name = "Members").exists() :
-            raise PermissionDenied("فقط صاحب درخواست می‌تواند پیوست آن را دریافت کند.")
+    is_submitter = (
+        actor_profile is not None
+        and actor_profile.pk == online_request.member_profile_id
+    )
+    if is_submitter:
+        if not actor.groups.filter(name = "Members").exists():
+            raise PermissionDenied("برای دریافت پیوست درخواست شخصی، حساب عضویت فعال لازم است.")
     else:
+        # A lawyer may also hold a separate, active association leadership
+        # appointment. Their member profile must not mask that read-only
+        # managerial permission for another lawyer's request attachments.
         from .access import can_view_online_request
 
         if not can_view_online_request(actor, online_request):

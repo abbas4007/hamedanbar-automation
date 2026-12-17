@@ -123,10 +123,24 @@
             </div>
         </div>
 
-        <a class="btn btn-outline-secondary"
-           href="{% url 'secretariat:inbox' %}">
-            بازگشت به کارتابل
-        </a>
+                {# HMB_PRESIDENT_WORKFLOW_ACTION_LINK_V2 #}
+        <div class="d-flex flex-wrap gap-2 hmb-president-workflow-actions">
+            {% if workflow_action_url %}
+                <a class="btn btn-primary" href="{{ workflow_action_url }}">
+                    اقدام در گردش کار / صدور دستور
+                </a>
+                <a class="btn btn-outline-secondary" href="{% url 'secretariat:workflow_my_tasks' %}">
+                    بازگشت به وظایف گردش کار
+                </a>
+            {% endif %}
+                    {% if president_workflow_start_url %}
+                <form method="post" action="{{ president_workflow_start_url }}" class="d-inline-flex">
+                    {% csrf_token %}
+                    <button class="btn btn-warning" type="submit">ارجاع به رئیس کانون</button>
+                </form>
+            {% endif %}
+            {# HMB_SECRETARIAT_PRESIDENT_SELECTIVE_START_V1 #}
+</div>
     </section>
 
 
@@ -410,7 +424,7 @@
 
                     {% if can_send_to_member %}
                         <a href="{% url 'secretariat:send_to_member' delivery.pk %}"
-                           class="btn btn-warning">ارسال ابلاغ به وکیل</a>
+                           class="btn btn-warning">ارسال ابلاغ به وکیل/کارآموز</a>
                     {% endif %}
 
                     {% if can_return %}

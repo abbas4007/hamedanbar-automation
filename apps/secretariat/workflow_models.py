@@ -271,6 +271,7 @@ class WorkflowStage(models.Model):
         REQUEST_CHANGES = "request_changes", "درخواست اصلاح"
         COMMENT = "comment", "ثبت نظر بدون تغییر مرحله"
         DELEGATE = "delegate", "واگذاری به کارمند دیگر"
+        COMPLETE_DELEGATION = "complete_delegation", "ارسال گزارش به مقام ارجاع‌دهنده"
         HOLD = "hold", "توقف / انتظار پاسخ"
         RESUME = "resume", "ادامه گردش کار"
 
@@ -302,6 +303,15 @@ class WorkflowStage(models.Model):
         blank=True,
         related_name="secretariat_workflow_stages",
         verbose_name="کارمند مسئول مشخص",
+    )
+    delegation_unit = models.ForeignKey(
+        OrganizationalUnit,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="secretariat_workflow_delegation_stages",
+        verbose_name="واحد مجاز برای واگذاری از سمت مدیریتی",
+        help_text="در صورت تعیین، واگذاری مدیریتی فقط به این واحد محدود می‌شود؛ در غیر این صورت مقصد هنگام اقدام انتخاب می‌شود.",
     )
     due_days = models.PositiveSmallIntegerField(default=0, verbose_name="مهلت رسیدگی (روز)")
     allowed_actions = models.JSONField(default=list, verbose_name="اقدام‌های مجاز")
@@ -373,11 +383,28 @@ class WorkflowStage(models.Model):
                 errors["target_membership"] = "این کارمند در حال حاضر به واحد انتخاب‌شده منتسب نیست."
 
         actions = self.allowed_actions
-        valid_actions = set(self.Action.values)
+        # COMPLETE_DELEGATION is a service-only report action for an exact
+        # delegated employee delivery; it is never configured on a workflow stage.
+        valid_actions = set(self.Action.values) - {self.Action.COMPLETE_DELEGATION}
         if not isinstance(actions, list) or not actions:
             errors["allowed_actions"] = "حداقل یک اقدام مجاز انتخاب کنید."
         elif any(action not in valid_actions for action in actions) or len(actions) != len(set(actions)):
             errors["allowed_actions"] = "یکی از اقدام‌های انتخاب‌شده معتبر نیست یا تکراری است."
+
+        delegation_roles = (
+            self.AssigneeRole.PRESIDENT,
+            self.AssigneeRole.INTERNAL_MANAGER,
+        )
+        if self.delegation_unit_id:
+            if self.assignee_role not in delegation_roles:
+                errors["delegation_unit"] = "واحد واگذاری فقط برای مرحله رئیس کانون یا مدیر داخلی مجاز است."
+            elif self.version_id:
+                delegation_unit = self.delegation_unit
+                association_id = self.version.definition.association_id
+                if delegation_unit.association_id != association_id:
+                    errors["delegation_unit"] = "واحد واگذاری باید متعلق به کانون همین گردش کار باشد."
+                elif not delegation_unit.is_active or not delegation_unit.association.is_active:
+                    errors["delegation_unit"] = "واحد واگذاری باید فعال باشد."
 
         if errors:
             raise ValidationError(errors)

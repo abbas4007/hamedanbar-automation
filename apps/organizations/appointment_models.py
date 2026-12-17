@@ -4,8 +4,14 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import F, Q
 from django.utils import timezone
+from uuid import uuid4
 
 from .models import Association, OrganizationalUnit, StaffMembership
+
+
+def generate_organizational_position_code():
+    """Create an opaque, collision-resistant code for a user-defined position."""
+    return f"position-{uuid4().hex}"
 
 
 class ImmutableHistoryQuerySet(models.QuerySet):
@@ -202,9 +208,12 @@ class OrganizationalPosition(models.Model):
         verbose_name="کانون",
     )
 
+    # HMB_POSITION_INTERNAL_CODE_V1: code is an internal key, never entered by an operator.
     code = models.SlugField(
         max_length=64,
-        verbose_name="شناسه ثابت سمت",
+        default=generate_organizational_position_code,
+        editable=False,
+        verbose_name="شناسه داخلی سامانه",
     )
 
     title = models.CharField(
@@ -328,9 +337,9 @@ class OrganizationalPosition(models.Model):
 
 class OrganizationalAppointment(models.Model):
     """
-    Historical appointment of either a professional member or an employee.
+    Professional-member appointment. The staff FK remains only for legacy history.
 
-    Exactly one source membership must be connected to each appointment.
+    New appointments must reference a professional membership; legacy staff rows remain endable.
     """
 
     association = models.ForeignKey(
@@ -566,6 +575,7 @@ class OrganizationalAppointment(models.Model):
                 })
 
         active_appointment = self.ended_at is None
+        enforce_position_eligibility = self._state.adding or active_appointment
 
         if has_member_source:
             membership = self.member_association_membership
@@ -576,13 +586,17 @@ class OrganizationalAppointment(models.Model):
                     "member_association_membership": "عضویت حرفه‌ای متعلق به این کانون نیست."
                 })
 
-            if self.position_id and not self.position.allow_members:
+            # Eligibility governs new/current appointments. When an active
+            # appointment is being closed, a later policy change must not
+            # prevent preserving its historical end date.
+            if enforce_position_eligibility and self.position_id and not self.position.allow_members:
                 raise ValidationError({
                     "position": "این سمت برای وکیل یا کارآموز قابل انتصاب نیست."
                 })
 
             if (
-                self.position_id
+                enforce_position_eligibility
+                and self.position_id
                 and self.position.eligible_member_types
                 and profile.member_type not in self.position.eligible_member_types
             ):
@@ -596,6 +610,12 @@ class OrganizationalAppointment(models.Model):
                         "member_association_membership": "عضویت حرفه‌ای شخص برای انتصاب فعال معتبر نیست."
                     })
 
+        if has_staff_source and self._state.adding:
+            # HMB_ORG_APPOINTMENT_MEMBERS_ONLY_V2: preserve old rows, reject new employee appointments.
+            raise ValidationError({
+                "staff_membership": "انتصاب تشکیلاتی فقط برای وکیل یا کارآموز است؛ برای کارمند از انتساب واحد استفاده کنید."
+            })
+
         if has_staff_source:
             membership = self.staff_membership
 
@@ -604,7 +624,7 @@ class OrganizationalAppointment(models.Model):
                     "staff_membership": "عضویت کارمندی متعلق به این کانون نیست."
                 })
 
-            if self.position_id and not self.position.allow_staff:
+            if enforce_position_eligibility and self.position_id and not self.position.allow_staff:
                 raise ValidationError({
                     "position": "این سمت برای کارمند قابل انتصاب نیست."
                 })

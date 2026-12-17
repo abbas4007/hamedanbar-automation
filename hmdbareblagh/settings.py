@@ -257,6 +257,18 @@ GHASEDAK_API_KEY = os.environ.get("GHASEDAK_API_KEY", "").strip()
 GHASEDAK_OTP_TEMPLATE = os.environ.get("GHASEDAK_OTP_TEMPLATE", "").strip()
 GHASEDAK_TIMEOUT = float(os.environ.get("GHASEDAK_TIMEOUT", "15"))
 SMS_DELIVERY_MODE = os.environ.get("SMS_DELIVERY_MODE", "ghasedak").strip().lower()  # ghasedak | internal (DEBUG only)
+
+# HMB_GHASEDAK_ADMIN_INBOX_SETTING_V3
+# The admin inbox is a separate, DEBUG-only copy; it must not replace delivery.
+SMS_ADMIN_INBOX_CAPTURE_ENABLED = (
+    DEBUG
+    and os.environ.get("SMS_ADMIN_INBOX_CAPTURE_ENABLED", "true").strip().lower()
+    in {"1", "true", "yes", "on"}
+)
+# Migrate the old inbox-only mode: when the admin inbox is enabled,
+# send through Ghasedak and archive a short-lived copy separately.
+if SMS_DELIVERY_MODE == "internal" and (not DEBUG or SMS_ADMIN_INBOX_CAPTURE_ENABLED):
+    SMS_DELIVERY_MODE = "ghasedak"
 OTP_SMS_BACKEND = "apps.accounts.sms_backends.send_ghasedak_single_sms"
 # Preserve the existing development-console sender for staff password recovery.
 STAFF_PASSWORD_RESET_SMS_BACKEND = "apps.accounts.sms_backends.send_ghasedak_staff_password_reset_sms"

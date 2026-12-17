@@ -19,17 +19,21 @@ from .services import (
     assign_staff_to_unit,
     create_staff_membership,
 )
+from .staff_unit_policy import staff_assignable_unit_queryset
+
+# HMB_STAFF_UNIT_SCOPE_V1
 
 User = get_user_model()
 
 
 class EmployeeManagementForm(forms.Form):
-    """One-screen workflow for creating staff and assigning them to units."""
+    """Create staff and assign only the primary unit; secondary assignments live on the detail page."""
+
+    # HMB_EMPLOYEE_ONBOARDING_SIMPLIFICATION_V1
 
     OPERATION_CHOICES = (
         ("new_account", "ساخت حساب جدید و ثبت کارمند"),
         ("existing_account", "استفاده از حساب موجود و ثبت کارمند در کانون"),
-        ("existing_membership", "افزودن واحد به کارمند فعلی کانون"),
     )
 
     operation = forms.ChoiceField(
@@ -49,12 +53,6 @@ class EmployeeManagementForm(forms.Form):
         required=False,
         help_text="فقط حساب فعالِ گروه کارکنان/مدیران که هنوز در این کانون پرونده کارمندی ندارد.",
     )
-    existing_membership = forms.ModelChoiceField(
-        label="کارمند فعلی",
-        queryset=StaffMembership.objects.none(),
-        required=False,
-    )
-
     username = forms.CharField(label="نام کاربری", max_length=150, required=False)
     first_name = forms.CharField(label="نام", max_length=150, required=False)
     last_name = forms.CharField(label="نام خانوادگی", max_length=150, required=False)
@@ -94,19 +92,6 @@ class EmployeeManagementForm(forms.Form):
         required=False,
         initial=UnitAssignment.Role.STAFF,
     )
-    additional_units = forms.ModelMultipleChoiceField(
-        label="واحدهای اضافی",
-        queryset=OrganizationalUnit.objects.none(),
-        required=False,
-        help_text="این واحدها به‌صورت انتساب غیر اصلی ثبت می‌شوند.",
-    )
-    manager_units = forms.ModelMultipleChoiceField(
-        label="واحدهایی که در آن‌ها مسئول باشد",
-        queryset=OrganizationalUnit.objects.none(),
-        required=False,
-        help_text="این گزینه فقط برای واحدهای انتخاب‌شده در بخش واحدهای اضافی اعمال می‌شود. مسئول فعلی بدون تأیید جایگزین نمی‌شود.",
-    )
-
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         association_id = None
@@ -133,22 +118,10 @@ class EmployeeManagementForm(forms.Form):
         else:
             active_units = active_units.none()
 
-        self.fields["primary_unit"].queryset = active_units
-        self.fields["additional_units"].queryset = active_units
-        self.fields["manager_units"].queryset = active_units
+        staff_units = staff_assignable_unit_queryset(active_units, association_id=association_id)
+        self.fields["primary_unit"].queryset = staff_units
 
         if association_id:
-            self.fields["existing_membership"].queryset = (
-                StaffMembership.objects.filter(
-                    association_id=association_id,
-                    status=StaffMembership.Status.ACTIVE,
-                    ended_at__isnull=True,
-                    user__is_active=True,
-                    association__is_active=True,
-                )
-                .select_related("user", "association")
-                .order_by("user__last_name", "user__first_name", "user__username")
-            )
             eligible_users = (
                 User.objects.filter(
                     is_active=True,
@@ -161,7 +134,6 @@ class EmployeeManagementForm(forms.Form):
             )
             self.fields["existing_user"].queryset = eligible_users
         else:
-            self.fields["existing_membership"].queryset = StaffMembership.objects.none()
             self.fields["existing_user"].queryset = User.objects.none()
 
         if not self.is_bound:
@@ -208,17 +180,9 @@ class EmployeeManagementForm(forms.Form):
             ).exists():
                 self.add_error(
                     "existing_user",
-                    "این حساب قبلاً برای این کانون سابقه عضویت کارمندی دارد؛ از بخش کارمند فعلی استفاده کنید.",
+                    "این حساب قبلاً برای این کانون سابقه همکاری دارد؛ برای افزودن واحد به صفحه جزئیات همان کارمند بروید.",
                 )
 
-        elif operation == "existing_membership":
-            membership = cleaned.get("existing_membership")
-            if membership is None:
-                self.add_error("existing_membership", "کارمند فعلی را انتخاب کنید.")
-            elif membership.association_id != association.pk:
-                self.add_error("existing_membership", "کارمند متعلق به کانون انتخابی نیست.")
-            if not cleaned.get("additional_units"):
-                self.add_error("additional_units", "حداقل یک واحد برای انتساب انتخاب کنید.")
 
         else:
             self.add_error("operation", "نوع عملیات معتبر نیست.")
@@ -233,16 +197,6 @@ class EmployeeManagementForm(forms.Form):
                 UnitAssignment.Role.UNIT_MANAGER,
             ):
                 self.add_error("primary_role", "نقش واحد اصلی معتبر نیست.")
-
-        primary_unit = cleaned.get("primary_unit")
-        additional_units = list(cleaned.get("additional_units") or [])
-        if primary_unit and any(unit.pk == primary_unit.pk for unit in additional_units):
-            self.add_error("additional_units", "واحد اصلی را دوباره در فهرست واحدهای اضافی انتخاب نکنید.")
-
-        selected_additional_ids = {unit.pk for unit in additional_units}
-        manager_units = list(cleaned.get("manager_units") or [])
-        if any(unit.pk not in selected_additional_ids for unit in manager_units):
-            self.add_error("manager_units", "مسئولیت فقط برای واحدهای انتخاب‌شده در فهرست واحدهای اضافی قابل تعیین است.")
 
         return cleaned
 
@@ -284,101 +238,60 @@ class EmployeeManagementAdminMixin:
         operation = data["operation"]
         association = data["association"]
         title = (data.get("title") or "").strip()
-        today = timezone.localdate()
 
         with transaction.atomic():
             association = Association.objects.select_for_update().get(pk=association.pk)
             if not association.is_active:
                 raise ValidationError("کانون انتخاب‌شده غیرفعال است.")
 
-            if operation == "existing_membership":
-                membership = (
-                    StaffMembership.objects.select_for_update()
-                    .select_related("user", "association")
-                    .get(pk=data["existing_membership"].pk)
+            if operation == "new_account":
+                username = data["username"].strip()
+                mobile = data.get("mobile") or None
+                user = User(
+                    username=username,
+                    first_name=data["first_name"].strip(),
+                    last_name=data["last_name"].strip(),
+                    mobile=mobile,
+                    is_active=True,
+                    is_staff=False,
+                    is_superuser=False,
                 )
-                if (
-                    membership.association_id != association.pk
-                    or membership.status != StaffMembership.Status.ACTIVE
-                    or membership.ended_at is not None
-                    or not membership.user.is_active
-                ):
-                    raise ValidationError("همکاری انتخاب‌شده فعال یا متعلق به این کانون نیست.")
+                user.full_clean(exclude=("password",))
+                validate_password(data["password"], user=user)
+                user.set_password(data["password"])
+                user.save()
+                employees_group, _ = Group.objects.get_or_create(name=EMPLOYEES_GROUP_NAME)
+                user.groups.add(employees_group)
+            elif operation == "existing_account":
+                user = data["existing_user"]
+                if not user.is_active:
+                    raise ValidationError("حساب کاربری انتخاب‌شده غیرفعال است.")
+                if MemberProfile.objects.filter(user_id=user.pk).exists():
+                    raise ValidationError("حساب دارای پرونده وکالت یا کارآموزی است و نمی‌تواند کارمند شود.")
+                if not user.groups.filter(name__in=(EMPLOYEES_GROUP_NAME, MANAGERS_GROUP_NAME)).exists():
+                    raise ValidationError("حساب باید عضو گروه کارکنان یا مدیران باشد.")
+                if StaffMembership.objects.filter(association=association, user=user).exists():
+                    raise ValidationError("برای این حساب در این کانون سابقه عضویت کارمندی وجود دارد.")
             else:
-                if operation == "new_account":
-                    username = data["username"].strip()
-                    mobile = data.get("mobile") or None
-                    user = User(
-                        username=username,
-                        first_name=data["first_name"].strip(),
-                        last_name=data["last_name"].strip(),
-                        mobile=mobile,
-                        is_active=True,
-                        is_staff=False,
-                        is_superuser=False,
-                    )
-                    user.full_clean(exclude=("password",))
-                    validate_password(data["password"], user=user)
-                    user.set_password(data["password"])
-                    user.save()
-                    employees_group, _ = Group.objects.get_or_create(
-                        name=EMPLOYEES_GROUP_NAME
-                    )
-                    user.groups.add(employees_group)
-                else:
-                    user = data["existing_user"]
-                    if not user.is_active:
-                        raise ValidationError("حساب کاربری انتخاب‌شده غیرفعال است.")
-                    if MemberProfile.objects.filter(user_id=user.pk).exists():
-                        raise ValidationError("حساب دارای پرونده وکالت یا کارآموزی است و نمی‌تواند کارمند شود.")
-                    if not user.groups.filter(
-                        name__in=(EMPLOYEES_GROUP_NAME, MANAGERS_GROUP_NAME)
-                    ).exists():
-                        raise ValidationError("حساب باید عضو گروه کارکنان یا مدیران باشد.")
-                    if StaffMembership.objects.filter(
-                        association=association, user=user
-                    ).exists():
-                        raise ValidationError("برای این حساب در این کانون سابقه عضویت کارمندی وجود دارد.")
+                raise ValidationError("نوع عملیات ثبت کارمند معتبر نیست.")
 
-                membership = create_staff_membership(
-                    user_id=user.pk,
-                    association_id=association.pk,
-                    employee_number=data.get("employee_number") or "",
-                    joined_at=data["joined_at"],
-                )
-
-            if operation in ("new_account", "existing_account"):
-                primary_unit = data["primary_unit"]
-                primary_role = data["primary_role"]
-                self._create_assignment_safely(
-                    membership=membership,
-                    unit=primary_unit,
-                    role=primary_role,
-                    title=title,
-                    is_primary=True,
-                    started_at=data["joined_at"],
-                )
-
-            manager_unit_ids = {unit.pk for unit in data.get("manager_units", [])}
-            assignment_date = (
-                data["joined_at"]
-                if operation in ("new_account", "existing_account")
-                else today
+            membership = create_staff_membership(
+                user_id=user.pk,
+                association_id=association.pk,
+                employee_number=data.get("employee_number") or "",
+                joined_at=data["joined_at"],
             )
-            for unit in data.get("additional_units", []):
-                role = (
-                    UnitAssignment.Role.UNIT_MANAGER
-                    if unit.pk in manager_unit_ids
-                    else UnitAssignment.Role.STAFF
-                )
-                self._create_assignment_safely(
-                    membership=membership,
-                    unit=unit,
-                    role=role,
-                    title=title,
-                    is_primary=False,
-                    started_at=assignment_date,
-                )
+
+            # Only the primary unit is assigned during onboarding. Any secondary
+            # unit or responsibility is added later from the employee detail page.
+            self._create_assignment_safely(
+                membership=membership,
+                unit=data["primary_unit"],
+                role=data["primary_role"],
+                title=title,
+                is_primary=True,
+                started_at=data["joined_at"],
+            )
 
         return membership
 

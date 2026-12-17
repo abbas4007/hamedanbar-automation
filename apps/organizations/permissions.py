@@ -1,6 +1,7 @@
 from django.core.exceptions import PermissionDenied
 
 from .models import StaffMembership, UnitAssignment
+from .leadership_models import AssociationLeadershipAssignment
 
 
 def active_unit_assignments(user, unit):
@@ -22,23 +23,34 @@ def active_unit_assignments(user, unit):
 
 
 def managed_association_ids(user):
-    """Association IDs where the user holds the active internal-manager position.
+    """Association IDs where the user has active internal-manager leadership.
 
-    This is an association-wide appointment, not a synthetic unit assignment.
-    It deliberately does not alter or impersonate any UnitAssignment record.
+    AssociationLeadershipAssignment is canonical; active legacy employee appointments
+    remain a temporary compatibility fallback until they are formally closed.
     """
+    # HMB_ORG_APPOINTMENT_MEMBERS_ONLY_V2: canonical employee manager role.
     from .appointment_permissions import active_organizational_appointments
+    from .leadership_permissions import active_association_leadership
 
-    appointments = active_organizational_appointments(
+    leadership_ids = set(
+        active_association_leadership(user)
+        .filter(role=AssociationLeadershipAssignment.Role.INTERNAL_MANAGER)
+        .values_list("association_id", flat=True)
+    )
+
+    # Keep active pre-policy staff appointments effective until formally closed.
+    legacy_appointments = active_organizational_appointments(
         user,
         position_code="internal_manager",
     )
-    return {
+    legacy_ids = {
         appointment.association_id
-        for appointment in appointments
-        if appointment.unit_id is None
+        for appointment in legacy_appointments
+        if appointment.staff_membership_id
+        and appointment.unit_id is None
         and appointment.position.scope == appointment.position.Scope.ASSOCIATION
     }
+    return leadership_ids | legacy_ids
 
 
 def has_association_wide_management_access(user, association):

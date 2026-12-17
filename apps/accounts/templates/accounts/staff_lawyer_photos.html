@@ -89,7 +89,7 @@
 
         <div class="col-6 col-lg-3">
             <div class="bg-light p-3 rounded-4">
-                <div class="small text-secondary">بدون پرونده</div>
+                <div class="small text-secondary">بدون تطبیق یکتا</div>
                 <div class="fs-4 fw-bold text-danger">{{ unmatched_count }}</div>
             </div>
         </div>
@@ -153,6 +153,13 @@
                                 </div>
                             {% endif %}
 
+                        {% elif row.status == "ambiguous" %}
+
+                            <span class="badge text-bg-warning">تطبیق مبهم</span>
+                            <div class="small mt-2 text-warning">
+                                {{ row.match_message }}
+                            </div>
+
                         {% else %}
 
                             <span class="badge text-bg-danger">
@@ -211,7 +218,7 @@
                 required
             >
             <label class="form-check-label" for="skipUnmatched">
-                تصاویر بدون پرونده متناظر را نادیده می‌گیرم و بقیه را ثبت می‌کنم.
+                تصاویر بدون تطبیق یکتا، از جمله شماره‌های مبهم، را نادیده می‌گیرم و بقیه را ثبت می‌کنم.
             </label>
         </div>
         {% endif %}
