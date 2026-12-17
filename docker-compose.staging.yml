@@ -89,8 +89,8 @@ services:
       POSTGRES_PORT: "5432"
       PRIVATE_MEDIA_ROOT: /srv/private_media
       DJANGO_LOG_DIR: /tmp/logs
-      NGINX_PROXY_CIDR: ""
-      GUNICORN_FORWARDER_ALLOW_IPS: ""
+      NGINX_PROXY_CIDR: "172.30.250.10/32"
+      GUNICORN_FORWARDER_ALLOW_IPS: "172.30.250.10"
       WEB_CONCURRENCY: "1"
       GUNICORN_THREADS: "2"
       GUNICORN_TIMEOUT: "120"
@@ -147,18 +147,10 @@ services:
     ports:
       - "80:8080"
     networks:
-      staging_app:
-        driver: bridge
-
       staging_proxy:
-        driver: bridge
-        internal: true
-        ipam:
-          config:
-            - subnet: 172.30.250.0/24
+        ipv4_address: 172.30.250.10
+      staging_edge: { }
 
-      staging_edge:
-        driver: bridge
   # Background services are deliberately opt-in on the 1.6 GiB trial VM.
   # Enable with: docker compose --env-file .env.staging -f docker-compose.staging.yml --profile background up -d
   celery-worker:
@@ -237,13 +229,15 @@ volumes:
   staging_private_media:
 
 networks:
-  # Application/data network: Django, PostgreSQL, Redis and optional workers.
   staging_app:
     driver: bridge
-  # Edge network: Nginx can reach Django but cannot directly reach databases/Redis.
+
   staging_proxy:
     driver: bridge
     internal: true
+    ipam:
+      config:
+        - subnet: 172.30.250.0/24
 
   staging_edge:
     driver: bridge
