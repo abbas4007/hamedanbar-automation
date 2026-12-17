@@ -134,6 +134,8 @@ services:
     volumes:
       - ./deploy/nginx-staging/default.conf:/etc/nginx/conf.d/default.conf:ro
       - staging_staticfiles:/app/staticfiles:ro
+      - staging_letsencrypt:/etc/letsencrypt:ro
+      - staging_certbot_webroot:/var/www/certbot:ro
     mem_limit: 64m
     pids_limit: 64
     security_opt:
@@ -188,7 +190,14 @@ services:
       - ALL
     networks:
       - staging_app
-
+  certbot:
+    image: certbot/certbot:v5.12.0
+    profiles: [ "tls-tools" ]
+    volumes:
+      - staging_letsencrypt:/etc/letsencrypt
+      - staging_certbot_webroot:/var/www/certbot
+    networks:
+      - staging_edge
   celery-beat:
     build:
       context: .
@@ -227,6 +236,8 @@ volumes:
   staging_staticfiles:
   staging_media:
   staging_private_media:
+  staging_letsencrypt:
+  staging_certbot_webroot:
 
 networks:
   staging_app:
