@@ -131,8 +131,6 @@ services:
     depends_on:
       web:
         condition: service_healthy
-    ports:
-      - "127.0.0.1:8000:8080"
     volumes:
       - ./deploy/nginx-staging/default.conf:/etc/nginx/conf.d/default.conf:ro
       - staging_staticfiles:/app/staticfiles:ro
@@ -142,15 +140,25 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    # Nginx starts as root and drops worker privileges to the nginx user.
-    # Nginx needs CHOWN for cache directories and SETGID/SETUID for workers.
     cap_add:
       - CHOWN
       - SETGID
       - SETUID
+    ports:
+      - "80:8080"
     networks:
-      - staging_proxy
+      staging_app:
+        driver: bridge
 
+      staging_proxy:
+        driver: bridge
+        internal: true
+        ipam:
+          config:
+            - subnet: 172.30.250.0/24
+
+      staging_edge:
+        driver: bridge
   # Background services are deliberately opt-in on the 1.6 GiB trial VM.
   # Enable with: docker compose --env-file .env.staging -f docker-compose.staging.yml --profile background up -d
   celery-worker:
@@ -236,3 +244,6 @@ networks:
   staging_proxy:
     driver: bridge
     internal: true
+
+  staging_edge:
+    driver: bridge
