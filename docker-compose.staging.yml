@@ -143,8 +143,9 @@ services:
     cap_drop:
       - ALL
     # Nginx starts as root and drops worker privileges to the nginx user.
-    # Keep only the two capabilities needed for setgid()/setuid().
+    # Nginx needs CHOWN for cache directories and SETGID/SETUID for workers.
     cap_add:
+      - CHOWN
       - SETGID
       - SETUID
     networks:
