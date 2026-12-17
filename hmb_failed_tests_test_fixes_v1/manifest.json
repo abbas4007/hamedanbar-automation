@@ -1,0 +1,14 @@
+{
+  "apps/accounts/test_staff_lawyer_management.py": {
+    "before_sha256": "108e3e723d007f78f1856e294c61d813e253c0889080da27a2d8a10492a60079",
+    "after_sha256": "94452e77370c34591458f2a9cabc8a24f9ac961198aeb8bd0c018f6065e21858"
+  },
+  "apps/secretariat/test_online_request_returned_sms.py": {
+    "before_sha256": "404bdeb1fa6988d700a17edc865dc1c5535b8b8f84be69b78ed0a8a82047d317",
+    "after_sha256": "7f72818443d90d4d744fd8035367391a3701af676f3d447b1a90029ba54f23d1"
+  },
+  "apps/secretariat/test_online_request_notifications.py": {
+    "before_sha256": "87086d630b830af73eacc630a878a1e5ea02f7797128c1a455f37490dada6e0d",
+    "after_sha256": "274f058e28ef68760eecceed0ea597f69e3277f5309b1d5a0f2df0a8a76cb5f0"
+  }
+}

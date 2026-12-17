@@ -1,0 +1,505 @@
+﻿=== MODELS ===
+class OrganizationalUnit(models.Model):
+    """A hierarchical unit belonging to an association."""
+    class UnitType(models.TextChoices):
+        BOARD = "board", "هیئت‌مدیره"
+        SECRETARIAT = "secretariat", "دبیرخانه"
+        COMMISSION = "commission", "کمیسیون"
+        PROSECUTION = "prosecution", "دادسرا"
+        DISCIPLINARY_COURT = "disciplinary_court", "دادگاه انتظامی"
+        DEPARTMENT = "department", "اداره و واحد اجرایی"
+        OTHER = "other", "سایر"
+
+    association = models.ForeignKey(
+        Association,
+        on_delete=models.PROTECT,
+        related_name="units",
+        verbose_name="کانون",
+    )
+    name = models.CharField(max_length=150, verbose_name="نام واحد")
+    code = models.CharField(max_length=30, verbose_name="کد واحد")
+    unit_type = models.CharField(
+        max_length=32,
+        choices=UnitType.choices,
+        default=UnitType.OTHER,
+        db_index=True,
+        verbose_name="نوع واحد سازمانی",
+    )
+    parent = models.ForeignKey(
+        "self",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="children",
+        verbose_name="واحد بالادستی",
+    )
+    is_active = models.BooleanField(default=True, verbose_name="فعال")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "واحد سازمانی"
+        verbose_name_plural = "واحدهای سازمانی"
+        ordering = ("name",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("association", "code"),
+                name="org_unit_code_unique",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+
+        if self.association_id and self.is_active and not self.association.is_active:
+            raise ValidationError({"association": "واحد فعال نمی‌تواند متعلق به کانون غیرفعال باشد."})
+
+        if not self.parent_id:
+            return
+
+        if self.parent.association_id != self.association_id:
+            raise ValidationError({"parent": "واحد بالادستی باید متعلق به همین کانون باشد."})
+
+        if self.is_active and not self.parent.is_active:
+            raise ValidationError({"parent": "واحد فعال نمی‌تواند زیرمجموعه واحد غیرفعال باشد."})
+
+        ancestor = self.parent
+        visited = set()
+        while ancestor is not None:
+            if self.pk and ancestor.pk == self.pk:
+                raise ValidationError({"parent": "ایجاد چرخه در ساختار واحدها مجاز نیست."})
+            if ancestor.pk in visited:
+                raise ValidationError({"parent": "ساختار والدین دارای چرخه است."})
+            visited.add(ancestor.pk)
+            ancestor = ancestor.parent
+
+    def __str__(self):
+        return f"{self.name} - {self.association.name}"
+
+
+class StaffMembership(models.Model):
+    """Historical employment relationship between a user and an association."""
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "فعال"
+        INACTIVE = "inactive", "غیرفعال"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="staff_memberships",
+        verbose_name="کاربر",
+    )
+    association = models.ForeignKey(
+        Association,
+        on_delete=models.PROTECT,
+        related_name="staff_memberships",
+        verbose_name="کانون",
+    )
+    employee_number = models.CharField(max_length=50, blank=True, verbose_name="شماره پرسنلی")
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+=== ORG SERVICES ===
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.utils import timezone
+
+from apps.accounts.managers import EMPLOYEES_GROUP_NAME, MANAGERS_GROUP_NAME
+from apps.members.models import MemberProfile
+
+from .models import Association, OrganizationalUnit, StaffMembership, UnitAssignment
+
+User = get_user_model()
+
+
+def _get_active_membership(membership_id):
+    membership = StaffMembership.objects.select_for_update().get(pk=membership_id)
+
+    if membership.status != StaffMembership.Status.ACTIVE or membership.ended_at is not None:
+        raise ValidationError("همکاری این کارمند فعال نیست.")
+    if not membership.association.is_active:
+        raise ValidationError("کانون محل همکاری غیرفعال است.")
+
+    return membership
+
+
+def _get_active_unit(unit_id):
+    unit = OrganizationalUnit.objects.select_for_update().get(pk=unit_id)
+
+    if not unit.is_active or not unit.association.is_active:
+        raise ValidationError("واحد یا کانون انتخاب‌شده غیرفعال است.")
+
+    ancestor = unit.parent
+    while ancestor is not None:
+        if not ancestor.is_active:
+            raise ValidationError("یکی از واحدهای بالادستی غیرفعال است.")
+        ancestor = ancestor.parent
+
+    return unit
+
+
+@transaction.atomic
+def create_organizational_unit(*, association_id, name, code, parent_id=None):
+    association = Association.objects.select_for_update().get(pk=association_id)
+    if not association.is_active:
+        raise ValidationError("امکان ایجاد واحد در کانون غیرفعال وجود ندارد.")
+
+    parent = None
+    if parent_id is not None:
+        parent = OrganizationalUnit.objects.select_for_update().get(pk=parent_id)
+        if parent.association_id != association.pk:
+            raise ValidationError("واحد بالادستی باید متعلق به همین کانون باشد.")
+        if not parent.is_active:
+            raise ValidationError("واحد بالادستی غیرفعال است.")
+
+    unit = OrganizationalUnit(
+        association=association,
+        name=name,
+        code=code,
+        parent=parent,
+    )
+    unit.full_clean()
+    unit.save()
+    return unit
+
+
+@transaction.atomic
+def deactivate_organizational_unit(*, unit_id):
+    unit = OrganizationalUnit.objects.select_for_update().get(pk=unit_id)
+
+    if not unit.is_active:
+        return unit
+
+    if unit.children.filter(is_active=True).exists():
+        raise ValidationError("ابتدا باید واحدهای زیرمجموعه فعال را غیرفعال کنید.")
+
+    if unit.staff_assignments.filter(is_active=True).exists():
+        raise ValidationError("تا زمانی که کارمند فعال به این واحد منتسب است، غیرفعال‌سازی مجاز نیست.")
+
+    unit.is_active = False
+    unit.full_clean()
+    unit.save(update_fields=("is_active",))
+    return unit
+
+
+@transaction.atomic
+def create_staff_membership(*, user_id, association_id, employee_number="", joined_at=None):
+    association = Association.objects.select_for_update().get(pk=association_id)
+    user = User.objects.select_for_update().get(pk=user_id)
+
+    if not association.is_active:
+        raise ValidationError("امکان ثبت کارمند در کانون غیرفعال وجود ندارد.")
+
+    if MemberProfile.objects.filter(user_id=user.pk).exists():
+        raise ValidationError("حساب دارای پرونده عضویت وکالت یا کارآموزی است و نمی‌تواند به‌عنوان کارمند ثبت شود.")
+
+    is_employee = user.groups.filter(
+        name__in=(EMPLOYEES_GROUP_NAME, MANAGERS_GROUP_NAME)
+    ).exists()
+    if not is_employee:
+        raise ValidationError("کاربر ابتدا باید در گروه کارکنان یا مدیران قرار بگیرد.")
+
+    membership = StaffMembership(
+        user=user,
+        association=association,
+        employee_number=employee_number,
+        joined_at=joined_at or timezone.localdate(),
+    )
+    membership.full_clean()
+    membership.save()
+    return membership
+
+=== FORMS ===
+    widget = MultipleFileInput
+
+    def clean(self, data, initial=None):
+        clean_one = super().clean
+        if data in self.empty_values:
+            return []
+        if isinstance(data, (list, tuple)):
+            return [clean_one(item, initial) for item in data if item not in self.empty_values]
+        return [clean_one(data, initial)]
+
+
+class LetterIntakeForm(LetterDraftForm):
+    """Single-screen intake form: letter data, registry number and first routing."""
+
+    registration_number = forms.CharField(required=False, widget=forms.HiddenInput())
+
+    has_previous_correspondence = forms.BooleanField(
+        label="این نامه سابقه مکاتباتی دارد؟",
+        required=False,
+        widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
+    )
+    previous_letter_direction = forms.CharField(required=False, widget=forms.HiddenInput())
+    previous_letter_id = forms.IntegerField(
+        required=False, min_value=1, widget=forms.HiddenInput()
+    )
+    recipient_unit = OrganizationalUnitChoiceField(
+        label="ارجاع اولیه به واحد (اختیاری)",
+        queryset=OrganizationalUnit.objects.none(),
+        required=False,
+        empty_label="ثبت در کارتابل دبیرخانه؛ ارجاع در مرحله بعد",
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    internal_note = forms.CharField(
+        label="توضیح ارجاع",
+        required=False,
+        widget=forms.Textarea(attrs={"class": "form-control", "rows": 3}),
+    )
+    attachments = MultipleFileField(
+        label="پیوست‌های نامه",
+        required=False,
+        widget=MultipleFileInput(attrs={
+            "class": "form-control",
+            "accept": ".pdf,.png,.jpg,.jpeg,.docx,.xlsx",
+        }),
+        help_text="فرمت‌های مجاز: PDF، PNG، JPG، DOCX و XLSX؛ انتخاب چند فایل هم‌زمان امکان‌پذیر است.",
+    )
+
+    def clean_attachments(self):
+        uploads = self.cleaned_data.get("attachments", [])
+        max_size = int(getattr(settings, "SECRETARIAT_MAX_ATTACHMENT_SIZE", 20 * 1024 * 1024))
+        max_count = int(getattr(settings, "SECRETARIAT_MAX_ATTACHMENTS_PER_UPLOAD", 10))
+        max_total = int(getattr(settings, "SECRETARIAT_MAX_TOTAL_ATTACHMENT_SIZE", 50 * 1024 * 1024))
+
+        if len(uploads) > max_count:
+            raise forms.ValidationError(f"در هر نوبت حداکثر {max_count} فایل قابل بارگذاری است.")
+        if sum(int(getattr(item, "size", 0) or 0) for item in uploads) > max_total:
+            raise forms.ValidationError("حجم مجموع پیوست‌ها از حد مجاز بیشتر است.")
+
+        for uploaded in uploads:
+            try:
+                validate_uploaded_attachment(uploaded, max_size=max_size)
+            except ValidationError as exc:
+                raise forms.ValidationError(exc.messages) from exc
+        return uploads
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, user=user, **kwargs)
+        self.has_initial_route_access = False
+
+        manager_secretariat_assignments = UnitAssignment.objects.filter(
+            membership__user=user,
+            membership__status=StaffMembership.Status.ACTIVE,
+            membership__ended_at__isnull=True,
+            membership__association__is_active=True,
+            is_active=True,
+            ended_at__isnull=True,
+            role=UnitAssignment.Role.UNIT_MANAGER,
+            unit__code__iexact="secretariat",
+            unit__is_active=True,
+            unit__association__is_active=True,
+        )
+        if self.association is not None:
+            manager_secretariat_assignments = manager_secretariat_assignments.filter(
+                membership__association_id=self.association.pk
+            )
+        else:
+            manager_secretariat_assignments = manager_secretariat_assignments.none()
+
+        association_ids = manager_secretariat_assignments.values_list(
+            "unit__association_id", flat=True
+        ).distinct()
+        targets = OrganizationalUnit.objects.filter(
+            association_id__in=association_ids,
+            association__is_active=True,
+            is_active=True,
+        ).exclude(code__iexact="secretariat")
+        self.fields["recipient_unit"].queryset = targets.select_related(
+            "association"
+        ).order_by("name")
+        self.has_initial_route_access = self.fields["recipient_unit"].queryset.exists()
+
+    def clean_registration_number(self):
+        # Registry numbers are generated by the registration service, never from user input.
+        return ""
+
+    def clean(self):
+        cleaned = super().clean()
+
+        # LETTER_CREATE_HISTORY_UI_V3_VALIDATION
+        has_previous = bool(cleaned.get("has_previous_correspondence"))
+        previous_direction = cleaned.get("previous_letter_direction")
+        previous_id = cleaned.get("previous_letter_id")
+        if has_previous:
+            if False:
+                self.add_error("previous_letter_direction", "دفتر نامه سابقه را انتخاب کنید.")
+            if not previous_id:
+                self.add_error("previous_letter_id", "یک نامه را از نتایج جستجو انتخاب کنید.")
+        else:
+            cleaned["previous_letter_direction"] = ""
+            cleaned["previous_letter_id"] = None
+        recipient_unit = cleaned.get("recipient_unit")
+        association = self.association
+        internal_note = (cleaned.get("internal_note") or "").strip()
+
+        if recipient_unit and association and recipient_unit.association_id != association.pk:
+            self.add_error(
+                "recipient_unit",
+                "واحد مقصد باید متعلق به سازمان محل انتساب شما باشد.",
+            )
+
+        if not recipient_unit and internal_note:
+            self.add_error(
+                "recipient_unit",
+                "برای ثبت توضیح ارجاع، ابتدا واحد مقصد را انتخاب کنید.",
+            )
+
+        cleaned["internal_note"] = internal_note
+        return cleaned
+
+
+class RegistrationForm(forms.Form):
+    registration_number = forms.CharField(required=False, widget=forms.HiddenInput())
+
+    has_previous_correspondence = forms.BooleanField(
+        label="این نامه سابقه مکاتباتی دارد؟",
+=== ACTIVE UNIT ===
+    if assignment is None:
+        raise ValidationError("کاربر به‌صورت فعال به این واحد منتسب نیست.")
+
+    return membership
+
+
+def _get_active_unit(unit_id):
+    unit = OrganizationalUnit.objects.select_for_update(
+        of = ("self", "association")
+    ).select_related("association", "parent").get(pk = unit_id)
+
+    if not unit.is_active or not unit.association.is_active:
+        raise ValidationError("واحد یا کانون مقصد غیرفعال است.")
+
+    ancestor = unit.parent
+    visited = {unit.pk}
+    while ancestor is not None:
+        if ancestor.pk in visited:
+            raise ValidationError("ساختار واحدهای سازمانی دارای چرخه است.")
+        visited.add(ancestor.pk)
+        if not ancestor.is_active:
+            raise ValidationError("یکی از واحدهای بالادستی غیرفعال است.")
+        ancestor = ancestor.parent
+
+    return unit
+
+
+def _get_locked_delivery(delivery_id):
+    return Delivery.objects.select_for_update(of=("self",)).select_related(
+        "letter",
+        "recipient_unit__association",
+        "recipient_user",
+        "parent_delivery__recipient_unit",
+        "parent_delivery__recipient_user",
+    ).get(pk=delivery_id)
+=== ROUTING ===
+        )
+
+    return registered_letter, intake_delivery, final_delivery
+
+
+@transaction.atomic
+def route_delivery_to_unit(
+    *,
+    delivery_id,
+    recipient_unit_id,
+    actor,
+    internal_note="",
+    ip_address=None,
+    user_agent="",
+):
+    """Forward a live delivery from its current unit context to another unit."""
+    parent = _get_locked_delivery(delivery_id)
+    _ensure_delivery_is_open(parent)
+    source_unit = _get_delivery_unit(parent)
+    _require_active_staff_assignment(user=actor, unit=source_unit)
+    _require_unit_manager_assignment(user=actor, unit=source_unit)
+
+    target_unit = _get_active_unit(recipient_unit_id)
+    if target_unit.association_id != parent.letter.association_id:
+        raise ValidationError("واحد مقصد متعلق به کانون نامه نیست.")
+    if target_unit.pk == source_unit.pk:
+        raise ValidationError("ارجاع نامه به همان واحد فعلی مجاز نیست.")
+
+    if parent.child_deliveries.filter(recipient_unit=target_unit).exists():
+        raise ValidationError("این نامه قبلاً از همین ارجاع به واحد مقصد ارسال شده است.")
+
+    child = Delivery(
+        letter=parent.letter,
+        parent_delivery=parent,
+        recipient_unit=target_unit,
+        assigned_by=actor,
+        status=Delivery.Status.PENDING,
+        internal_note=internal_note,
+    )
+    child.full_clean()
+    child.save()
+
+    if parent.status != Delivery.Status.FORWARDED:
+        parent.status = Delivery.Status.FORWARDED
+        parent.save(update_fields=("status",))
+
+    _record_event(
+        delivery=parent,
+        event_type=DeliveryEvent.Type.FORWARDED,
+        actor=actor,
+        description="ارجاع به واحد دیگر",
+        ip_address=ip_address,
+        user_agent=user_agent,
+        metadata={"target_unit_id": target_unit.pk, "child_delivery_id": child.pk},
+    )
+    _record_event(
+        delivery=child,
+        event_type=DeliveryEvent.Type.CREATED,
+        actor=actor,
+        description="ایجاد ارجاع برای واحد مقصد",
+        ip_address=ip_address,
+        user_agent=user_agent,
+        metadata={"source_unit_id": source_unit.pk},
+    )
+    return child
+
+
+@transaction.atomic
+def assign_delivery_to_employee(
+    *,
+    delivery_id,
+    recipient_user_id,
+    actor,
+    internal_note="",
+    ip_address=None,
+    user_agent="",
+):
+    """Create an individual child delivery from a unit inbox delivery."""
+    parent = _get_locked_delivery(delivery_id)
+    _ensure_delivery_is_open(parent)
+
+    if not parent.recipient_unit_id:
+        raise ValidationError("تخصیص مستقیم به کارمند باید از کارتابل یک واحد انجام شود.")
+
+    unit = _get_active_unit(parent.recipient_unit_id)
+    _require_active_staff_assignment(user=actor, unit=unit)
+    _require_unit_manager_assignment(user=actor, unit=unit)
+
+    from django.contrib.auth import get_user_model
+    User = get_user_model()
+    recipient = User.objects.select_for_update().get(pk=recipient_user_id)
+    _require_active_staff_assignment(user=recipient, unit=unit)
+
+    if parent.child_deliveries.filter(recipient_user=recipient).exists():
+        raise ValidationError("این نامه قبلاً از همین ارجاع به این کارمند تخصیص یافته است.")
+
+    child = Delivery(
+        letter=parent.letter,
+        parent_delivery=parent,
+        recipient_user=recipient,
+        assigned_by=actor,
+        status=Delivery.Status.PENDING,
+        internal_note=internal_note,
+    )
+    child.full_clean()
+    child.save()
+
+    if parent.status != Delivery.Status.FORWARDED:
+        parent.status = Delivery.Status.FORWARDED
+        parent.save(update_fields=("status",))

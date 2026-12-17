@@ -1,0 +1,255 @@
+name: hmdbareblagh
+
+services:
+  db:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env.production}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env.production}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - app_net
+
+  redis-cache:
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_CACHE_PASSWORD: ${REDIS_CACHE_PASSWORD:?Set REDIS_CACHE_PASSWORD in .env.production}
+    command:
+      - sh
+      - -c
+      - exec redis-server --appendonly yes --appendfsync everysec --requirepass "$${REDIS_CACHE_PASSWORD}" --maxmemory 512mb --maxmemory-policy noeviction
+    volumes:
+      - redis_cache_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$${REDIS_CACHE_PASSWORD}\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - app_net
+
+  # Shared security counters (OTP/login throttling) and Celery broker are isolated.
+  redis-broker:
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_BROKER_PASSWORD: ${REDIS_BROKER_PASSWORD:?Set REDIS_BROKER_PASSWORD in .env.production}
+    command:
+      - sh
+      - -c
+      - exec redis-server --appendonly yes --appendfsync everysec --requirepass "$${REDIS_BROKER_PASSWORD}" --maxmemory 512mb --maxmemory-policy noeviction
+    volumes:
+      - redis_broker_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$${REDIS_BROKER_PASSWORD}\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - app_net
+
+  geoipupdate:
+    image: ghcr.io/maxmind/geoipupdate:v8.0.0
+    restart: unless-stopped
+    environment:
+      GEOIPUPDATE_ACCOUNT_ID_FILE: /run/secrets/maxmind_account_id
+      GEOIPUPDATE_LICENSE_KEY_FILE: /run/secrets/maxmind_license_key
+      GEOIPUPDATE_EDITION_IDS: GeoLite2-Country
+      GEOIPUPDATE_FREQUENCY: "24"
+      GEOIPUPDATE_DB_DIR: /usr/share/GeoIP
+    secrets:
+      - maxmind_account_id
+      - maxmind_license_key
+    volumes:
+      - geoip_data:/usr/share/GeoIP
+    networks:
+      - geoip_net
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env.production
+    environment:
+      DJANGO_SETTINGS_MODULE: hmdbareblagh.production
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      PRIVATE_MEDIA_ROOT: /srv/private_media
+      NGINX_PROXY_CIDR: 172.30.250.10/32
+      WEBPUSH_VAPID_PRIVATE_KEY_PATH: /run/secrets/webpush_vapid_private_key
+      GUNICORN_FORWARDER_ALLOW_IPS: 172.30.250.10
+    command: ["gunicorn", "hmdbareblagh.wsgi:application", "--config", "deploy/gunicorn.conf.py"]
+    depends_on:
+      db:
+        condition: service_healthy
+      redis-cache:
+        condition: service_healthy
+      redis-broker:
+        condition: service_healthy
+    secrets:
+      - webpush_vapid_private_key
+    volumes:
+      - staticfiles:/app/staticfiles
+      - media_data:/app/media
+      - private_media:/srv/private_media
+    expose:
+      - "8000"
+    shm_size: 256m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; s=socket.create_connection(('127.0.0.1',8000),3); s.close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - app_net
+      - proxy_net
+
+  celery-worker:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env.production
+    environment:
+      DJANGO_SETTINGS_MODULE: hmdbareblagh.production
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      PRIVATE_MEDIA_ROOT: /srv/private_media
+      NGINX_PROXY_CIDR: 172.30.250.10/32
+      WEBPUSH_VAPID_PRIVATE_KEY_PATH: /run/secrets/webpush_vapid_private_key
+    command: ["celery", "-A", "hmdbareblagh.production_celery:app", "worker", "--loglevel=INFO", "--concurrency=2", "--prefetch-multiplier=1"]
+    depends_on:
+      db:
+        condition: service_healthy
+      redis-broker:
+        condition: service_healthy
+      redis-cache:
+        condition: service_healthy
+    secrets:
+      - webpush_vapid_private_key
+    volumes:
+      - private_media:/srv/private_media
+      - media_data:/app/media
+    shm_size: 128m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - app_net
+
+  celery-beat:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env.production
+    environment:
+      DJANGO_SETTINGS_MODULE: hmdbareblagh.production
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      NGINX_PROXY_CIDR: 172.30.250.10/32
+      WEBPUSH_VAPID_PRIVATE_KEY_PATH: /run/secrets/webpush_vapid_private_key
+    command: ["celery", "-A", "hmdbareblagh.production_celery:app", "beat", "--loglevel=INFO", "--schedule=/tmp/celerybeat-schedule"]
+    depends_on:
+      db:
+        condition: service_healthy
+      redis-broker:
+        condition: service_healthy
+    secrets:
+      - webpush_vapid_private_key
+    shm_size: 64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - app_net
+
+  nginx:
+    build:
+      context: ./deploy/nginx
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env.production}
+    depends_on:
+      web:
+        condition: service_healthy
+      geoipupdate:
+        condition: service_started
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - staticfiles:/app/staticfiles:ro
+      - geoip_data:/usr/share/GeoIP:ro
+      - letsencrypt_data:/etc/letsencrypt:ro
+      - certbot_webroot:/var/www/certbot:ro
+    networks:
+      proxy_net:
+        ipv4_address: 172.30.250.10
+
+  certbot:
+    image: certbot/certbot:v5.11.0
+    profiles:
+      - tls-tools
+    entrypoint: ["certbot"]
+    volumes:
+      - letsencrypt_data:/etc/letsencrypt
+      - certbot_webroot:/var/www/certbot
+
+volumes:
+  postgres_data:
+  redis_cache_data:
+  redis_broker_data:
+  geoip_data:
+  staticfiles:
+  media_data:
+  private_media:
+  letsencrypt_data:
+  certbot_webroot:
+
+networks:
+  # Data/worker network has outbound access for SMS/Push providers.
+  # The Nginx edge is isolated from PostgreSQL and Redis.
+  app_net:
+    driver: bridge
+  # GeoIP updater needs outbound HTTPS only; it is isolated from DB and Redis.
+  geoip_net:
+    driver: bridge
+  # Only Nginx and the Django web container share the proxy network.
+  proxy_net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.250.0/24
+
+secrets:
+  webpush_vapid_private_key:
+    file: ./deploy/secrets/webpush_vapid_private.pem
+  maxmind_account_id:
+    file: ./deploy/secrets/maxmind_account_id.txt
+  maxmind_license_key:
+    file: ./deploy/secrets/maxmind_license_key.txt

@@ -1,0 +1,293 @@
+/* HMB DESIGN SYSTEM V1 — shared accessibility and responsive behavior. */
+:where(body.secretariat-app, body.staff-management-app, body.auth-shell,
+       body.auth-standalone, body.lawyer-body) {
+    font-family: var(--hmb-font-family);
+    font-size: 14px;
+    font-weight: 400;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    min-width: 320px;
+    overflow-x: clip;
+    --bs-primary: var(--hmb-navy-2);
+    --bs-primary-rgb: 29, 59, 96;
+    --bs-link-color: var(--hmb-navy-2);
+    --bs-link-hover-color: var(--hmb-navy);
+    --app-border: var(--hmb-line);
+    --app-surface: var(--hmb-surface);
+    --app-text: var(--hmb-ink);
+    --app-muted: var(--hmb-muted);
+    --border-color: var(--hmb-line);
+    --surface: var(--hmb-surface);
+    --surface-muted: var(--hmb-surface-soft);
+    --text-primary: var(--hmb-ink);
+    --text-secondary: var(--hmb-muted);
+    --text-muted: var(--hmb-muted);
+    --primary: var(--hmb-navy-2);
+}
+
+:where(body.secretariat-app, body.staff-management-app, body.auth-shell,
+       body.auth-standalone, body.lawyer-body) :where(*, *::before, *::after) {
+    box-sizing: border-box;
+}
+
+:where(body.secretariat-app, body.staff-management-app, body.auth-shell,
+       body.auth-standalone, body.lawyer-body) :where(main, section, article, aside,
+       .app-main, .page-shell, .content-wrap, .portal-shell, .lawyer-content) {
+    min-width: 0;
+}
+
+:where(body.secretariat-app, body.staff-management-app, body.auth-shell,
+       body.auth-standalone, body.lawyer-body) :where(button, input, select, textarea) {
+    font-family: inherit;
+}
+
+:where(body.secretariat-app, body.staff-management-app, body.auth-shell,
+       body.auth-standalone, body.lawyer-body) :where(input:not([type="checkbox"]):not([type="radio"]),
+       select, textarea, .form-control, .form-select) {
+    max-width: 100%;
+}
+
+:where(body.secretariat-app, body.staff-management-app, body.auth-shell,
+       body.auth-standalone, body.lawyer-body) :where(button, input[type="submit"],
+       input[type="button"], .btn, .theme-toggle, .mobile-menu-toggle,
+       .sidebar-link, .sidebar-logout, .user-type-link, .btn-auth,
+       .lawyer-icon-button, .member-notification-trigger, .secretariat-notification-trigger,
+       .inbox-create-btn, .inbox-tab, .lawyer-filter-submit,
+       .lawyer-download-button, .lawyer-search-field, .lawyer-filter-form select,
+       .pwa-controls button, .page-link) {
+    min-height: 44px;
+}
+
+:where(body.secretariat-app, body.staff-management-app, body.auth-shell,
+       body.auth-standalone, body.lawyer-body) :where(button, a, input, select, textarea):focus-visible {
+    outline: 3px solid rgba(209, 174, 97, .58);
+    outline-offset: 2px;
+}
+
+:where(body.secretariat-app, body.staff-management-app, body.auth-shell,
+       body.auth-standalone, body.lawyer-body) :where(input:not([type="checkbox"]):not([type="radio"]),
+       select, textarea, .form-control, .form-select):focus {
+    border-color: var(--hmb-gold);
+    box-shadow: var(--hmb-focus-ring);
+}
+
+/* The project uses only the three shipped Vazirmatn weights: 400, 500 and 600. */
+:where(body.secretariat-app, body.staff-management-app, body.auth-shell,
+       body.auth-standalone, body.lawyer-body) :where(h1, h2, h3, h4, h5, h6,
+       strong, b, .fw-bold, .font-weight-bold, .btn, .badge, .page-title,
+       .section-title, .stat-value, .sidebar-link.active, .lawyer-page-heading h1,
+       .lawyer-toolbar-copy h2, .lawyer-stat strong, .inbox-hero h1) {
+    font-weight: 600;
+}
+
+/* Legibility floor for metadata and compact labels. */
+:where(body.secretariat-app, body.staff-management-app, body.auth-shell,
+       body.auth-standalone, body.lawyer-body) :where(small, .small, .form-text,
+       .required-hint, .field-error, .stat-caption, .type-chip, .status-pill,
+       .record-count, .date-cell, .reference-number, .section-kicker, .eyebrow,
+       .text-link, .heading-meta, .detail-item dt, .attachment-copy small,
+       .next-step-copy span, .event-meta, .event-description, .pagination-summary,
+       .footer-inner, .topbar-overline, .topbar-breadcrumb, .topbar-status,
+       .sidebar-section-label, .sidebar-security-note, .sidebar-account-copy,
+       .theme-toggle, .lawyer-eyebrow, .lawyer-toolbar-copy > span,
+       .lawyer-stat-label, .lawyer-stat small, .lawyer-notice-date,
+       .lawyer-notice-details, .lawyer-unread-label, .lawyer-read-label,
+       .lawyer-status, .lawyer-open-notice, .lawyer-pagination,
+       .lawyer-empty-state p, .lawyer-file-copy small, .lawyer-metadata-grid dt,
+       .lawyer-detail-card-heading p, .lawyer-notification-count,
+       .member-notification-badge, .secretariat-notification-badge,
+       .portal-kicker, .portal-table th,
+       .inbox-eyebrow, .inbox-hero p, .inbox-hero-meta, .inbox-filter-label,
+       .inbox-tab, .inbox-empty-state, .inbox-pagination, .inbox-entry-meta,
+       .inbox-entry-date, .inbox-status, .hint) {
+    font-size: max(12px, .78rem);
+}
+
+html[data-theme="dark"] body.secretariat-app,
+html[data-theme="dark"] body.lawyer-body {
+    --bs-primary: var(--hmb-primary);
+    --bs-primary-rgb: 216, 229, 243;
+    --bs-link-color: var(--hmb-primary);
+    --bs-link-hover-color: var(--hmb-gold-text);
+}
+
+body.secretariat-app .staff-inbox :where(small, .inbox-eyebrow, .inbox-hero-meta,
+    .inbox-panel-heading p, .inbox-filter-form label, .inbox-results-heading p,
+    .inbox-filter-reset, .inbox-entry-date, .inbox-registration, .inbox-direction,
+    .inbox-confidential, .inbox-status, .inbox-pagination, .inbox-empty-state p,
+    .inbox-date-field label, [class*="meta"], [class*="date"], [class*="status"],
+    [class*="label"], [class*="hint"], [class*="count"], [class*="caption"],
+    [class*="eyebrow"]) { font-size: max(12px, .78rem); }
+body.secretariat-app :where(.secretariat-notification-dropdown-copy span,
+    .secretariat-notification-dropdown-copy small, .secretariat-notification-dropdown-empty,
+    .secretariat-notification-dropdown-head a, .secretariat-notification-dropdown-foot a,
+    .secretariat-notifications-summary) { font-size: max(12px, .78rem); }
+body.secretariat-app .pwa-controls small { font-size: max(12px, .78rem); }
+body.member-portal-app :where(.lawyer-inbox-page, .lawyer-detail-page,
+    .member-notifications-page, .member-notification-dropdown) :where(small,
+    [class*="meta"], [class*="date"], [class*="status"], [class*="label"],
+    [class*="hint"], [class*="count"], [class*="caption"], [class*="eyebrow"]) {
+    font-size: max(12px, .78rem);
+}
+body.member-portal-app :where(.member-notification-dropdown-copy span,
+    .member-notification-dropdown-copy small, .member-notification-dropdown-head a,
+    .member-notification-dropdown-foot a, .member-notifications-pagination) {
+    font-size: max(12px, .78rem);
+}
+body.secretariat-app :where(.secretariat-notification-trigger, .member-notification-trigger,
+    .member-notifications-mark-all, .pwa-controls-toggle) { min-width: 44px; min-height: 44px; }
+body.member-portal-app .member-notification-trigger { width: 44px; height: 44px; }
+body.secretariat-app .secretariat-notification-trigger { width: 44px; height: 44px; }
+body.secretariat-app .pwa-controls .pwa-controls-toggle { width: 44px; height: 44px; }
+body.secretariat-app .sjd-trigger { min-width: 44px; min-height: 44px; }
+body.member-portal-app .member-notification-badge,
+body.secretariat-app .secretariat-notification-badge,
+body.lawyer-body .lawyer-notification-count {
+    min-width: 20px;
+    width: auto;
+    height: 20px;
+    padding-inline: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    line-height: 1;
+}
+#hmb-inapp-toast-root .hmb-inapp-toast__close { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+#hmb-inapp-toast-root .hmb-inapp-toast { grid-template-columns: 38px minmax(0, 1fr) 44px; }
+#hmb-inapp-toast-root .hmb-inapp-toast__eyebrow { font-size: max(12px, .78rem); }
+
+/* Keep gold as an accent; text on light surfaces uses a darker accessible gold. */
+body.secretariat-app .eyebrow,
+body.secretariat-app .section-kicker,
+body.secretariat-app .section-icon,
+body.auth-shell .auth-hint i,
+body.auth-shell .auth-developer-credit svg,
+body.auth-shell .auth-developer-credit strong {
+    color: var(--hmb-gold-text);
+}
+
+/* Active navigation uses a restrained gold marker, never white text on gold. */
+body.secretariat-app .sidebar-link.active {
+    color: #fff;
+    border-color: rgba(209, 174, 97, .30);
+    border-inline-start: 3px solid var(--hmb-gold);
+    background: rgba(209, 174, 97, .13);
+    box-shadow: none;
+}
+body.secretariat-app .sidebar-link.active .sidebar-link-icon { color: var(--hmb-gold); }
+body.secretariat-app .app-topbar { backdrop-filter: none; -webkit-backdrop-filter: none; }
+body.secretariat-app .header-accent { background: var(--hmb-gold); opacity: .9; }
+
+/* Employee-management and sign-in shells share the same brand colors. */
+body.staff-management-app .topbar { color: #fff; background: var(--hmb-navy); }
+body.staff-management-app .btn-primary {
+    --bs-btn-bg: var(--hmb-navy-2);
+    --bs-btn-border-color: var(--hmb-navy-2);
+    --bs-btn-hover-bg: var(--hmb-navy);
+    --bs-btn-hover-border-color: var(--hmb-navy);
+}
+:where(body.secretariat-app, body.staff-management-app, body.auth-shell, body.lawyer-body) .btn-outline-primary {
+    --bs-btn-color: var(--hmb-navy-2);
+    --bs-btn-border-color: var(--hmb-navy-2);
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: var(--hmb-navy-2);
+    --bs-btn-hover-border-color: var(--hmb-navy-2);
+}
+:where(body.secretariat-app, body.staff-management-app, body.auth-shell, body.lawyer-body) :where(.text-primary, .link-primary) {
+    color: var(--hmb-primary) !important;
+}
+body.member-portal-app :where(.lawyer-inbox-page, .lawyer-detail-page) .lawyer-eyebrow { color: var(--hmb-gold-text); }
+body.staff-management-app .form-control:focus,
+body.staff-management-app .form-select:focus { border-color: var(--hmb-gold); box-shadow: var(--hmb-focus-ring); }
+body.staff-management-app .nav-link:focus-visible { outline-offset: 2px; }
+body.auth-shell .btn-auth { background: var(--hmb-navy-2); box-shadow: 0 6px 16px rgba(16, 36, 63, .16); }
+body.auth-shell .btn-auth:hover { background: var(--hmb-navy); box-shadow: 0 8px 20px rgba(16, 36, 63, .2); }
+body.auth-shell .user-type-link.active { color: var(--hmb-navy); box-shadow: inset 0 -3px var(--hmb-gold), 0 2px 9px rgba(16, 36, 63, .06); }
+body.auth-shell .auth-link, body.auth-shell .resend-button { color: var(--hmb-navy-2); }
+body.auth-shell .auth-link:hover { color: var(--hmb-navy); }
+body.auth-shell .hero-overlay { background: rgba(16, 36, 63, .76); }
+body.auth-shell .hero-badge { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(16, 36, 63, .58); }
+body.member-portal-app .lawyer-inbox-page :where(.lawyer-search-field input, .lawyer-filter-form select) { font-size: 14px; }
+
+/* Standalone staff password-reset screens follow the same login identity. */
+body.auth-standalone { display: grid; place-items: center; padding: 24px; background: var(--hmb-canvas); color: var(--hmb-ink); }
+body.auth-standalone .panel { border-color: var(--hmb-line); box-shadow: var(--hmb-shadow-soft); }
+body.auth-standalone .mark { color: var(--hmb-navy); background: var(--hmb-gold-soft); }
+body.auth-standalone :where(a, button) { color: #fff; background: var(--hmb-navy-2); font-weight: 600; }
+body.auth-standalone .back { color: var(--hmb-navy-2); background: transparent; }
+body.auth-standalone input:focus { border-color: var(--hmb-gold); box-shadow: var(--hmb-focus-ring); }
+body.auth-standalone .hint { color: var(--hmb-muted); }
+
+/* Keep the two dashboard primary actions adjacent as one action group. */
+body.secretariat-app .dashboard-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 1rem;
+}
+body.secretariat-app .dashboard-heading-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: .65rem;
+}
+body.secretariat-app .dashboard-heading-actions .btn { margin: 0; }
+
+/* Mobile dashboard: two compact statistic cards per row and contained gutters. */
+body.secretariat-app .page-shell > .row { width: 100%; max-width: 100%; margin-inline: 0; }
+body.secretariat-app .table-responsive { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+@media (max-width: 575.98px) {
+    body.secretariat-app .dashboard-heading { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+    body.secretariat-app .dashboard-heading-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+    body.secretariat-app .dashboard-heading-actions .btn { width: 100%; min-width: 0; padding-inline: .5rem; white-space: normal; }
+    body.secretariat-app .page-shell > .row.stats-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        --bs-gutter-x: .75rem;
+        --bs-gutter-y: .75rem;
+        margin-inline: 0;
+    }
+    body.secretariat-app .page-shell > .row.stats-grid > [class*="col-"] {
+        width: auto;
+        max-width: 100%;
+        padding-inline: calc(var(--bs-gutter-x) * .5);
+    }
+    body.secretariat-app .page-shell > .row.stats-grid .stat-card { min-height: 126px; }
+    body.secretariat-app .page-shell > .row.stats-grid .stat-card .card-body { padding: .8rem; }
+    body.secretariat-app .dashboard-columns .table-responsive table { min-width: 640px; }
+    body.secretariat-app .page-shell > .row:not(.stats-grid) { --bs-gutter-x: 1rem; }
+    body.secretariat-app .app-main { padding-bottom: env(safe-area-inset-bottom); }
+    body.staff-management-app .content-wrap { width: 100%; padding-inline: 12px; }
+    body.staff-management-app .container { max-width: 100%; }
+    body.auth-shell :where(.form-control, input, select, textarea) { font-size: 16px; }
+}
+
+@media (max-width: 767.98px) {
+    body.secretariat-app .theme-toggle,
+    body.secretariat-app .mobile-menu-toggle { min-width: 44px; min-height: 44px; }
+    body.secretariat-app .page-shell,
+    body.secretariat-app .app-main,
+    body.secretariat-app .app-layout { min-width: 0; max-width: 100%; }
+    body.member-portal-app .lawyer-inbox-page .lawyer-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    body.member-portal-app .lawyer-inbox-page .lawyer-stat:last-child { grid-column: 1 / -1; }
+    body.member-portal-app :where(.lawyer-search-field, .lawyer-filter-form input,
+        .lawyer-filter-form select, .lawyer-filter-form .form-control) { min-height: 44px; }
+    body.member-portal-app .lawyer-inbox-page :where(.lawyer-search-field input, .lawyer-filter-form select) { font-size: 16px; }
+    body.staff-management-app :where(.form-control, .form-select, input, select, textarea) { font-size: 16px; }
+    body.auth-standalone :where(input, select, textarea) { font-size: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :where(body.secretariat-app, body.staff-management-app, body.auth-shell,
+           body.auth-standalone, body.lawyer-body) *,
+    :where(body.secretariat-app, body.staff-management-app, body.auth-shell,
+           body.auth-standalone, body.lawyer-body) *::before,
+    :where(body.secretariat-app, body.staff-management-app, body.auth-shell,
+           body.auth-standalone, body.lawyer-body) *::after {
+        scroll-behavior: auto !important;
+        transition-duration: .01ms !important;
+        animation-duration: .01ms !important;
+    }
+}

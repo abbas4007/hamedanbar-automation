@@ -1,0 +1,86 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+# Virtual environments
+.venv/
+venv/
+env/
+# IDE
+.idea/
+.vscode/
+*.iml
+# Django and databases
+*.log
+logs/
+staticfiles/
+media/
+private_media/
+private_quarantine/
+uploads/
+db.sqlite3
+*.sqlite3
+*.db
+*.backup*
+*.bak
+*.old
+*.tmp
+*.swp
+local_settings.py
+# Secrets
+.env
+.env.*
+!.env.example
+secrets.py
+credentials.py
+# Local data and generated files
+backups/
+data/
+letters/
+reports/
+*.xlsx
+*.xls
+*.csv
+*.zip
+test-report-*.txt
+lawyer_portal_context_inventory.txt
+staff_panel_review.txt
+/nav_snippet.html
+/online_request_list.html
+# Temporary patch directories
+/association_leadership_admin_fix/
+/auditlog_frontend_patch_sources/
+/auditlog_persian_ui_sources/
+/lawyer_portal_controls_fix/
+/online_request_attachment_tag_fix/
+/online_request_font_local_fix/
+/online_request_font_local_fix_v2/
+/online_request_letter_redesign/
+/patch_files/
+/photo_window_jalali_fix/
+/signature_and_attachment_fix/
+/signature_canvas_size_fix/
+/signature_canvas_size_fix_v2/
+/workflow_action_redirect_fix/
+/workflow_comment_test_hotfix/
+/workflow_reverse_relation_fix/
+/workflow_runtime_urls_fix/
+/workflow_staff_access_fix/
+/workflow_task_access_fix/
+/workflow_task_template_fix/
+# Operating system
+Thumbs.db
+.DS_Store
+# Celery
+celerybeat-schedule*
+celerybeat.pid
+
+*.before_*
+*.orig
+*.patch
+*.diff
+/apps/members/templates/members/online_request_letter_redesign_preview.png

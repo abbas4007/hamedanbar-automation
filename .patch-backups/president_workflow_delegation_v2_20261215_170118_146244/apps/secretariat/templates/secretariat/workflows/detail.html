@@ -1,0 +1,98 @@
+{% extends "accounts/staff_management_base.html" %}
+{% block title %}مدیریت نسخه‌های گردش کار | سامانه ابلاغ کانون{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+    <div>
+        <a class="text-decoration-none" href="{% url 'secretariat:workflow_list' %}">← فهرست گردش کارها</a>
+        <h1 class="h4 fw-bold mt-3 mb-1">{{ definition.name }}</h1>
+        <p class="text-muted mb-0">{{ definition.association.name }} · {{ definition.get_direction_display }}</p>
+    </div>
+    <form method="post" action="{% url 'secretariat:workflow_toggle' definition.pk %}">
+        {% csrf_token %}
+        {% if definition.is_enabled %}
+            <button class="btn btn-outline-danger" type="submit">غیرفعال‌کردن گردش کار</button>
+        {% else %}
+            <button class="btn btn-outline-success" type="submit">فعال‌کردن گردش کار</button>
+        {% endif %}
+    </form>
+</div>
+<div class="surface p-3 p-lg-4 mb-4">
+    <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
+        <h2 class="h6 fw-bold mb-0">وضعیت جاری</h2>
+        {% if active_version %}<span class="status-chip status-active">نسخه فعال: {{ active_version.version_number }}</span>
+        {% else %}<span class="status-chip status-inactive">نسخه منتشرشده ندارد</span>{% endif %}
+    </div>
+    {% if active_version %}
+        <div class="text-muted small mb-2">منتشرشده در {{ active_version.activated_at|date:"Y/m/d H:i" }} توسط {{ active_version.activated_by.get_full_name|default:active_version.activated_by.username }}</div>
+        {% if active_version.change_note %}<p class="mb-3">{{ active_version.change_note }}</p>{% endif %}
+        <form method="post" action="{% url 'secretariat:workflow_version_clone' definition.pk active_version.pk %}" class="row g-2 align-items-end">
+            {% csrf_token %}
+            <div class="col-md-8"><label class="form-label" for="change-note">شرح تغییر نسخه بعدی</label><input id="change-note" class="form-control" name="change_note" maxlength="300" placeholder="مثلاً تغییر مسئول مرحله بررسی"></div>
+            <div class="col-md-4"><button class="btn btn-primary w-100" type="submit">ساخت نسخه جدید از نسخه فعال</button></div>
+        </form>
+    {% else %}
+        <p class="text-muted mb-0">پس از تکمیل مراحل نسخه پیش‌نویس، آن را منتشر کنید.</p>
+    {% endif %}
+</div>
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="h6 fw-bold mb-0">تاریخچه نسخه‌ها</h2>
+</div>
+{% for version in versions %}
+    <div class="surface p-3 p-lg-4 mb-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <div class="fw-bold">نسخه {{ version.version_number }}</div>
+                <div class="small text-muted">ایجاد: {{ version.created_at|date:"Y/m/d H:i" }} · {{ version.created_by.get_full_name|default:version.created_by.username }}</div>
+            </div>
+            {% if version.status == "active" %}<span class="status-chip status-active">فعال</span>
+            {% elif version.status == "draft" %}<span class="status-chip" style="background:#fff6df;color:#946200">پیش‌نویس</span>
+            {% else %}<span class="status-chip" style="background:#edf0f4;color:#596579">منسوخ‌شده</span>{% endif %}
+        </div>
+        {% if version.change_note %}<p class="text-muted small">{{ version.change_note }}</p>{% endif %}
+        {% if version.stages.all %}
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-3">
+                    <thead><tr><th>ترتیب</th><th>مرحله</th><th>مسئول</th><th>اقدام‌های مجاز</th></tr></thead>
+                    <tbody>
+                    {% for stage in version.stages.all %}
+                        <tr>
+                            <td>{{ stage.position }}</td>
+                            <td>{{ stage.name }}</td>
+                            <td>{{ stage.get_assignee_role_display }}{% if stage.target_unit %} · {{ stage.target_unit.name }}{% endif %}</td>
+                            <td>
+                                {% for action in stage.allowed_actions %}
+                                    {% if action == "approve" %}<span class="role-chip">تأیید</span>
+                                    {% elif action == "reject" %}<span class="role-chip">رد</span>
+                                    {% elif action == "refer" %}<span class="role-chip">ارجاع</span>
+                                    {% elif action == "return" %}<span class="role-chip">بازگشت</span>{% endif %}
+                                {% endfor %}
+                            </td>
+                        </tr>
+                    {% empty %}<tr><td colspan="4" class="text-muted">مرحله‌ای ثبت نشده است.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}<p class="text-muted small">این نسخه هنوز مرحله‌ای ندارد.</p>{% endif %}
+        <div class="d-flex flex-wrap gap-2">
+            {% if version.status == "draft" %}
+                <a class="btn btn-sm btn-outline-primary" href="{% url 'secretariat:workflow_version_edit' definition.pk version.pk %}">ویرایش مراحل</a>
+                <form method="post" action="{% url 'secretariat:workflow_version_publish' definition.pk version.pk %}">
+                    {% csrf_token %}<button class="btn btn-sm btn-primary" type="submit">اعتبارسنجی و انتشار نسخه</button>
+                </form>
+            {% endif %}
+        </div>
+    </div>
+{% empty %}
+    <div class="surface p-4 text-muted">نسخه‌ای برای این گردش کار ایجاد نشده است.</div>
+{% endfor %}
+{% if page_obj and page_obj.paginator.num_pages > 1 %}
+<nav class="mt-3" aria-label="صفحه‌بندی تاریخچه نسخه‌ها">
+    <ul class="pagination justify-content-center flex-wrap">
+        {% if page_obj.has_previous %}<li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}">قبلی</a></li>{% endif %}
+        <li class="page-item disabled"><span class="page-link">صفحه {{ page_obj.number }} از {{ page_obj.paginator.num_pages }} · {{ page_obj.paginator.count }} نسخه</span></li>
+        {% if page_obj.has_next %}<li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}">بعدی</a></li>{% endif %}
+    </ul>
+</nav>
+{% endif %}
+<div class="alert alert-info mt-3 mb-0">نسخه فعال در زمان ثبت نامه به همان نامه متصل می‌شود. نسخه‌های قدیمی حذف یا بازنویسی نمی‌شوند؛ برای تغییر، نسخه جدید بسازید.</div>
+{% endblock %}

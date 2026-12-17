@@ -1,0 +1,175 @@
+{# HMB_ORG_MEMBER_APPOINTMENT_SEARCH_V1 template integration #}
+{% extends "accounts/staff_management_base.html" %}
+{% block title %}{{ page_title }} | مدیریت سازمانی{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+    <div><h1 class="h3 fw-bold mb-2">{{ page_title }}</h1>{% if help_text %}<p class="text-secondary mb-0">{{ help_text }}</p>{% endif %}</div>
+    <a class="btn btn-outline-secondary" href="{{ back_url }}">بازگشت</a>
+</div>
+<div class="surface p-3 p-md-4">
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+<!-- HMB_POSITION_MEMBER_TYPES_LAYOUT_V3 -->
+        <style>
+            .position-member-type-field {
+                min-width: 0;
+                margin: 0;
+                padding: 1rem;
+                border: 1px solid #dee2e6;
+                border-radius: .75rem;
+                background: #fff;
+            }
+            .position-member-type-field > legend {
+                float: none;
+                width: auto;
+                margin: 0;
+                padding: 0 .45rem;
+                font-size: 1rem;
+                font-weight: 600;
+            }
+            .position-member-type-options {
+                display: flex !important;
+                flex-direction: row !important;
+                flex-wrap: wrap !important;
+                align-items: center !important;
+                gap: .75rem !important;
+                width: 100%;
+                margin-top: .35rem;
+            }
+            .position-member-type-option {
+                display: inline-flex !important;
+                flex: 0 0 auto;
+                align-items: center !important;
+                justify-content: flex-start;
+                gap: .55rem;
+                position: static !important;
+                margin: 0 !important;
+                padding: .55rem .9rem;
+                border: 1px solid #d5dee8;
+                border-radius: .6rem;
+                background: #f8fafc;
+                cursor: pointer;
+                font-weight: 400;
+                line-height: 1.6;
+                white-space: nowrap;
+            }
+            .position-member-type-option input[type="checkbox"] {
+                display: inline-block !important;
+                position: static !important;
+                flex: 0 0 1rem;
+                width: 1rem !important;
+                height: 1rem !important;
+                margin: 0 !important;
+                padding: 0;
+                float: none !important;
+                transform: none !important;
+                accent-color: #174a6e;
+            }
+            .position-member-type-option span {
+                display: inline-block;
+                line-height: 1.6;
+            }
+        </style>
+        <div class="row g-3">
+            {% for field in form %}
+            {% if field.name != "member_association_memberships" %}
+                {% if field.name == "eligible_member_types" %}
+                    <div class="col-12">
+                        <fieldset class="position-member-type-field">
+                            <legend>{{ field.label }}</legend>
+                            <div class="position-member-type-options">
+                                {% for choice in field %}
+                                    <label class="position-member-type-option" for="{{ choice.id_for_label }}">
+                                        {{ choice.tag }}
+                                        <span>{{ choice.choice_label }}</span>
+                                    </label>
+                                {% endfor %}
+                            </div>
+                            {% if field.help_text %}<div class="form-text mt-2">{{ field.help_text }}</div>{% endif %}
+                            {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                        </fieldset>
+                    </div>
+                {% elif field.field.widget.input_type == 'checkbox' %}
+                    <div class="col-12 col-md-6">
+                        <div class="form-check mt-2">{% if field.name == "member_association_membership" and form.member_search_enabled %}
+                        <!-- HMB_ORG_MEMBER_APPOINTMENT_MULTISELECT_V5 -->
+                        <div class="position-relative" data-member-search data-search-url="{{ form.member_search_url }}">
+                            <input type="search" class="form-control" data-member-search-query
+                                   placeholder="جست‌وجو با شماره پروانه، نام، نام خانوادگی، کد ملی یا موبایل"
+                                   autocomplete="off" aria-autocomplete="list" aria-expanded="false">
+                            {{ field }}
+                            <div data-member-search-multiple-values data-field-name="{{ form.member_association_memberships.html_name }}">
+                                {{ form.member_association_memberships }}
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 mt-2" data-member-search-selected aria-live="polite">
+                                {% for item in form.member_search_selected_members %}
+                                <span class="badge rounded-pill text-bg-light border d-inline-flex align-items-center gap-2 p-2"
+                                      data-member-search-chip data-member-id="{{ item.id }}" data-member-type="{{ item.member_type }}">
+                                    <span data-member-search-chip-label>{{ item.display }}</span>
+                                    <button type="button" class="btn-close" aria-label="حذف انتخاب" data-member-search-remove="{{ item.id }}"></button>
+                                </span>
+                                {% endfor %}
+                            </div>
+                            <div class="list-group position-absolute w-100 shadow-sm" data-member-search-results
+                                 role="listbox" hidden style="z-index: 1050; max-height: 18rem; overflow-y: auto;"></div>
+                            <div class="d-flex align-items-center justify-content-between gap-2 mt-2">
+                                <small class="text-secondary" data-member-search-status>حداقل دو نویسه وارد کنید؛ می‌توانید چند عضو انتخاب کنید.</small>
+                                <button type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0" data-member-search-clear>پاک کردن همه</button>
+                            </div>
+                            {% for error in form.member_association_memberships.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                        </div>
+                    {% else %}
+                        {{ field }}
+                    {% endif %}<label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label></div>
+                        {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+                        {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                    </div>
+                {% else %}
+                    <div class="col-12 {% if field.field.widget.attrs.rows %}col-md-12{% else %}col-md-6{% endif %}">
+                        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %}<span class="text-danger"> *</span>{% endif %}</label>
+                        {% if field.name == "member_association_membership" and form.member_search_enabled %}
+                        <!-- HMB_ORG_MEMBER_APPOINTMENT_MULTISELECT_V5 -->
+                        <div class="position-relative" data-member-search data-search-url="{{ form.member_search_url }}">
+                            <input type="search" class="form-control" data-member-search-query
+                                   placeholder="جست‌وجو با شماره پروانه، نام، نام خانوادگی، کد ملی یا موبایل"
+                                   autocomplete="off" aria-autocomplete="list" aria-expanded="false">
+                            {{ field }}
+                            <div data-member-search-multiple-values data-field-name="{{ form.member_association_memberships.html_name }}">
+                                {{ form.member_association_memberships }}
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 mt-2" data-member-search-selected aria-live="polite">
+                                {% for item in form.member_search_selected_members %}
+                                <span class="badge rounded-pill text-bg-light border d-inline-flex align-items-center gap-2 p-2"
+                                      data-member-search-chip data-member-id="{{ item.id }}" data-member-type="{{ item.member_type }}">
+                                    <span data-member-search-chip-label>{{ item.display }}</span>
+                                    <button type="button" class="btn-close" aria-label="حذف انتخاب" data-member-search-remove="{{ item.id }}"></button>
+                                </span>
+                                {% endfor %}
+                            </div>
+                            <div class="list-group position-absolute w-100 shadow-sm" data-member-search-results
+                                 role="listbox" hidden style="z-index: 1050; max-height: 18rem; overflow-y: auto;"></div>
+                            <div class="d-flex align-items-center justify-content-between gap-2 mt-2">
+                                <small class="text-secondary" data-member-search-status>حداقل دو نویسه وارد کنید؛ می‌توانید چند عضو انتخاب کنید.</small>
+                                <button type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0" data-member-search-clear>پاک کردن همه</button>
+                            </div>
+                            {% for error in form.member_association_memberships.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                        </div>
+                    {% else %}
+                        {{ field }}
+                    {% endif %}
+                        {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+                        {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                    </div>
+                {% endif %}
+                        {% endif %}
+{% endfor %}
+        </div>
+                <div class="d-flex flex-wrap gap-2 mt-4">
+            <button type="submit" class="btn btn-primary px-4">{{ submit_label }}</button>
+            <a href="{{ back_url }}" class="btn btn-light">انصراف</a>
+        </div>
+            {{ form.media }}
+    </form>
+</div>
+{% endblock %}

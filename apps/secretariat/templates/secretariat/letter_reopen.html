@@ -1,0 +1,6 @@
+{% extends "secretariat/base.html" %}
+{% block title %}بازگشایی نامه بایگانی‌شده{% endblock %}
+{% block content %}
+<section class="page-heading"><div><div class="eyebrow"><span class="eyebrow-dot"></span> بازگشایی کنترل‌شده</div><h1 class="page-title">بازگشایی نامه بایگانی‌شده</h1><p class="page-subtitle">رکورد اصلی و تاریخچه قبلی حفظ می‌شوند و یک ارجاع جدید به همان نامه اضافه خواهد شد.</p></div><a class="btn btn-outline-secondary" href="{% url 'secretariat:letter_detail' letter.pk %}">بازگشت به نامه</a></section>
+<section class="card app-card"><div class="card-body p-4"><h2 class="h5">{{ letter.registration_number }} ـ {{ letter.subject }}</h2><p class="text-muted">{{ letter.get_direction_display }} · {{ letter.get_status_display }}</p><form method="post">{% csrf_token %}{% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}<label class="form-label" for="id_reason">{{ form.reason.label }}</label>{{ form.reason }}{% for e in form.reason.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}<div class="d-flex gap-2 mt-3"><button class="btn btn-warning">تأیید بازگشایی و ارجاع مجدد</button><a class="btn btn-outline-secondary" href="{% url 'secretariat:letter_detail' letter.pk %}">انصراف</a></div></form></div></section>
+{% endblock %}

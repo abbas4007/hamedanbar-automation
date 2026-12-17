@@ -1,0 +1,16 @@
+.pwa-controls{position:fixed;z-index:1040;inset-inline-start:1rem;bottom:1rem;display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;max-width:min(94vw,560px);padding:.55rem .65rem;background:rgba(9,29,53,.97);color:#fff;border:1px solid rgba(198,157,76,.45);border-radius:1rem;box-shadow:0 10px 32px rgba(0,0,0,.2);font-family:inherit;transition:padding .18s ease,background .18s ease,box-shadow .18s ease}
+.pwa-controls[hidden],[data-pwa-controls][hidden]{display:none!important}
+.pwa-controls button{border:1px solid rgba(255,255,255,.38);border-radius:.7rem;padding:.45rem .7rem;background:#fff;color:#10253f;font:inherit;font-size:.78rem;font-weight:600;cursor:pointer}
+.pwa-controls button:disabled{opacity:.55;cursor:wait}
+.pwa-controls button[data-pwa-disable]{background:transparent;color:#fff;border-color:rgba(255,255,255,.38)}
+.pwa-controls small{font-size:.72rem;max-width:230px;line-height:1.6;color:#f5f0e5}
+.pwa-controls .pwa-controls-toggle{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;padding:0;border:1px solid rgba(213,174,94,.65);border-radius:50%;background:#102b4b;color:#f2d18a;box-shadow:0 5px 16px rgba(0,0,0,.22)}
+.pwa-controls .pwa-controls-toggle svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.pwa-controls .pwa-controls-toggle.is-active{background:#173f43;color:#d9efdf;border-color:#79ad91}
+.pwa-controls:not(.is-expanded){padding:.25rem;background:transparent;border-color:transparent;box-shadow:none;max-width:52px}
+.pwa-controls:not(.is-expanded)>:not([data-pwa-toggle]){display:none!important}
+.pwa-controls.is-expanded .pwa-controls-toggle{order:10}
+.pwa-controls.is-expanded small{flex-basis:100%;max-width:300px;padding-inline:.25rem}
+@media(max-width:520px){.pwa-controls{inset-inline:.5rem;bottom:calc(.5rem + env(safe-area-inset-bottom));justify-content:center}.pwa-controls small{flex-basis:100%;text-align:center;max-width:none}.pwa-controls:not(.is-expanded){inset-inline-start:auto;inset-inline-end:.65rem;inset-inline-end:calc(.65rem + env(safe-area-inset-right));justify-content:flex-end}}
+.lawyer-icon-button{position:relative;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.lawyer-notification-count{position:absolute;inset-block-start:-.3rem;inset-inline-end:-.35rem;min-width:1.05rem;height:1.05rem;padding:0 .2rem;border-radius:999px;background:#b42318;color:#fff;font-size:.62rem;line-height:1.05rem;text-align:center;font-weight:600}

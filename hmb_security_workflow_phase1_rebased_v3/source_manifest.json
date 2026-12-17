@@ -1,0 +1,156 @@
+[
+  {
+    "path": "apps/accounts/admin.py",
+    "baseline_sha256": "4224f7c0252f6cb689ca6f7a5c9b3e88f4175b197e294d2baaa2a95402fb8e8b",
+    "updated_sha256": "5e8dd6dfe5a77c4f394f73b3e8be3450da4a9d9a6e4d7994e5a08f74d81f231f",
+    "baseline_size": 2878,
+    "updated_size": 4814
+  },
+  {
+    "path": "apps/members/templates/members/lawyer_delivery_detail.html",
+    "baseline_sha256": "4811463740c291cd9d642612587d93ced8b5d9ddb73b249f3605d1eed885d958",
+    "updated_sha256": "9506a8b5add3edf20ce0b05078c0877452f9607fd0e527a0ba7dbcabdc2933c8",
+    "baseline_size": 6465,
+    "updated_size": 6494
+  },
+  {
+    "path": "apps/organizations/appointment_services.py",
+    "baseline_sha256": "58072ad4d6eca64f0b8c6c66a068e2a93c0ffd238f4d34287dc27ee7fa5cbdd9",
+    "updated_sha256": "381b2471cc75a45cf638694e7a2830eec45dbe6bdd07af9fe0e85576f12aa89e",
+    "baseline_size": 9952,
+    "updated_size": 9665
+  },
+  {
+    "path": "apps/secretariat/admin.py",
+    "baseline_sha256": "a3f142c0f1e69738d095060b59510994df19af4c5a48d8df551ce47feea23e19",
+    "updated_sha256": "64b60da284b08e7188119cabb729259713da3906979ad953f2c53d684c6e517c",
+    "baseline_size": 6235,
+    "updated_size": 6807
+  },
+  {
+    "path": "apps/secretariat/confidentiality.py",
+    "baseline_sha256": "7012ae044caa9c565c518671c249fb01f5f0e03d5538d1465b94cdb5ea111f5c",
+    "updated_sha256": "3b447af4d927ea0d4ff733f90f28c569ce0c655ac814ab69692af7e73a25ae49",
+    "baseline_size": 6660,
+    "updated_size": 6962
+  },
+  {
+    "path": "apps/secretariat/member_delivery_services.py",
+    "baseline_sha256": "6fdcb05bcb40ed76fc9eee91cc2986c651dff0c8b07298e0ffffd198cbc3c2ec",
+    "updated_sha256": "d1cd0b5d1914f0ffc25e257a5495aafc29441a2299cfc1e06ec05aea8c72b551",
+    "baseline_size": 9264,
+    "updated_size": 9479
+  },
+  {
+    "path": "apps/secretariat/models.py",
+    "baseline_sha256": "1543892a88546d164b3bce6621a26bcbce816716cf6643f9d43b0dc1829c5c8b",
+    "updated_sha256": "4ebc0c1dd43e98eb6eafb052a5993f168e3de673f5c92f9cdbadc8e122076748",
+    "baseline_size": 26447,
+    "updated_size": 26871
+  },
+  {
+    "path": "apps/secretariat/notification_services.py",
+    "baseline_sha256": "56b7e08f6d869ce977f394a9b996afe049ff3c1d3f140490c1eedd49372da2d2",
+    "updated_sha256": "83d627894367bdb6a0bf18f32d8606b2e23ee9e97f4b96327b9086103816922e",
+    "baseline_size": 6007,
+    "updated_size": 7874
+  },
+  {
+    "path": "apps/secretariat/online_request_assignment_services.py",
+    "baseline_sha256": "f53527c3b89b75d5c32f233a6be61f99adafb013fd6bc822ba89b562db7190e8",
+    "updated_sha256": "bb61f15063ee6c2742033385afb183e4f86d4f3a2e6dda33dec95859aa738ce7",
+    "baseline_size": 6567,
+    "updated_size": 9134
+  },
+  {
+    "path": "apps/secretariat/online_request_correction_services.py",
+    "baseline_sha256": "48bba90c3d9200b2111dbb58c7dc8a76c468efc5d4874e23d80d3a9410f899cb",
+    "updated_sha256": "05b3d8e647e26987d5e732ea62ccfded6269129c19085223c5e5a124643dcf5d",
+    "baseline_size": 8316,
+    "updated_size": 8340
+  },
+  {
+    "path": "apps/secretariat/online_request_models.py",
+    "baseline_sha256": "f97980bc867608f0a274a21052181a86ba3428abaf4b8da259d49575d629cd0a",
+    "updated_sha256": "79f2e3d5b4afe176772523406e3639823668b0a27a402873527ebe544c892598",
+    "baseline_size": 23974,
+    "updated_size": 24547
+  },
+  {
+    "path": "apps/secretariat/online_request_services.py",
+    "baseline_sha256": "35920ca70112ef2275da8c3158897b2d72c0590b2f906bd31348a8fd9b84376c",
+    "updated_sha256": "a11fec755f9022fe4d7c7db298f045eae0cadf209646ed5b2550e5d0d33f38fb",
+    "baseline_size": 17961,
+    "updated_size": 17998
+  },
+  {
+    "path": "apps/secretariat/pwa_notifications.py",
+    "baseline_sha256": "45aa388b34c7e57e24c9d687f9279b90b0370c5674d6d8e237b7de528551dae7",
+    "updated_sha256": "43d206f71e3d4b05d2d2d6d8d0b80379770f06bd5331bf94bd59776ca33692a8",
+    "baseline_size": 8270,
+    "updated_size": 9706
+  },
+  {
+    "path": "apps/secretariat/pwa_views.py",
+    "baseline_sha256": "0275969642c0b725fa1fc4c2061292598b77c22fdcb147f7e0f47e5869df8cc3",
+    "updated_sha256": "b332fa68e57d58f5f06330bcd792312b8786423a35e2d0eb2732a2e4c13109b9",
+    "baseline_size": 7380,
+    "updated_size": 8282
+  },
+  {
+    "path": "apps/secretariat/services.py",
+    "baseline_sha256": "25a9a5013144ea8625a2a6d5ba0db72fb962d86fd226e7d9600b64217539a042",
+    "updated_sha256": "c64f9a96a4e83a291460f43802ffd1d80a00028265a350c21cc16ee2279b531d",
+    "baseline_size": 55022,
+    "updated_size": 62328
+  },
+  {
+    "path": "apps/secretariat/test_online_request_notifications.py",
+    "baseline_sha256": "04b503a95dde09e8f32cbad59c2b4c15a886fba6e49e78242862a27f6b275676",
+    "updated_sha256": "87086d630b830af73eacc630a878a1e5ea02f7797128c1a455f37490dada6e0d",
+    "baseline_size": 8995,
+    "updated_size": 11142
+  },
+  {
+    "path": "apps/secretariat/test_pwa_notifications.py",
+    "baseline_sha256": "f6a441b5d31689f76e46c47d3e1004be71b17defb05db02bc4112fee8ed2366e",
+    "updated_sha256": "a24b3256054dec85c728684c7720a16b9a4f2a8728ae69551dd0e607170e789d",
+    "baseline_size": 8370,
+    "updated_size": 12424
+  },
+  {
+    "path": "apps/secretariat/test_workflow_runtime.py",
+    "baseline_sha256": "0ebffb92d8ff870fcb950457a097b0b5bb7300786dc798512dbf4ebaf15a1e3f",
+    "updated_sha256": "44cd7abf81ccfa85897f014d0f5adb47f96ac18f6e63c6dfc81ad259f5611cbe",
+    "baseline_size": 13795,
+    "updated_size": 27030
+  },
+  {
+    "path": "apps/secretariat/views.py",
+    "baseline_sha256": "ff7c472aabad76e0a553f4112e647e6d7308de04a44a43e9b1a04caa865d40d3",
+    "updated_sha256": "2ce72daf5f3b65c4e54e5c89d3bc3b1d18a353694bdb5670e56db3fc9a0f38b5",
+    "baseline_size": 54727,
+    "updated_size": 54941
+  },
+  {
+    "path": "apps/secretariat/workflow_models.py",
+    "baseline_sha256": "9914dbc3d619f58784cfce3c74f286396831b7b9641e68a05a9d4e0099e94393",
+    "updated_sha256": "9f9c4111913bab6e5b10c212945b67055c809dd3920202bfb064976fc710f3bd",
+    "baseline_size": 29578,
+    "updated_size": 29816
+  },
+  {
+    "path": "apps/secretariat/workflow_runtime_views.py",
+    "baseline_sha256": "e66b189f5313f520de8d9e7810c033435817ee3acabe971c018be292fd73f5c7",
+    "updated_sha256": "1c048876f7c60dece612f56d53073e393a9ae95a533b878c1643225ebb13a55c",
+    "baseline_size": 7999,
+    "updated_size": 8345
+  },
+  {
+    "path": "apps/secretariat/workflow_services.py",
+    "baseline_sha256": "b00af6d6567d02c5246364590c020372f842071135c48b6b20cb664cc05a8109",
+    "updated_sha256": "dae7f8256a057b41be66e6960f02b22eba8247d317e095b17a38d52da94f6b66",
+    "baseline_size": 41300,
+    "updated_size": 64986
+  }
+]

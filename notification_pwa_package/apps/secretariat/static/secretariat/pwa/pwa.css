@@ -1,0 +1,9 @@
+.pwa-controls{position:fixed;z-index:1040;inset-inline-start:1rem;bottom:1rem;display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;max-width:min(94vw,560px);padding:.55rem .65rem;background:rgba(16,37,63,.96);color:#fff;border:1px solid rgba(255,255,255,.16);border-radius:1rem;box-shadow:0 10px 32px rgba(0,0,0,.2);font-family:inherit}
+.pwa-controls[hidden],[data-pwa-controls][hidden]{display:none!important}
+.pwa-controls button{border:1px solid rgba(255,255,255,.38);border-radius:.7rem;padding:.45rem .7rem;background:#fff;color:#10253f;font:inherit;font-size:.78rem;font-weight:700;cursor:pointer}
+.pwa-controls button[data-pwa-disable]{background:transparent;color:#fff}
+.pwa-controls small{font-size:.72rem;max-width:180px;line-height:1.6}
+@media(max-width:520px){.pwa-controls{inset-inline: .5rem;bottom:calc(.5rem + env(safe-area-inset-bottom));justify-content:center}.pwa-controls small{flex-basis:100%;text-align:center;max-width:none}}
+
+.lawyer-icon-button{position:relative;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.lawyer-notification-count{position:absolute;inset-block-start:-.3rem;inset-inline-end:-.35rem;min-width:1.05rem;height:1.05rem;padding:0 .2rem;border-radius:999px;background:#b42318;color:#fff;font-size:.62rem;line-height:1.05rem;text-align:center;font-weight:800}

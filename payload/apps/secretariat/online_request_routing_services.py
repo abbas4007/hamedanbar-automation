@@ -1,0 +1,111 @@
+from __future__ import annotations
+
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
+from django.utils import timezone
+
+from apps.organizations.models import OrganizationalUnit, UnitAssignment
+from apps.organizations.permissions import has_active_unit_role
+
+from .online_request_models import OnlineRequest, OnlineRequestEvent
+from .access import can_process_online_request, can_process_routed_online_request
+
+
+@transaction.atomic
+def route_online_request_to_unit(
+    *, request_id, recipient_unit_id, actor, internal_note="", request=None
+):
+    """Route an online request directly to an organizational unit.
+
+    This workflow is independent of Letter/Delivery. The original request and
+    its attachments stay intact; every routing operation is appended to the
+    immutable OnlineRequestEvent history.
+    """
+    online_request = (
+        OnlineRequest.objects.select_for_update(of=("self",))
+        .select_related("association", "current_unit")
+        .get(pk=request_id)
+    )
+    if online_request.status != OnlineRequest.Status.IN_REVIEW:
+        raise ValidationError("فقط درخواستِ در حال بررسی قابل ارجاع است.")
+    if online_request.registered_letter_id:
+        raise ValidationError("این درخواست قبلاً به‌صورت مستقل در دفتر نامه‌ها ثبت شده است.")
+
+    source_unit = online_request.current_unit
+    if source_unit is None:
+        if not can_process_online_request(actor, online_request):
+            raise PermissionDenied("فقط مسئول پذیرشِ تخصیص‌یافته مجاز به ارجاع اولیه درخواست است.")
+        previous_assignee_id = online_request.assigned_to_id
+        if previous_assignee_id != actor.pk:
+            raise PermissionDenied("این درخواست به شما تخصیص داده نشده است.")
+    else:
+        if not can_process_routed_online_request(actor, online_request):
+            raise PermissionDenied("به واحد فعلی درخواست دسترسی ندارید.")
+        if not has_active_unit_role(actor, source_unit, UnitAssignment.Role.UNIT_MANAGER):
+            raise PermissionDenied("ارجاع مجدد فقط توسط مسئول واحد فعلی مجاز است.")
+        previous_assignee_id = None
+
+    try:
+        target_unit = (
+            OrganizationalUnit.objects.select_for_update(of=("self",))
+            .select_related("association", "parent")
+            .get(
+                pk=recipient_unit_id,
+                association_id=online_request.association_id,
+                association__is_active=True,
+                is_active=True,
+                is_routable=True,
+            )
+        )
+    except (OrganizationalUnit.DoesNotExist, TypeError, ValueError) as exc:
+        raise ValidationError("واحد مقصد معتبر، فعال و قابل ارجاع نیست.") from exc
+
+    if source_unit and target_unit.pk == source_unit.pk:
+        raise ValidationError("ارجاع درخواست به همان واحد فعلی مجاز نیست.")
+
+    ancestor = target_unit.parent
+    visited = {target_unit.pk}
+    while ancestor is not None:
+        if ancestor.pk in visited:
+            raise ValidationError("ساختار واحدهای سازمانی دارای چرخه است.")
+        visited.add(ancestor.pk)
+        if ancestor.association_id != online_request.association_id:
+            raise ValidationError("واحد بالادستی مقصد متعلق به همین کانون نیست.")
+        if not ancestor.is_active:
+            raise ValidationError("واحد مقصد زیرمجموعه یک واحد غیرفعال است.")
+        ancestor = ancestor.parent
+    if source_unit is None and (target_unit.code or "").casefold() == "secretariat":
+        raise ValidationError("درخواستِ بررسی‌شده باید به واحدی غیر از دبیرخانه ارجاع شود.")
+
+    note = (internal_note or "").strip()
+    if len(note) > 500:
+        raise ValidationError({"internal_note": "توضیح ارجاع نمی‌تواند بیش از ۵۰۰ نویسه باشد."})
+
+    now = timezone.now()
+    source_unit_id = source_unit.pk if source_unit else None
+    online_request.current_unit = target_unit
+    online_request.current_unit_assigned_at = now
+    online_request.assigned_to = None
+    online_request.assigned_at = None
+    online_request.save(update_fields=(
+        "current_unit", "current_unit_assigned_at", "assigned_to", "assigned_at", "updated_at"
+    ))
+
+    source_label = source_unit.name if source_unit else "پذیرش دبیرخانه"
+    description = note or f"درخواست از {source_label} به {target_unit.name} ارجاع شد."
+    OnlineRequestEvent.objects.create(
+        online_request=online_request,
+        event_type=OnlineRequestEvent.Type.ROUTED,
+        actor=actor,
+        description=description[:500],
+        ip_address=(request.META.get("REMOTE_ADDR") if request else None) or None,
+        user_agent=((request.META.get("HTTP_USER_AGENT", "") if request else "") or "")[:500],
+        metadata={
+            "source_unit_id": source_unit_id,
+            "source_unit_name": source_label,
+            "recipient_unit_id": target_unit.pk,
+            "recipient_unit_name": target_unit.name,
+            "previous_receptionist_id": previous_assignee_id,
+        },
+    )
+    return online_request

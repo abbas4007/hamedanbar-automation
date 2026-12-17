@@ -1,0 +1,49 @@
+/* HMB DESIGN TOKENS V1 — canonical visual language for every first-party shell. */
+:root {
+    color-scheme: light;
+    --hmb-font-family: "Vazirmatn", "IRANSansX", Tahoma, "Segoe UI", sans-serif;
+
+    --hmb-navy: #142B49;
+    --hmb-navy-deep: #10243F;
+    --hmb-navy-2: #1D3B60;
+    --hmb-gold: #D1AE61;
+    --hmb-gold-text: #806027;
+    --hmb-gold-soft: #F7F1E5;
+
+    --hmb-canvas: #F4F6F9;
+    --hmb-surface: #FFFFFF;
+    --hmb-surface-soft: #F8FAFC;
+    --hmb-ink: #263445;
+    --hmb-muted: #64748B;
+    --hmb-line: #E5EAF0;
+    --hmb-primary: #1D3B60;
+
+    --hmb-shadow-soft: 0 8px 26px rgba(16, 36, 63, .055);
+    --hmb-shadow-card: 0 3px 14px rgba(16, 36, 63, .045);
+    --hmb-radius-lg: 18px;
+    --hmb-radius-md: 12px;
+    --hmb-radius-sm: 9px;
+
+    --hmb-text-xs: .78rem;
+    --hmb-text-sm: .875rem;
+    --hmb-text-base: 1rem;
+    --hmb-text-lg: 1.125rem;
+    --hmb-focus-ring: 0 0 0 .22rem rgba(209, 174, 97, .22);
+}
+
+html[data-theme="dark"] {
+    color-scheme: dark;
+    --hmb-canvas: #0B1422;
+    --hmb-surface: #121F31;
+    --hmb-surface-soft: #17263A;
+    --hmb-ink: #E7EDF5;
+    --hmb-muted: #9AABC0;
+    --hmb-line: #2A3A50;
+    --hmb-gold: #D7B66D;
+    --hmb-gold-text: #E3C985;
+    --hmb-gold-soft: #332D20;
+    --hmb-primary: #D8E5F3;
+    --hmb-shadow-soft: 0 10px 28px rgba(0, 0, 0, .22);
+    --hmb-shadow-card: 0 5px 18px rgba(0, 0, 0, .18);
+    --hmb-focus-ring: 0 0 0 .22rem rgba(215, 182, 109, .24);
+}

@@ -1,0 +1,101 @@
+{% extends 'secretariat/base.html' %}
+{% load jalali_tags rich_text_tags %}
+{% block title %}{{ letter.subject }} | سامانه دبیرخانه{% endblock %}
+{% block content %}
+<section class="page-heading">
+    <div>
+        <div class="eyebrow"><span class="eyebrow-dot"></span> پرونده مکاتبه</div>
+        <h1 class="page-title">{{ letter.subject }}</h1>
+        <div class="heading-meta">
+            <span class="status-pill status-neutral">{% if is_draft %}پیش‌نویس{% else %}{{ letter.get_status_display }}{% endif %}</span>
+            <span>{{ letter.get_direction_display }}</span>
+            <span class="meta-separator">·</span><span>اولویت {{ letter.get_priority_display }}</span>
+            {% if letter.registration_number %}<span class="meta-separator">·</span><span>شماره ثبت {{ letter.registration_number }}</span>{% endif %}
+        </div>
+    </div>
+    {% if is_draft %}
+        <a class="btn btn-outline-secondary" href="{% url 'secretariat:letter_draft_list' %}">بازگشت به پیش‌نویس‌ها</a>
+    {% elif registry_url_name == "secretariat:outgoing_letters" %}
+        <a class="btn btn-outline-secondary" href="{% url 'secretariat:outgoing_letters' %}">بازگشت به دفتر صادره</a>
+    {% else %}
+        <a class="btn btn-outline-secondary" href="{% url 'secretariat:incoming_letters' %}">بازگشت به دفتر وارده</a>
+    {% endif %}
+</section>
+
+<section class="card app-card mb-4">
+    <div class="card-header section-card-header"><div><span class="section-kicker">مشخصات مکاتبه</span><h2 class="section-title">اطلاعات نامه</h2></div><span class="section-icon">▧</span></div>
+    <div class="card-body p-4">
+        <dl class="detail-grid mb-0">
+            {% if letter.direction == "incoming" %}
+                <div class="detail-item"><dt>فرستنده / مرجع</dt><dd>{{ letter.sender_name|default:'—' }}</dd></div>
+                <div class="detail-item"><dt>شماره نامه مرجع</dt><dd>{{ letter.sender_reference_number|default:'—' }}</dd></div>
+                <div class="detail-item"><dt>تاریخ نامه مرجع</dt><dd>{% if letter.sender_date %}{{ letter.sender_date|jalali_date }}{% else %}—{% endif %}</dd></div>
+            {% endif %}
+            {% if letter.direction == "outgoing" %}
+                <div class="detail-item"><dt>خطاب گیرنده</dt><dd>{{ letter.recipient_title|default:'—' }}</dd></div>
+                <div class="detail-item"><dt>نام شخص گیرنده</dt><dd>{{ letter.recipient_name|default:'—' }}</dd></div>
+                <div class="detail-item"><dt>سازمان گیرنده</dt><dd>{{ letter.recipient_organization|default:'—' }}</dd></div>
+                <div class="detail-item"><dt>واحد / بخش مخاطب</dt><dd>{{ letter.recipient_department|default:'—' }}</dd></div>
+                <div class="detail-item detail-item-wide"><dt>نشانی گیرنده</dt><dd>{{ letter.recipient_address|default:'—'|linebreaksbr }}</dd></div>
+                <div class="detail-item"><dt>تاریخ صدور</dt><dd>{% if letter.issue_date %}{{ letter.issue_date|jalali_date }}{% else %}—{% endif %}</dd></div>
+                <div class="detail-item"><dt>ذی‌نفع / وکیل مرتبط</dt><dd>{{ letter.beneficiary_name|default:'—' }}</dd></div>
+                <div class="detail-item"><dt>شماره پروانه / پرونده</dt><dd>{{ letter.beneficiary_license_number|default:'—' }}</dd></div>
+                <div class="detail-item"><dt>امضاکننده مجاز</dt><dd>{{ letter.signatory_name|default:'—' }}</dd></div>
+                <div class="detail-item"><dt>سمت امضاکننده</dt><dd>{{ letter.signatory_title|default:'—' }}</dd></div>
+                {% if letter.registry_note %}<div class="detail-item detail-item-wide"><dt>یادداشت داخلی دبیرخانه</dt><dd>{{ letter.registry_note|linebreaksbr }}</dd></div>{% endif %}
+            {% endif %}
+            <div class="detail-item"><dt>واحد صادرکننده داخلی</dt><dd>{{ letter.origin_unit.name|default:'—' }}</dd></div>
+            <div class="detail-item"><dt>زمان ایجاد</dt><dd>{{ letter.created_at|jalali_datetime }}</dd></div>
+            {% if letter.registered_at %}<div class="detail-item"><dt>زمان ثبت دبیرخانه</dt><dd>{{ letter.registered_at|jalali_datetime }}</dd></div>{% endif %}
+            <div class="detail-item detail-item-wide"><dt>متن نامه</dt><dd class="letter-body rich-document">{% if letter.body %}{{ letter.body|sanitize_rich_html }}{% else %}—{% endif %}</dd></div>
+        </dl>
+    </div>
+</section>
+
+{% if not is_draft %}
+<section class="card app-card mb-4">
+    <div class="card-header section-card-header"><div><span class="section-kicker">سوابق گردش</span><h2 class="section-title">تاریخچه ارجاع و تحویل</h2></div></div>
+    <div class="card-body p-4">
+        <p class="text-muted small">این بخش فقط برای مشاهده سوابق است. انجام عملیات جاری از کارتابل و روی ارجاع فعال انجام می‌شود؛ بازکردن سابقه نامه، ارجاع یا تخصیص جدید ایجاد نمی‌کند.</p>
+        <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+            <thead><tr><th>گیرنده</th><th>ارجاع‌دهنده</th><th>وضعیت</th><th>زمان ارجاع</th></tr></thead>
+            <tbody>
+            {% for delivery in delivery_records %}
+                <tr>
+                    <td>{% if delivery.recipient_unit %}{{ delivery.recipient_unit.name }}{% elif delivery.recipient_user %}{{ delivery.recipient_user.get_full_name|default:delivery.recipient_user.username }}{% else %}—{% endif %}</td>
+                    <td>{{ delivery.assigned_by.get_full_name|default:delivery.assigned_by.username }}</td>
+                    <td>{{ delivery.get_status_display }}</td>
+                    <td class="text-nowrap">{{ delivery.sent_at|jalali_datetime }}</td>
+                </tr>
+            {% empty %}<tr><td colspan="4" class="text-center text-muted">سابقه قابل نمایش وجود ندارد.</td></tr>{% endfor %}
+            </tbody>
+        </table></div>
+    </div>
+</section>
+{% endif %}
+
+<section class="card app-card mb-4">
+    <div class="card-header section-card-header"><div><span class="section-kicker">مدارک همراه</span><h2 class="section-title">پیوست‌ها</h2></div><span class="section-icon">⌁</span></div>
+    <div class="card-body p-4">
+        <div class="attachment-list mb-4">
+            {% for attachment in attachments %}
+                <div class="attachment-row"><span class="attachment-icon">FILE</span><span class="attachment-copy"><strong>{{ attachment.original_name }}</strong><small>{{ attachment.size|filesizeformat }}</small></span></div>
+            {% empty %}<div class="empty-inline">پیوستی ثبت نشده است.</div>{% endfor %}
+        </div>
+        {% if is_draft %}
+            <form method="post" enctype="multipart/form-data" action="{% url 'secretariat:letter_upload_attachments' letter.pk %}" class="upload-panel">
+                {% csrf_token %}<label class="form-label" for="files">افزودن پیوست</label>
+                <input class="form-control" type="file" id="files" name="files" multiple required>
+                <div class="form-text">فایل‌های مجاز و حداکثر حجم بارگذاری در سمت سرور کنترل می‌شوند.</div>
+                <button class="btn btn-soft-primary mt-3" type="submit">بارگذاری فایل‌ها</button>
+            </form>
+        {% endif %}
+    </div>
+</section>
+
+{% if is_draft and can_register %}
+    <section class="next-step-panel"><div class="next-step-mark">✓</div><div class="next-step-copy"><strong>پیش‌نویس آماده ثبت نهایی است</strong><span>با ثبت نهایی، شماره دبیرخانه تعیین می‌شود و نامه وارد کارتابل دبیرخانه خواهد شد.</span></div><a class="btn btn-success" href="{% url 'secretariat:letter_register' letter.pk %}">ثبت در دبیرخانه</a></section>
+{% elif not is_draft and letter.direction == "outgoing" and letter.status != "canceled" %}
+    <div class="d-flex justify-content-end mb-4"><a class="btn btn-primary" target="_blank" rel="noopener" href="{% url 'secretariat:letter_print' letter.pk %}">چاپ نامه / ذخیره PDF</a></div>
+{% endif %}
+{% endblock %}

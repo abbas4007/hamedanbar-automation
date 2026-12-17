@@ -1,0 +1,16 @@
+{% extends "secretariat/base.html" %}
+{% block title %}تنظیمات سربرگ و امضای رسمی{% endblock %}
+{% block content %}
+<section class="page-heading"><div><div class="eyebrow"><span class="eyebrow-dot"></span> مدیریت کانون</div><h1 class="page-title">تنظیمات سربرگ و امضای رسمی</h1><p class="page-subtitle">امضا و مهر فعلی برای نامه‌های صادره‌ای که از این پس ثبت نهایی می‌شوند استفاده می‌شود. فایل‌ها خصوصی هستند و نسخه‌های قبلی برای حفظ سوابق حذف نمی‌شوند.</p></div></section>
+<section class="card app-card"><div class="card-body p-4">
+{% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+<form method="post" enctype="multipart/form-data" class="row g-3">{% csrf_token %}
+<div class="col-12 col-md-6"><label class="form-label">کانون</label>{{ form.association }}{% for e in form.association.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+<div class="col-12 col-md-6"><label class="form-label">نام رئیس کانون</label>{{ form.president_name }}{% for e in form.president_name.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+<div class="col-12"><label class="form-label">عنوان سمت</label>{{ form.president_title }}{% for e in form.president_title.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+<div class="col-12 col-md-6"><label class="form-label">تصویر امضای رسمی رئیس</label>{{ form.signature_image }}<div class="form-text">{{ form.signature_image.help_text }}</div>{% if has_signature %}<div class="small text-success mt-1">تصویر امضای فعلی ثبت شده است.</div>{% endif %}{% for e in form.signature_image.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+<div class="col-12 col-md-6"><label class="form-label">تصویر مهر کانون</label>{{ form.seal_image }}<div class="form-text">{{ form.seal_image.help_text }}</div>{% if has_seal %}<div class="small text-success mt-1">تصویر مهر فعلی ثبت شده است.</div>{% endif %}{% for e in form.seal_image.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+<div class="col-12"><div class="alert alert-info mb-0">پس از تغییر رئیس یا تصویر امضا، نامه‌های جدید از اطلاعات جدید استفاده می‌کنند؛ تصویر و مشخصات ثبت‌شده در نامه‌های قبلی ثابت می‌ماند.</div></div>
+<div class="col-12 d-flex gap-2"><button class="btn btn-primary" type="submit">ذخیره تنظیمات رسمی</button><a class="btn btn-outline-secondary" href="{% url 'secretariat:outgoing_letters' %}">بازگشت</a></div>
+</form></div></section>
+{% endblock %}

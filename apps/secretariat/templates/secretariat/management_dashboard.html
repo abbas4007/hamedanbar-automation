@@ -1,4 +1,5 @@
 {% extends 'secretariat/base.html' %}
+{% load static %}
 {% load jalali_tags %}
 
 {% block title %}داشبورد مدیریتی گردش ابلاغیه‌ها | سامانه ابلاغ{% endblock %}
@@ -611,7 +612,7 @@
 
 {% block extra_js %}
     {{ block.super }}
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <script src="{% static 'secretariat/vendor/chartjs/chart.umd.min.js' %}"></script>
     <script>
         document.addEventListener("DOMContentLoaded", function () {
             if (typeof Chart === "undefined") {

@@ -1,0 +1,61 @@
+{% extends "accounts/staff_management_base.html" %}
+{% block title %}{{ page_title }} | مدیریت سازمانی{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+    <div>
+        <h1 class="h3 fw-bold mb-2">{{ page_title }}</h1>
+        {% if page_subtitle %}<p class="text-secondary mb-0">{{ page_subtitle }}</p>{% endif %}
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        {% for action in actions %}<a class="btn btn-primary" href="{{ action.url }}">{{ action.label }}</a>{% endfor %}
+        <a class="btn btn-outline-secondary" href="{% url 'accounts:staff_management_home' %}">بازگشت به مدیریت</a>
+    </div>
+</div>
+{% if search is not None %}
+<form method="get" class="surface p-3 mb-3">
+    <div class="row g-2 align-items-end">
+        <div class="col-12 col-md-6">
+            <label class="form-label small" for="searchQ">جستجو</label>
+            <input id="searchQ" type="search" name="q" value="{{ search }}" class="form-control" placeholder="نام، کد، شماره پرسنلی یا عنوان...">
+        </div>
+        {% if show_unit_filters %}<div class="col-6 col-md-3"><label class="form-label small">وضعیت واحد</label><select class="form-select" name="status"><option value="">همه</option><option value="active" {% if request.GET.status == 'active' %}selected{% endif %}>فعال</option><option value="inactive" {% if request.GET.status == 'inactive' %}selected{% endif %}>غیرفعال</option></select></div>{% endif %}
+        {% if show_status_filters %}<div class="col-6 col-md-3"><label class="form-label small">وضعیت همکاری</label><select class="form-select" name="status"><option value="">همه</option><option value="active" {% if request.GET.status == 'active' %}selected{% endif %}>فعال</option><option value="inactive" {% if request.GET.status == 'inactive' %}selected{% endif %}>غیرفعال</option></select></div>{% endif %}
+        {% if show_appointment_filters %}<div class="col-6 col-md-3"><label class="form-label small">وضعیت انتصاب</label><select class="form-select" name="status"><option value="">همه</option><option value="active" {% if request.GET.status == 'active' %}selected{% endif %}>فعال</option><option value="ended" {% if request.GET.status == 'ended' %}selected{% endif %}>پایان‌یافته</option></select></div>{% endif %}
+        <div class="col-auto"><button class="btn btn-outline-primary" type="submit">اعمال فیلتر</button></div>
+    </div>
+</form>
+{% endif %}
+<div class="surface overflow-hidden">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead><tr>{% for header in table_headers %}<th>{{ header }}</th>{% endfor %}{% if table_rows %}<th class="text-nowrap">عملیات</th>{% endif %}</tr></thead>
+            <tbody>
+            {% for row in table_rows %}
+                <tr>
+                    {% for cell in row.cells %}
+                        <td>{% if forloop.first and row.url %}<a class="fw-semibold text-decoration-none" href="{{ row.url }}">{{ cell }}</a>{% else %}{{ cell|default:"—" }}{% endif %}</td>
+                    {% endfor %}
+                    {% if table_rows %}<td class="text-nowrap">
+                        {% if row.url %}<a class="btn btn-sm btn-outline-primary" href="{{ row.url }}">جزئیات / ویرایش</a>{% endif %}
+                        {% for action in row.actions %}
+                            {% if action.post %}<form method="post" action="{{ action.url }}" class="d-inline" onsubmit="return confirm('از انجام این عملیات مطمئن هستید؟');">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" type="submit">{{ action.label }}</button></form>{% else %}<a class="btn btn-sm btn-outline-danger" href="{{ action.url }}">{{ action.label }}</a>{% endif %}
+                        {% endfor %}
+                    </td>{% endif %}
+                </tr>
+            {% empty %}
+                <tr><td colspan="{{ table_headers|length|add:1 }}" class="text-center text-secondary py-5">{{ empty_message|default:"موردی برای نمایش وجود ندارد." }}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if page_obj and page_obj.paginator.num_pages > 1 %}
+    <div class="d-flex justify-content-between align-items-center p-3 border-top">
+        <small class="text-secondary">صفحه {{ page_obj.number }} از {{ page_obj.paginator.num_pages }} · {{ page_obj.paginator.count }} مورد</small>
+        <div class="d-flex gap-2">
+            {% if page_obj.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="?q={{ search|urlencode }}&page={{ page_obj.previous_page_number }}{% if request.GET.status %}&status={{ request.GET.status }}{% endif %}">قبلی</a>{% endif %}
+            {% if page_obj.has_next %}<a class="btn btn-sm btn-outline-secondary" href="?q={{ search|urlencode }}&page={{ page_obj.next_page_number }}{% if request.GET.status %}&status={{ request.GET.status }}{% endif %}">بعدی</a>{% endif %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

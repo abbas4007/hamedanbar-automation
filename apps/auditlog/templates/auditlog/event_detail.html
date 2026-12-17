@@ -1,3 +1,4 @@
+{% load static %}
 {% load auditlog_dates %}
 <!doctype html>
 <html lang="fa" dir="rtl">
@@ -5,9 +6,9 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>جزئیات رویداد ممیزی | کانون وکلا</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  
+  
   <style>
     :root{--navy:#17324f;--navy2:#244765;--gold:#c5a35b;--ink:#1d2939;--muted:#66758a;--line:#e4eaf1;--paper:#f3f6fa;--green:#147d55;--red:#b42318;--amber:#946200;--blue:#315b86;--shadow:0 8px 26px rgba(23,50,79,.055);--font: 'Vazirmatn', Tahoma, sans-serif;}
     *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.9}
@@ -17,6 +18,7 @@
     .section h3{margin:0;padding:14px 19px;border-bottom:1px solid var(--line);color:var(--navy);font-size:15px;font-weight:800;background:#fbfcfe}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.item{padding:13px 19px;border-bottom:1px solid #edf1f5;min-width:0}.item:nth-child(odd){border-left:1px solid #edf1f5}.label{display:block;color:var(--muted);font-size:12px;font-weight:700;margin-bottom:4px}.value{font-size:14px;overflow-wrap:anywhere}.mono{font-family:Consolas,"Segoe UI",Tahoma,monospace;direction:ltr;unicode-bidi:isolate;display:inline-block;text-align:left;font-size:12px}.date-value{font-size:14px;font-weight:800;color:#34445b;direction:rtl}.json{margin:0;padding:17px 19px;white-space:pre-wrap;overflow-wrap:anywhere;direction:ltr;text-align:left;background:#f7f9fc;color:#26364a;font:13px/1.85 Consolas,monospace;max-height:460px;overflow:auto}.empty{padding:20px;color:var(--muted);font-size:13px}.fields{padding:15px 19px;display:flex;flex-wrap:wrap;gap:9px}.field-chip{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;background:#f4f7fa;border:1px solid var(--line);border-radius:9px;padding:6px 11px;font-size:13px}.field-chip strong{color:var(--navy);font-weight:800}.field-chip code{color:#718096;font:11px Consolas,monospace;direction:ltr;unicode-bidi:isolate}.section-note{padding:11px 19px;border-top:1px solid #edf1f5;color:var(--muted);font-size:12px}
     @media(max-width:680px){.top-inner{align-items:flex-start;flex-direction:column}.grid{grid-template-columns:1fr}.item:nth-child(odd){border-left:0}main{margin-top:18px;padding:0 12px}.hero{padding:17px}.section h3{padding:12px 15px}}
   </style>
+    <link rel="stylesheet" href="{% static 'secretariat/css/local-fonts.css' %}">
 </head>
 <body>
 <header class="top"><div class="top-inner"><div><h1>دفتر وقایع سامانه</h1><p>جزئیات رویداد و سوابق قابل حسابرسی</p></div><a class="back" href="{% url 'auditlog:event_list' %}">بازگشت به گزارش‌ها</a></div></header>

@@ -1,0 +1,61 @@
+{% extends "accounts/staff_management_base.html" %}
+{% block title %}پرونده کارمند | مدیریت سازمانی{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+    <div>
+        <h1 class="h3 fw-bold mb-2">{{ membership.user.get_full_name|default:membership.user.username }}</h1>
+        <p class="text-secondary mb-0">پرونده همکاری در {{ membership.association.name }}</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        {% if edit_url %}<a class="btn btn-outline-primary" href="{{ edit_url }}">ویرایش اطلاعات همکاری</a>{% endif %}
+        <a class="btn btn-outline-secondary" href="{% url 'accounts:staff_memberships' %}">بازگشت به فهرست کارکنان</a>
+    </div>
+</div>
+<div class="row g-3 mb-4">
+    <div class="col-12 col-md-4"><div class="surface p-3 h-100"><div class="text-secondary small">شماره پرسنلی</div><div class="fw-bold">{{ membership.employee_number|default:"ثبت نشده" }}</div></div></div>
+    <div class="col-12 col-md-4"><div class="surface p-3 h-100"><div class="text-secondary small">وضعیت همکاری</div><div class="fw-bold">{{ membership.get_status_display }}</div></div></div>
+    <div class="col-12 col-md-4"><div class="surface p-3 h-100"><div class="text-secondary small">شروع / پایان همکاری</div><div class="fw-bold">{{ membership.joined_at }} / {{ membership.ended_at|default:"—" }}</div></div></div>
+</div>
+{% if can_view_assignments %}
+<div class="surface p-3 p-md-4 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div><h2 class="h5 fw-bold mb-1">انتساب‌های سازمانی</h2><p class="text-secondary small mb-0">واحدهای اصلی و فرعی، مسئولیت واحد و سابقه پایان انتساب</p></div>
+        {% if can_add_assignments and membership.status == 'active' %}<a class="btn btn-primary btn-sm" href="{{ assignment_create_url }}">افزودن انتساب</a>{% endif %}
+    </div>
+    <div class="table-responsive"><table class="table table-hover align-middle mb-0">
+        <thead><tr><th>واحد</th><th>عنوان</th><th>نقش</th><th>نوع انتساب</th><th>شروع</th><th>پایان / وضعیت</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+        <tbody>
+        {% for item in assignments %}<tr>
+            <td>{{ item.unit.name }}</td><td>{{ item.title|default:"—" }}</td><td>{{ item.get_role_display }}</td><td>{% if item.is_primary %}اصلی{% else %}فرعی{% endif %}</td><td>{{ item.started_at }}</td><td>{{ item.ended_at|default:"—" }}</td><td>{% if item.is_active %}<span class="status-chip status-active">فعال</span>{% else %}<span class="status-chip status-inactive">پایان‌یافته</span>{% endif %}</td>
+            <td>{% if item.is_active and can_change_assignments %}
+                <form method="post" action="{% url 'accounts:staff_unit_assignment_title_update' item.pk %}" class="d-flex gap-1 mb-1">{% csrf_token %}<input class="form-control form-control-sm" style="max-width:150px" name="title" value="{{ item.title }}" placeholder="عنوان مسئولیت"><button class="btn btn-sm btn-outline-primary" type="submit">ثبت عنوان</button></form>
+                <form method="post" action="{% url 'accounts:staff_unit_assignment_end' item.pk %}" class="d-flex gap-1" onsubmit="return confirm('انتساب این کارمند به واحد پایان یابد؟');">{% csrf_token %}<input class="form-control form-control-sm" style="max-width:145px" name="effective_date" placeholder="تاریخ پایان شمسی" data-jdp><button class="btn btn-sm btn-outline-danger" type="submit">پایان</button></form>
+            {% else %}—{% endif %}</td>
+        </tr>{% empty %}<tr><td colspan="8" class="text-center text-secondary py-4">انتسابی ثبت نشده است.</td></tr>{% endfor %}
+        </tbody>
+    </table></div>
+    {% if can_change_assignments and membership.status == 'active' %}
+    <div class="border-top mt-3 pt-3 d-flex flex-wrap gap-2">
+        <a class="btn btn-outline-primary btn-sm" href="{% url 'accounts:staff_primary_assignment_transfer' membership.pk %}">انتقال واحد اصلی</a>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+{% if can_view_appointments %}
+<div class="surface p-3 p-md-4 mb-4">
+    <h2 class="h5 fw-bold mb-3">انتصاب‌های سازمانی</h2>
+    <div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>سمت</th><th>واحد</th><th>شروع</th><th>پایان / وضعیت</th></tr></thead><tbody>
+    {% for item in appointments %}{% if can_view_appointment_history or not item.ended_at %}<tr><td>{{ item.position_title_snapshot }}</td><td>{{ item.unit.name|default:"سطح کانون" }}</td><td>{{ item.started_at }}</td><td>{{ item.staff_ui_status }}</td></tr>{% endif %}{% empty %}<tr><td colspan="4" class="text-center text-secondary py-4">انتصابی ثبت نشده است.</td></tr>{% endfor %}
+    </tbody></table></div>
+</div>
+{% endif %}
+{% if can_deactivate %}
+<div class="surface p-3 p-md-4 border-danger-subtle">
+    <h2 class="h6 fw-bold text-danger">پایان همکاری کارمند</h2>
+    <p class="text-secondary small">با این عملیات، انتساب‌های واحد و مسئولیت‌های سازمانی فعال نیز از طریق سرویس‌های موجود خاتمه می‌یابند؛ هیچ سابقه‌ای حذف نمی‌شود.</p>
+    <form method="post" action="{{ deactivate_url }}" class="d-flex flex-wrap gap-2 align-items-end" onsubmit="return confirm('همکاری این کارمند و انتساب‌های فعال او خاتمه یابد؟');">
+        {% csrf_token %}<div><label class="form-label small">تاریخ پایان شمسی (اختیاری)</label><input class="form-control" name="effective_date" placeholder="مثلاً ۱۴۰۵/۰۹/۲۲" data-jdp></div><button class="btn btn-danger" type="submit">ثبت پایان همکاری</button>
+    </form>
+</div>
+{% endif %}
+{% endblock %}

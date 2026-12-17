@@ -1,0 +1,3 @@
+# WSGI production server. Python 3.12 is supported.
+gunicorn==27.0.1
+pywebpush==2.5.0

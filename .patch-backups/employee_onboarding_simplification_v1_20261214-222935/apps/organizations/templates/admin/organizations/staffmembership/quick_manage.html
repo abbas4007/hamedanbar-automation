@@ -1,0 +1,164 @@
+{% extends "admin/base_site.html" %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">خانه</a>
+    &rsaquo; <a href="{{ back_url }}">عضویت کارکنان</a>
+    &rsaquo; ثبت و مدیریت کارمند
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+    <h1>ثبت و مدیریت کارمند</h1>
+    <p>
+        این فرم حساب کاربری، عضویت در کانون و انتساب به واحدها را در یک تراکنش ثبت می‌کند.
+        مسئول فعلی هیچ واحدی بدون انتخاب صریح و خالی بودن جایگاه مسئول تغییر نمی‌کند.
+    </p>
+
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+            <div class="errornote">{{ form.non_field_errors }}</div>
+        {% endif %}
+
+        <fieldset class="module aligned">
+            <h2>۱. نوع ثبت</h2>
+            {% for field in form %}
+                {% if field.name == "operation" or field.name == "association" %}
+                    <div class="form-row">
+                        <div>
+                            {{ field.errors }}
+                            {{ field.label_tag }}
+                            {{ field }}
+                            {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+                        </div>
+                    </div>
+                {% endif %}
+            {% endfor %}
+        </fieldset>
+
+        <fieldset class="module aligned" id="new-account-fields">
+            <h2>۲. اطلاعات حساب جدید</h2>
+            {% for field in form %}
+                {% if field.name == "username" or field.name == "first_name" or field.name == "last_name" or field.name == "mobile" or field.name == "password" %}
+                    <div class="form-row">
+                        <div>
+                            {{ field.errors }}
+                            {{ field.label_tag }}
+                            {{ field }}
+                            {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+                        </div>
+                    </div>
+                {% endif %}
+            {% endfor %}
+        </fieldset>
+
+        <fieldset class="module aligned" id="existing-account-fields">
+            <h2>۳. انتخاب حساب موجود</h2>
+            {% for field in form %}
+                {% if field.name == "existing_user" %}
+                    <div class="form-row">
+                        <div>
+                            {{ field.errors }}
+                            {{ field.label_tag }}
+                            {{ field }}
+                            {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+                        </div>
+                    </div>
+                {% endif %}
+            {% endfor %}
+        </fieldset>
+
+        <fieldset class="module aligned" id="existing-membership-fields">
+            <h2>۳. انتخاب کارمند فعلی</h2>
+            {% for field in form %}
+                {% if field.name == "existing_membership" %}
+                    <div class="form-row">
+                        <div>
+                            {{ field.errors }}
+                            {{ field.label_tag }}
+                            {{ field }}
+                            {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+                        </div>
+                    </div>
+                {% endif %}
+            {% endfor %}
+        </fieldset>
+
+        <fieldset class="module aligned" id="employment-fields">
+            <h2>۴. اطلاعات همکاری</h2>
+            {% for field in form %}
+                {% if field.name == "employee_number" or field.name == "joined_at" %}
+                    <div class="form-row">
+                        <div>
+                            {{ field.errors }}
+                            {{ field.label_tag }}
+                            {{ field }}
+                            {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+                        </div>
+                    </div>
+                {% endif %}
+            {% endfor %}
+        </fieldset>
+
+        <fieldset class="module aligned">
+            <h2>۵. انتساب سازمانی</h2>
+            {% for field in form %}
+                {% if field.name == "primary_unit" or field.name == "title" or field.name == "primary_role" or field.name == "additional_units" or field.name == "manager_units" %}
+                    <div class="form-row">
+                        <div>
+                            {{ field.errors }}
+                            {{ field.label_tag }}
+                            {{ field }}
+                            {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+                        </div>
+                    </div>
+                {% endif %}
+            {% endfor %}
+        </fieldset>
+
+        <div class="submit-row">
+            <input type="submit" value="ثبت اطلاعات و انتساب‌ها" class="default">
+            <a href="{{ back_url }}" class="button cancel-link">بازگشت</a>
+        </div>
+    </form>
+</div>
+
+<script>
+(function () {
+    const operation = document.getElementById("id_operation");
+    if (!operation) return;
+
+    const groups = {
+        new_account: ["new-account-fields", "employment-fields"],
+        existing_account: ["existing-account-fields", "employment-fields"],
+        existing_membership: ["existing-membership-fields"]
+    };
+    const allIds = [
+        "new-account-fields",
+        "existing-account-fields",
+        "existing-membership-fields",
+        "employment-fields"
+    ];
+
+    function updateVisibility() {
+        allIds.forEach(function (id) {
+            const element = document.getElementById(id);
+            if (element) element.hidden = true;
+        });
+        (groups[operation.value] || []).forEach(function (id) {
+            const element = document.getElementById(id);
+            if (element) element.hidden = false;
+        });
+        const primaryUnitRow = document.getElementById("id_primary_unit")?.closest(".form-row");
+        const primaryRoleRow = document.getElementById("id_primary_role")?.closest(".form-row");
+        if (primaryUnitRow) primaryUnitRow.hidden = operation.value === "existing_membership";
+        if (primaryRoleRow) primaryRoleRow.hidden = operation.value === "existing_membership";
+    }
+
+    operation.addEventListener("change", updateVisibility);
+    updateVisibility();
+})();
+</script>
+{% endblock %}

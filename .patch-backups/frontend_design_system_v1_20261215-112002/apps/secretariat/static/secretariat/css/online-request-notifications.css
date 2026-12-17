@@ -1,0 +1,153 @@
+/* Secretariat online-request notification centre */
+.secretariat-notification-menu { position: relative; }
+.secretariat-notification-trigger {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    border: 1px solid var(--border-color, #dce2ea);
+    border-radius: 12px;
+    background: var(--surface, #fff);
+    color: var(--text-primary, #243247);
+    cursor: pointer;
+}
+.secretariat-notification-trigger:hover { background: var(--surface-muted, #f4f6f9); }
+.secretariat-notification-trigger svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.secretariat-notification-badge {
+    position: absolute;
+    top: -5px;
+    inset-inline-end: -5px;
+    min-width: 19px;
+    height: 19px;
+    padding: 0 5px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid var(--surface, #fff);
+    border-radius: 999px;
+    background: #bd3945;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 1;
+}
+.secretariat-notification-dropdown {
+    width: min(360px, calc(100vw - 28px));
+    max-height: min(520px, calc(100vh - 100px));
+    padding: 0;
+    overflow: auto;
+    border: 1px solid var(--border-color, #dce2ea);
+    border-radius: 15px;
+    background: var(--surface, #fff);
+    box-shadow: 0 16px 40px rgb(20 35 55 / 16%);
+}
+.secretariat-notification-dropdown-head,
+.secretariat-notification-dropdown-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 13px 15px;
+}
+.secretariat-notification-dropdown-head { border-bottom: 1px solid var(--border-color, #e7ebf0); }
+.secretariat-notification-dropdown-head strong { color: var(--text-primary, #243247); font-size: 13px; }
+.secretariat-notification-dropdown-head a,
+.secretariat-notification-dropdown-foot a {
+    color: var(--primary, #24558b);
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+}
+.secretariat-notification-dropdown-item {
+    display: block;
+    padding: 12px 15px;
+    color: inherit;
+    text-decoration: none;
+    border-bottom: 1px solid var(--border-color, #edf0f4);
+}
+.secretariat-notification-dropdown-item:hover { background: var(--surface-muted, #f7f8fa); }
+.secretariat-notification-dropdown-item.is-unread { background: color-mix(in srgb, var(--primary, #24558b) 6%, transparent); }
+.secretariat-notification-dropdown-copy { display: grid; gap: 4px; }
+.secretariat-notification-dropdown-copy strong { color: var(--text-primary, #243247); font-size: 12px; }
+.secretariat-notification-dropdown-copy span { color: var(--text-secondary, #64748b); font-size: 11px; line-height: 1.8; }
+.secretariat-notification-dropdown-copy small { color: var(--text-muted, #8994a4); font-size: 10px; }
+.secretariat-notification-dropdown-empty { padding: 24px 15px; color: var(--text-secondary, #64748b); font-size: 12px; text-align: center; }
+.secretariat-notification-dropdown-foot { justify-content: center; }
+.secretariat-notifications-summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 13px;
+    border: 1px solid var(--border-color, #dce2ea);
+    border-radius: 11px;
+    color: var(--text-secondary, #64748b);
+    background: var(--surface, #fff);
+    font-size: 13px;
+}
+.secretariat-notifications-summary strong { color: var(--text-primary, #243247); font-variant-numeric: tabular-nums; }
+.secretariat-notifications-summary-icon { color: var(--primary, #24558b); font-size: 18px; }
+.secretariat-notifications-list { display: grid; gap: 10px; }
+.secretariat-notification-card {
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr) 10px 16px;
+    align-items: center;
+    gap: 12px;
+    padding: 15px 16px;
+    border: 1px solid var(--border-color, #dce2ea);
+    border-radius: 14px;
+    color: inherit;
+    background: var(--surface, #fff);
+    text-decoration: none;
+    transition: border-color .15s ease, transform .15s ease, background .15s ease;
+}
+.secretariat-notification-card:hover { border-color: var(--primary, #24558b); transform: translateY(-1px); }
+.secretariat-notification-card.is-unread { background: color-mix(in srgb, var(--primary, #24558b) 5%, var(--surface, #fff)); }
+.secretariat-notification-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    background: var(--surface-muted, #eff3f8);
+    color: var(--primary, #24558b);
+    font-size: 20px;
+}
+.secretariat-notification-copy { display: grid; min-width: 0; gap: 4px; }
+.secretariat-notification-copy strong { color: var(--text-primary, #243247); font-size: 13px; }
+.secretariat-notification-copy > span { color: var(--text-secondary, #64748b); font-size: 12px; line-height: 1.9; }
+.secretariat-notification-copy small { color: var(--text-muted, #8994a4); font-size: 11px; }
+.secretariat-notification-dot { width: 8px; height: 8px; border-radius: 50%; background: #bd3945; }
+.secretariat-notification-arrow { color: var(--text-muted, #8994a4); font-size: 18px; }
+.secretariat-notifications-empty {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    padding: 48px 20px;
+    border: 1px dashed var(--border-color, #cfd7e2);
+    border-radius: 15px;
+    color: var(--text-secondary, #64748b);
+    text-align: center;
+}
+.secretariat-notifications-empty > span { font-size: 30px; color: var(--text-muted, #8994a4); }
+.secretariat-notifications-empty strong { color: var(--text-primary, #243247); font-size: 14px; }
+.secretariat-notifications-empty p { max-width: 440px; margin: 0; font-size: 12px; line-height: 1.9; }
+.secretariat-notifications-pagination { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 20px; color: var(--text-secondary, #64748b); font-size: 12px; }
+.secretariat-notifications-pagination a { color: var(--primary, #24558b); text-decoration: none; font-weight: 700; }
+@media (max-width: 575.98px) {
+    .secretariat-notification-card { grid-template-columns: 36px minmax(0, 1fr) 8px 12px; gap: 9px; padding: 12px; }
+    .secretariat-notification-icon { width: 36px; height: 36px; }
+    .secretariat-notification-copy strong { font-size: 12px; }
+    .secretariat-notification-copy > span { font-size: 11px; }
+}

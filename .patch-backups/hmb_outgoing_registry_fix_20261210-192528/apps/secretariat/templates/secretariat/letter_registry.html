@@ -1,0 +1,120 @@
+{% extends "secretariat/base.html" %}
+{% load jalali_tags %}
+{% block title %}{{ title }} | سامانه دبیرخانه{% endblock %}
+{% block breadcrumb %}{{ title }}{% endblock %}
+{% block content %}
+<section class="page-heading">
+    <div>
+        <div class="eyebrow"><span class="eyebrow-dot"></span> دفتر ثبت مکاتبات</div>
+        <h1 class="page-title">{{ title }}</h1>
+        <p class="page-subtitle">فهرست نامه‌های ثبت‌شده و قابل مشاهده بر اساس سطح دسترسی شما.</p>
+    </div>
+    <a class="btn btn-primary" href="{% url 'secretariat:letter_create' %}">ثبت نامه جدید</a>
+</section>
+
+<section class="card app-card mb-3">
+    <div class="card-body">
+        <form method="get" class="row g-3 align-items-end" role="search">
+            <div class="col-12 col-lg-4">
+                <label class="form-label" for="id_q">{{ form.q.label }}</label>
+                {{ form.q }}
+                {% for error in form.q.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+            </div>
+            <div class="col-12 col-sm-6 col-lg-2">
+                <label class="form-label" for="id_status">{{ form.status.label }}</label>
+                {{ form.status }}
+                {% for error in form.status.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+            </div>
+            {% if is_outgoing %}
+            <div class="col-12 col-sm-6 col-lg-2">
+                <label class="form-label" for="id_dispatch_status">{{ form.dispatch_status.label }}</label>
+                {{ form.dispatch_status }}
+                {% for error in form.dispatch_status.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+            </div>
+            {% endif %}
+            <div class="col-12 col-sm-6 {% if is_outgoing %}col-lg-1{% else %}col-lg-2{% endif %}">
+                <label class="form-label" for="id_date_from">{{ form.date_from.label }}</label>
+                {{ form.date_from }}
+                {% for error in form.date_from.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+            </div>
+            <div class="col-12 col-sm-6 {% if is_outgoing %}col-lg-1{% else %}col-lg-2{% endif %}">
+                <label class="form-label" for="id_date_to">{{ form.date_to.label }}</label>
+                {{ form.date_to }}
+                {% for error in form.date_to.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+            </div>
+            <div class="col-12 col-sm-6 col-lg-2 d-flex gap-2">
+                <button class="btn btn-primary flex-fill" type="submit">اعمال فیلتر</button>
+                <a class="btn btn-outline-secondary" href="{% if is_outgoing %}{% url 'secretariat:outgoing_letters' %}{% else %}{% url 'secretariat:incoming_letters' %}{% endif %}">پاک‌کردن</a>
+            </div>
+        </form>
+        {% if form.non_field_errors %}<div class="alert alert-danger mt-3 mb-0">{{ form.non_field_errors }}</div>{% endif %}
+    </div>
+</section>
+
+<section class="card app-card">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h2 class="h6 mb-0">نتایج دفتر ثبت</h2>
+        <span class="small text-muted">{{ page_obj.paginator.count }} نامه</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>شماره ثبت</th>
+                    <th>موضوع</th>
+                    {% if is_outgoing %}<th>گیرنده</th>{% else %}<th>فرستنده / مرجع</th>{% endif %}
+                    {% if is_outgoing %}<th>واحد صادرکننده</th>{% endif %}
+                    <th>تاریخ ثبت</th>
+                    <th>وضعیت</th>
+                    {% if is_outgoing %}<th>وضعیت ارسال</th>{% endif %}
+                    <th>جزئیات</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for letter in page_obj %}
+                    <tr>
+                        <td class="text-nowrap fw-semibold">{{ letter.registration_number }}</td>
+                        <td><div class="fw-semibold">{{ letter.subject }}</div><small class="text-muted">{{ letter.get_direction_display }}</small>{% if letter.previous_letter %}<small class="d-block text-primary mt-1">پیروی نامه: {{ letter.previous_letter.get_direction_display }} {{ letter.previous_letter.registration_number }}</small>{% endif %}</td>
+                        {% if is_outgoing %}
+                            <td>
+                                {{ letter.recipient_organization|default:letter.recipient_name|default:"ثبت نشده" }}
+                                {% if letter.recipient_department %}<small class="d-block text-muted">{{ letter.recipient_department }}</small>{% endif %}
+                            </td>
+                        {% else %}
+                            <td>
+                                {{ letter.sender_name|default:"ثبت نشده" }}
+                                {% if letter.sender_reference_number %}<small class="d-block text-muted">شماره مرجع: {{ letter.sender_reference_number }}</small>{% endif %}
+                                {% if letter.sender_date %}<small class="d-block text-muted">تاریخ مرجع: {{ letter.sender_date|jalali_date }}</small>{% endif %}
+                            </td>
+                        {% endif %}
+                        {% if is_outgoing %}<td>{{ letter.origin_unit.name|default:"—" }}</td>{% endif %}
+                        <td class="text-nowrap">{{ letter.registered_at|jalali_datetime }}</td>
+                        <td>{{ letter.get_status_display }}</td>
+                        {% if is_outgoing %}
+                            <td>
+                                {% if letter.dispatch_date %}
+                                    <span class="badge text-bg-success">ارسال شده</span>
+                                    <small class="d-block text-muted">{{ letter.dispatch_date|jalali_date }} · {{ letter.get_dispatch_method_display }}</small>
+                                    {% if letter.dispatch_tracking_number %}<small class="d-block text-muted">رهگیری: {{ letter.dispatch_tracking_number }}</small>{% endif %}
+                                    {% if letter.dispatched_by %}<small class="d-block text-muted">ثبت توسط: {{ letter.dispatched_by.get_full_name|default:letter.dispatched_by.username }}</small>{% endif %}
+                                {% elif letter.status == "canceled" %}
+                                    <span class="badge text-bg-secondary">لغوشده</span>
+                                {% elif letter.status == "archived" %}
+                                    <span class="badge text-bg-secondary">بایگانی‌شده</span>
+                                {% else %}
+                                    <span class="badge text-bg-warning">در انتظار ارسال</span>
+                                    {% if letter.can_dispatch %}<a class="btn btn-sm btn-outline-primary d-block mt-1" href="{% url 'secretariat:letter_dispatch' letter.pk %}">ثبت ارسال</a>{% endif %}
+                                {% endif %}
+                            </td>
+                        {% endif %}
+                        <td class="text-nowrap"><a class="btn btn-sm btn-outline-secondary" href="{% url 'secretariat:letter_detail' letter.pk %}">مشاهده نامه</a></td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="{% if is_outgoing %}8{% else %}6{% endif %}" class="text-center text-muted py-5">نامه‌ای با این شرایط پیدا نشد.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% include "secretariat/_pagination.html" with pagination_label=pagination_label %}
+{% endblock %}
