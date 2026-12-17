@@ -148,6 +148,7 @@ services:
       - SETUID
     ports:
       - "80:8080"
+      - "443:8443"
     networks:
       staging_proxy:
         ipv4_address: 172.30.250.10
