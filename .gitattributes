@@ -1,0 +1,5 @@
+/.env.staging.example text eol=lf
+/create-staging-env.sh text eol=lf
+/docker-compose.staging.yml text eol=lf
+/deploy/nginx-staging/default.conf text eol=lf
+/hmdbareblagh/staging.py text eol=lf/.gitattributes text eol=lf
