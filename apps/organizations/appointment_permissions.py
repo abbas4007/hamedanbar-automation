@@ -213,6 +213,39 @@ def active_organizational_appointments(
     return valid_appointments
 
 
+def active_unit_appointment_ids(user, association=None):
+    """IDs of active, unit-scoped organizational appointments held by a user.
+
+    Association-wide leadership appointments deliberately do not grant access
+    to every unit mailbox. Each returned unit is validated by the centralized
+    appointment eligibility and active-hierarchy checks above.
+    """
+    appointments = active_organizational_appointments(
+        user,
+        association=association,
+    )
+    return {
+        appointment.unit_id
+        for appointment in appointments
+        if (
+            appointment.unit_id is not None
+            and appointment.position.scope == appointment.position.Scope.UNIT
+        )
+    }
+
+
+def has_active_unit_appointment(user, unit):
+    """Whether the user currently holds an eligible appointment in this unit."""
+    if unit is None or not getattr(unit, "is_active", False):
+        return False
+    if not getattr(getattr(unit, "association", None), "is_active", False):
+        return False
+    return unit.pk in active_unit_appointment_ids(
+        user,
+        association=unit.association_id,
+    )
+
+
 def has_active_organizational_position(
     user,
     association,
