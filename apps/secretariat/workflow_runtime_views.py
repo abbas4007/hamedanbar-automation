@@ -129,6 +129,7 @@ class WorkflowRuntimeActionForm(forms.Form) :
             association_id=run.letter.association_id,
             association__is_active=True,
             is_active=True,
+            is_routable=True,
         ).order_by("name")
         if self.is_leadership_stage:
             if stage.delegation_unit_id:
