@@ -5,6 +5,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}مدیریت کاربران | سامانه ابلاغ کانون{% endblock %}</title>
+    <meta name="theme-color" content="#0b1f38">
+    <link rel="manifest" href="/pwa/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="{% static 'secretariat/pwa/icons/icon-192-v5.png' %}">
     <link rel="stylesheet" href="{% static 'secretariat/css/design-tokens.css' %}?v=hmb-design-v1">
     <link rel="stylesheet" href="{% static 'secretariat/vendor/bootstrap/css/bootstrap.rtl.min.css' %}">
     
@@ -35,6 +38,7 @@
     {% endif %}
     <link rel="stylesheet" href="{% static 'secretariat/css/design-system.css' %}?v=hmb-design-v1">
     <link rel="stylesheet" href="{% static 'secretariat/css/local-fonts.css' %}">
+    <link rel="stylesheet" href="{% static 'secretariat/pwa/install-experience.css' %}?v=2">
 </head>
 <body class="staff-management-app">
 <header class="topbar py-3">
@@ -89,5 +93,6 @@
 <!-- HMB_IN_APP_TOAST_V1_JS -->
 <script src="{% static 'secretariat/pwa/in-app-toast.js' %}?v=in-app-toast-v2" defer></script>
 {% endif %}
+{% include "partials/pwa_install_experience.html" %}
 </body>
 </html>
