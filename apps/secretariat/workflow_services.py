@@ -904,15 +904,19 @@ def _workflow_stage_access_cached(
         WorkflowStage.AssigneeRole.UNIT_STAFF,
         WorkflowStage.AssigneeRole.UNIT_MANAGER,
     ):
-        if membership is None:
-            return False
         unit = stage.target_unit
         if (
             unit is None
             or not unit.is_active
+            or not unit.association.is_active
             or unit.association_id != run.letter.association_id
         ):
             return False
+        if membership is None:
+            return (
+                role != WorkflowStage.AssigneeRole.UNIT_MANAGER
+                and unit.pk in appointed_unit_ids
+            )
         roles = assignment_roles.get((membership.pk, unit.pk), set())
         if role == WorkflowStage.AssigneeRole.UNIT_MANAGER:
             return UnitAssignment.Role.UNIT_MANAGER in roles
