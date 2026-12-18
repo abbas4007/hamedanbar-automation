@@ -407,8 +407,12 @@ class WorkflowStage(models.Model):
                 association_id = self.version.definition.association_id
                 if delegation_unit.association_id != association_id:
                     errors["delegation_unit"] = "واحد واگذاری باید متعلق به کانون همین گردش کار باشد."
-                elif not delegation_unit.is_active or not delegation_unit.association.is_active:
-                    errors["delegation_unit"] = "واحد واگذاری باید فعال باشد."
+                elif (
+                    not delegation_unit.is_active
+                    or not delegation_unit.association.is_active
+                    or not delegation_unit.is_routable
+                ):
+                    errors["delegation_unit"] = "واحد واگذاری باید فعال و قابل ارجاع باشد."
 
         if errors:
             raise ValidationError(errors)
