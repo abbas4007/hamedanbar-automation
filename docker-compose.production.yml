@@ -88,6 +88,7 @@ services:
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
       PRIVATE_MEDIA_ROOT: /srv/private_media
+      UPLOAD_QUARANTINE_ROOT: /srv/private_imports
       NGINX_PROXY_CIDR: 172.30.250.10/32
       WEBPUSH_VAPID_PRIVATE_KEY_PATH: /run/secrets/webpush_vapid_private_key
       GUNICORN_FORWARDER_ALLOW_IPS: 172.30.250.10
@@ -105,6 +106,7 @@ services:
       - staticfiles:/app/staticfiles
       - media_data:/app/media
       - private_media:/srv/private_media
+      - private_imports:/srv/private_imports
     expose:
       - "8000"
     shm_size: 256m
@@ -228,6 +230,7 @@ volumes:
   staticfiles:
   media_data:
   private_media:
+  private_imports:
   letsencrypt_data:
   certbot_webroot:
 
