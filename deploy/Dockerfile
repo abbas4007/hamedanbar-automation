@@ -21,10 +21,10 @@ COPY . /app
 
 RUN groupadd --system --gid 10001 django \
     && useradd --system --uid 10001 --gid django --home-dir /app --shell /usr/sbin/nologin django \
-    && mkdir -p /app/staticfiles /app/media /srv/private_media \
-    && chown -R django:django /app/staticfiles /app/media /srv/private_media \
+    && mkdir -p /app/staticfiles /app/media /srv/private_media /srv/private_imports \
+    && chown -R django:django /app/staticfiles /app/media /srv/private_media /srv/private_imports \
     && chmod 0755 /app/staticfiles /app/media \
-    && chmod 0700 /srv/private_media
+    && chmod 0700 /srv/private_media /srv/private_imports
 
 USER 10001:10001
 
