@@ -229,6 +229,7 @@ def active_unit_appointment_ids(user, association=None):
         for appointment in appointments
         if (
             appointment.unit_id is not None
+            and appointment.unit.is_routable
             and appointment.position.scope == appointment.position.Scope.UNIT
         )
     }
