@@ -254,6 +254,7 @@ MAILERS = {
 AUTH_USER_MODEL = "accounts.User"
 LAWYER_LOGIN_REDIRECT_URL = "/accounts/dashboard/"
 GHASEDAK_API_KEY = os.environ.get("GHASEDAK_API_KEY", "").strip()
+GHASEDAK_SENDER_NUMBER = os.environ.get("GHASEDAK_SENDER_NUMBER", "").strip()
 GHASEDAK_OTP_TEMPLATE = os.environ.get("GHASEDAK_OTP_TEMPLATE", "").strip()
 GHASEDAK_TIMEOUT = float(os.environ.get("GHASEDAK_TIMEOUT", "15"))
 SMS_DELIVERY_MODE = os.environ.get("SMS_DELIVERY_MODE", "ghasedak").strip().lower()  # ghasedak | internal (DEBUG only)
