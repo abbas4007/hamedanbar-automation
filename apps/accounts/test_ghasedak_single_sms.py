@@ -8,6 +8,9 @@ from apps.accounts.sms_backends import send_ghasedak_single_sms
 
 
 @override_settings(
+    DEBUG=True,
+    SMS_DELIVERY_MODE="ghasedak",
+    SMS_ADMIN_INBOX_CAPTURE_ENABLED=False,
     GHASEDAK_API_KEY="test-api-key",
     GHASEDAK_SENDER_NUMBER="30001234",
     GHASEDAK_TIMEOUT=7,

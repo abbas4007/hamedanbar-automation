@@ -8,6 +8,9 @@ from apps.accounts.sms_backends import send_ghasedak_staff_password_reset_sms
 
 
 @override_settings(
+    DEBUG=True,
+    SMS_DELIVERY_MODE="ghasedak",
+    SMS_ADMIN_INBOX_CAPTURE_ENABLED=False,
     GHASEDAK_API_KEY="test-ghasedak-key",
     GHASEDAK_SENDER_NUMBER="100022029",
     GHASEDAK_TIMEOUT=7,
