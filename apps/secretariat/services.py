@@ -175,7 +175,10 @@ def _require_active_staff_assignment(*, user, unit, allow_association_manager=Tr
         ended_at__isnull=True,
     ).first()
     if membership is None:
-        raise ValidationError("کاربر همکاری فعال با این کانون ندارد.")
+        from apps.organizations.appointment_permissions import has_active_unit_appointment
+        if has_active_unit_appointment(user, unit):
+            return None
+        raise ValidationError("کاربر همکاری فعال یا انتساب سازمانی معتبر با این کانون ندارد.")
 
     if allow_association_manager:
         from apps.organizations.permissions import has_association_wide_management_access
