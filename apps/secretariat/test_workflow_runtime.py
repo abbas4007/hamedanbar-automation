@@ -3,6 +3,12 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.test import TestCase
 
 from apps.organizations.models import Association, OrganizationalUnit, StaffMembership, UnitAssignment
+from apps.organizations.appointment_models import (
+    MemberAssociationMembership,
+    OrganizationalAppointment,
+    OrganizationalPosition,
+)
+from apps.members.models import MemberProfile
 from .models import Delivery, DeliveryEvent, Letter
 from .workflow_models import WorkflowActionLog, WorkflowDefinition, WorkflowRun, WorkflowStage, WorkflowVersion
 from .workflow_services import (
@@ -607,3 +613,125 @@ class WorkflowRuntimeTests(TestCase):
         self.assertEqual(completed_delivery.status, Delivery.Status.COMPLETED)
         with self.assertRaises(PermissionDenied):
             _require_workflow_staff(president_user)
+
+
+    def test_unit_appointee_can_access_only_their_unit_workflow_stage(self):
+        member_user = User.objects.create_user(
+            username="runtime-commission-member",
+            password="Strong-Test-Password-123!",
+        )
+        profile = MemberProfile.objects.create(
+            user=member_user,
+            member_type=MemberProfile.MemberType.LAWYER,
+            membership_status=MemberProfile.MembershipStatus.ACTIVE,
+            license_number="RT-APP-1001",
+        )
+        member_bar = MemberAssociationMembership.objects.create(
+            member_profile=profile,
+            association=self.association,
+        )
+        position = OrganizationalPosition.objects.create(
+            association=self.association,
+            title="عضو واحد بررسی",
+            scope=OrganizationalPosition.Scope.UNIT,
+            unit_type=self.unit.unit_type,
+            allow_members=True,
+            eligible_member_types=["lawyer"],
+            allow_staff=False,
+        )
+        OrganizationalAppointment.objects.create(
+            association=self.association,
+            unit=self.unit,
+            position=position,
+            member_association_membership=member_bar,
+        )
+
+        definition = WorkflowDefinition.objects.create(
+            association=self.association,
+            direction=WorkflowDefinition.Direction.OUTGOING,
+            name="گردش کار واحدی عضو منصوب",
+            selection_key="professional-unit-appointment",
+            created_by=self.admin,
+        )
+        version = WorkflowVersion.objects.create(
+            definition=definition,
+            version_number=1,
+            status=WorkflowVersion.Status.DRAFT,
+            created_by=self.admin,
+            change_note="آزمون انتساب واحدی",
+        )
+        stage = WorkflowStage.objects.create(
+            version=version,
+            position=1,
+            name="رسیدگی عضو منصوب واحد",
+            assignee_role=WorkflowStage.AssigneeRole.UNIT_STAFF,
+            target_unit=self.unit,
+            allowed_actions=[WorkflowStage.Action.APPROVE, WorkflowStage.Action.COMMENT],
+        )
+        version = publish_workflow_version(
+            definition_id=definition.pk,
+            version_id=version.pk,
+            actor=self.admin,
+        )
+
+        letter = Letter.objects.create(
+            association=self.association,
+            direction=Letter.Direction.OUTGOING,
+            status=Letter.Status.REGISTERED,
+            registration_number="RT-APP-1405-0001",
+            subject="نامه گردش کار عضو منصوب",
+            sender_name="کانون آزمون",
+            created_by=self.admin,
+            registered_by=self.admin,
+        )
+        intake_delivery = Delivery.objects.create(
+            letter=letter,
+            recipient_unit=self.intake_unit,
+            assigned_by=self.admin,
+        )
+        run = start_letter_workflow_if_configured(
+            letter=letter,
+            actor=self.admin,
+            workflow_key="professional-unit-appointment",
+            delivery=intake_delivery,
+        )
+        current_delivery = run.current_delivery
+
+        self.assertEqual(run.current_stage_id, stage.pk)
+        self.assertTrue(
+            actor_can_handle_workflow_stage(
+                run=run,
+                stage=run.current_stage,
+                actor=member_user,
+                delivery=current_delivery,
+            )
+        )
+        self.assertTrue(
+            can_user_act_on_workflow_delivery(
+                delivery=current_delivery,
+                actor=member_user,
+            )
+        )
+        self.assertIn(
+            current_delivery.pk,
+            workflow_delivery_ids_for_user(member_user),
+        )
+
+        # Unit appointment grants a unit task, not the manager-only stage role.
+        self.assertFalse(
+            actor_can_handle_workflow_stage(
+                run=self.run,
+                stage=self.run.current_stage,
+                actor=member_user,
+                delivery=self.delivery,
+            )
+        )
+
+        self.client.force_login(member_user)
+        response = self.client.get(
+            reverse(
+                "secretariat:workflow_delivery_action",
+                kwargs={"delivery_id": current_delivery.pk},
+            )
+        )
+        self.assertEqual(response.status_code, 200)
