@@ -21,6 +21,10 @@ from apps.organizations.models import (
     UnitAssignment,
 )
 from apps.organizations.permissions import has_active_unit_role
+from apps.organizations.appointment_permissions import (
+    active_unit_appointment_ids,
+    has_active_unit_appointment,
+)
 
 from .forms import (
     AssignDeliveryForm,
@@ -85,6 +89,7 @@ def _accessible_unit_ids(user, association_id=None):
     from apps.organizations.permissions import managed_association_ids
 
     unit_ids = set(_active_assignments(user).values_list("unit_id", flat=True))
+    unit_ids.update(active_unit_appointment_ids(user, association=association_id))
     managed_ids = managed_association_ids(user)
     if association_id is not None:
         managed_ids &= {getattr(association_id, "pk", association_id)}
@@ -118,6 +123,17 @@ def _require_active_staff(user) :
         raise PermissionDenied("حساب شما در گروه کارکنان یا مدیران قرار ندارد.")
     if not _active_memberships(user).exists() :
         raise PermissionDenied("حساب شما همکاری فعال با کانون ندارد.")
+
+
+def _require_delivery_access(user):
+    """Allow staff and explicitly appointed professionals into their own unit inboxes."""
+    if not getattr(user, "is_active", False):
+        raise PermissionDenied("حساب کاربری فعال نیست.")
+    if MemberProfile.objects.filter(user_id=user.pk).exists():
+        if not active_unit_appointment_ids(user):
+            raise PermissionDenied("برای مشاهده کارتابل واحد، انتساب سازمانی فعال لازم است.")
+        return
+    _require_active_staff(user)
 
 
 def _delivery_queryset_for_user(user) :
@@ -235,6 +251,8 @@ def _can_act_on_delivery(user, delivery) :
         return False
     if _active_assignments(user).filter(unit_id = unit.pk).exists() :
         return True
+    if has_active_unit_appointment(user, unit):
+        return True
     from apps.organizations.permissions import has_association_wide_management_access
     return has_association_wide_management_access(user, unit.association_id)
 
@@ -327,7 +345,7 @@ def _get_visible_delivery(user, delivery_id) :
     ):
         return workflow_delivery
 
-    _require_active_staff(user)
+    _require_delivery_access(user)
     visible_details = _visible_delivery_details(user)
 
     # First: normal content access through the centralized policy.
@@ -523,7 +541,10 @@ def delivery_list(request) :
     except PermissionDenied:
         visible_requests = OnlineRequest.objects.none()
 
-    if not has_staff_access and not has_request_access:
+    has_unit_appointment_access = bool(active_unit_appointment_ids(request.user))
+    has_delivery_access = has_staff_access or has_unit_appointment_access
+
+    if not has_delivery_access and not has_request_access:
         raise PermissionDenied("برای مشاهده کارتابل مکاتبات مجوز لازم را ندارید.")
 
     from .delivery_filtering import filter_delivery_sent_date_range
@@ -542,7 +563,7 @@ def delivery_list(request) :
     # Only the actionable delivery inbox uses UNION ALL. Other boxes retain
     # their existing visibility and issued-record semantics.
     delivery_query_branches = None
-    if has_staff_access:
+    if has_delivery_access:
         if selected_box == "action":
             delivery_query_branches = list(
                 _delivery_querysets_for_user(request.user)
@@ -635,7 +656,7 @@ def delivery_list(request) :
                 branch.filter(delivery_search).distinct()
                 for branch in delivery_query_branches
             ]
-        elif has_staff_access:
+        elif has_delivery_access:
             deliveries = deliveries.filter(delivery_search).distinct()
         else:
             deliveries = Delivery.objects.none()
@@ -652,7 +673,7 @@ def delivery_list(request) :
     date_from_value = (request.GET.get("date_from") or "").strip()
     date_to_value = (request.GET.get("date_to") or "").strip()
     date_filter_errors = []
-    if has_staff_access:
+    if has_delivery_access:
         if delivery_query_branches is not None:
             filtered_branches = []
             for branch in delivery_query_branches:
@@ -681,7 +702,7 @@ def delivery_list(request) :
     for error in dict.fromkeys(date_filter_errors):
         messages.error(request, error)
 
-    if has_staff_access:
+    if has_delivery_access:
         # Preserve the centralized confidentiality policy. Apply it separately
         # to each branch after user filters, then combine only authorized rows.
         if delivery_query_branches is not None:
