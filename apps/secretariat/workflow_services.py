@@ -16,6 +16,10 @@ from apps.organizations.appointment_models import (
     MemberAssociationMembership, OrganizationalAppointment, OrganizationalPosition,
 )
 from apps.organizations.models import Association, OrganizationalUnit, StaffMembership, UnitAssignment
+from apps.organizations.appointment_permissions import (
+    active_unit_appointment_ids,
+    has_active_unit_appointment,
+)
 
 from .workflow_models import (
     WorkflowActionLog, WorkflowDefinition, WorkflowStage, WorkflowVersion, WorkflowRun,
@@ -806,6 +810,11 @@ def actor_can_handle_workflow_stage(*, run, stage, actor, delivery=None, lock=Fa
         lock=lock,
     )
     if membership is None:
+        if (
+            role in (WorkflowStage.AssigneeRole.UNIT, WorkflowStage.AssigneeRole.UNIT_STAFF)
+            and stage.target_unit_id
+        ):
+            return has_active_unit_appointment(actor, stage.target_unit)
         return False
 
     if role in (WorkflowStage.AssigneeRole.UNIT, WorkflowStage.AssigneeRole.UNIT_STAFF,
@@ -873,7 +882,7 @@ def is_workflow_controlled_delivery(delivery):
 
 def _workflow_stage_access_cached(
     *, run, delivery, user, membership_by_association,
-    assignment_roles, delegated_keys, leadership_roles,
+    assignment_roles, appointed_unit_ids, delegated_keys, leadership_roles,
 ):
     """Pure-Python stage predicate over data loaded in batches for the inbox."""
     stage = run.current_stage
@@ -908,8 +917,8 @@ def _workflow_stage_access_cached(
         if role == WorkflowStage.AssigneeRole.UNIT_MANAGER:
             return UnitAssignment.Role.UNIT_MANAGER in roles
         if role == WorkflowStage.AssigneeRole.UNIT_STAFF:
-            return bool(roles - {UnitAssignment.Role.UNIT_MANAGER})
-        return bool(roles)
+            return bool(roles - {UnitAssignment.Role.UNIT_MANAGER}) or unit.pk in appointed_unit_ids
+        return bool(roles) or unit.pk in appointed_unit_ids
 
     if role == WorkflowStage.AssigneeRole.SPECIFIC_EMPLOYEE:
         return membership is not None and membership.pk == stage.target_membership_id
@@ -1002,6 +1011,7 @@ def workflow_delivery_ids_for_user(user):
         ).select_related("association", "user")
     )
     active_appointments = _active_workflow_appointments(user=user)
+    appointed_unit_ids = active_unit_appointment_ids(user)
     active_member_associations = set(
         MemberAssociationMembership.objects.filter(
             member_profile__user_id=user.pk,
@@ -1022,6 +1032,14 @@ def workflow_delivery_ids_for_user(user):
         appointment.association_id for appointment in active_appointments
     )
     association_ids.update(active_member_associations)
+    if appointed_unit_ids:
+        association_ids.update(
+            OrganizationalUnit.objects.filter(
+                pk__in=appointed_unit_ids,
+                is_active=True,
+                association__is_active=True,
+            ).values_list("association_id", flat=True)
+        )
     if not association_ids:
         return []
 
@@ -1146,6 +1164,7 @@ def workflow_delivery_ids_for_user(user):
             user=user,
             membership_by_association=membership_by_association,
             assignment_roles=assignment_roles,
+            appointed_unit_ids=appointed_unit_ids,
             delegated_keys=delegated_keys,
             leadership_roles=leadership_roles,
         ):
