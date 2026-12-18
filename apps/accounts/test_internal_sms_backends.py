@@ -89,6 +89,7 @@ class InternalSMSBackendTests(TestCase):
         SMS_DELIVERY_MODE="ghasedak",
         SMS_ADMIN_INBOX_CAPTURE_ENABLED=True,
         GHASEDAK_API_KEY="test-api-key",
+        GHASEDAK_SENDER_NUMBER="30001234",
         GHASEDAK_TIMEOUT=7,
     )
     @patch("apps.accounts.sms_backends.urlopen")
@@ -97,22 +98,23 @@ class InternalSMSBackendTests(TestCase):
         response.status = 200
         response.getcode.return_value = 200
         response.read.return_value = json.dumps({
-            "result": "success",
-            "messageids": "2387931",
+            "Data": {"MessageId": "2387931"},
+            "IsSuccess": True,
+            "StatusCode": 200,
+            "Message": "با موفقیت انجام شد",
         }).encode("utf-8")
         response.__enter__.return_value = response
         response.__exit__.return_value = False
         urlopen_mock.return_value = response
 
-        with patch.dict("os.environ", {"GHASEDAK_SENDER_NUMBER": "30001234"}):
-            result = send_ghasedak_single_sms(mobile="09121112233", code="123456")
+        result = send_ghasedak_single_sms(mobile="09121112233", code="123456")
 
-        self.assertEqual(result["messageids"], "2387931")
+        self.assertEqual(result["Data"]["MessageId"], "2387931")
         self.assertEqual(urlopen_mock.call_count, 1)
         request = urlopen_mock.call_args.args[0]
         self.assertEqual(
             request.full_url,
-            "https://api.ghasedaksms.com/v2/sms/send/simple",
+            "https://gateway.ghasedak.me/rest/api/v1/WebService/SendSingleSMS",
         )
         row = DevelopmentSMSMessage.objects.get(
             destination_mobile="09121112233",
