@@ -101,11 +101,15 @@ class EmployeeManagementForm(forms.Form):
             initial_association = self.initial.get("association")
             association_id = getattr(initial_association, "pk", initial_association)
         if not association_id:
-            default_association = Association.objects.filter(
-                code="ham", is_active=True
-            ).only("pk").first()
-            association_id = default_association.pk if default_association else None
-            if default_association:
+            active_associations = Association.objects.filter(
+                is_active=True
+            ).only("pk").order_by("name")
+            # This installation currently operates one association. Do not rely
+            # on a hard-coded association code such as "ham"; use the sole
+            # active association automatically when there is exactly one.
+            if active_associations.count() == 1:
+                default_association = active_associations.first()
+                association_id = default_association.pk
                 self.initial["association"] = default_association.pk
 
         active_units = OrganizationalUnit.objects.filter(
