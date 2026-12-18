@@ -6,6 +6,11 @@ from django.utils import timezone
 
 from apps.accounts.managers import EMPLOYEES_GROUP_NAME, MANAGERS_GROUP_NAME, MEMBERS_GROUP_NAME
 from apps.members.models import MemberProfile
+from apps.organizations.appointment_models import (
+    MemberAssociationMembership,
+    OrganizationalAppointment,
+    OrganizationalPosition,
+)
 from apps.organizations.leadership_models import AssociationLeadershipAssignment
 from apps.organizations.models import Association, OrganizationalUnit, StaffMembership, UnitAssignment
 from .models import Delivery, Letter, OnlineRequest
@@ -244,3 +249,144 @@ class SecretariatInboxPresentationTests(TestCase):
         self.assertContains(response, "اولویت و وضعیت")
         self.assertContains(response, "INBOX-1405-01")
         self.assertContains(response, "فوری")
+
+
+    def test_unit_appointee_gets_only_their_unit_inbox_and_cannot_route_as_manager(self):
+        commission_root = OrganizationalUnit.objects.create(
+            association=self.association,
+            name="کمیسیون‌ها",
+            code="commissions-test",
+            unit_type=OrganizationalUnit.UnitType.COMMISSION,
+            is_routable=False,
+        )
+        commission = OrganizationalUnit.objects.create(
+            association=self.association,
+            name="کمیسیون حمایت",
+            code="commission-support-test",
+            unit_type=OrganizationalUnit.UnitType.COMMISSION,
+            parent=commission_root,
+            is_routable=True,
+        )
+        finance = OrganizationalUnit.objects.create(
+            association=self.association,
+            name="امور مالی",
+            code="finance-test",
+            unit_type=OrganizationalUnit.UnitType.DEPARTMENT,
+        )
+
+        member_user = User.objects.create_user(
+            username="commission-appointee",
+            password="test-password",
+        )
+        profile = MemberProfile.objects.create(
+            user=member_user,
+            member_type=MemberProfile.MemberType.LAWYER,
+            membership_status=MemberProfile.MembershipStatus.ACTIVE,
+            license_number="APP-1001",
+        )
+        member_bar = MemberAssociationMembership.objects.create(
+            member_profile=profile,
+            association=self.association,
+        )
+        position = OrganizationalPosition.objects.create(
+            association=self.association,
+            title="عضو کمیسیون حمایت",
+            scope=OrganizationalPosition.Scope.UNIT,
+            unit_type=OrganizationalUnit.UnitType.COMMISSION,
+            allow_members=True,
+            eligible_member_types=["lawyer"],
+            allow_staff=False,
+        )
+        OrganizationalAppointment.objects.create(
+            association=self.association,
+            unit=commission,
+            position=position,
+            member_association_membership=member_bar,
+        )
+
+        commission_letter = Letter.objects.create(
+            association=self.association,
+            direction=Letter.Direction.INCOMING,
+            status=Letter.Status.REGISTERED,
+            registration_number="APPT-INBOX-001",
+            subject="نامه قابل مشاهده کمیسیون حمایت",
+            sender_name="مرجع آزمایشی",
+            created_by=self.user,
+            registered_by=self.user,
+            registered_at=timezone.now(),
+        )
+        commission_delivery = Delivery.objects.create(
+            letter=commission_letter,
+            recipient_unit=commission,
+            assigned_by=self.user,
+            status=Delivery.Status.PENDING,
+        )
+
+        finance_letter = Letter.objects.create(
+            association=self.association,
+            direction=Letter.Direction.INCOMING,
+            status=Letter.Status.REGISTERED,
+            registration_number="APPT-INBOX-002",
+            subject="نامه خصوصی امور مالی",
+            sender_name="مرجع آزمایشی",
+            created_by=self.user,
+            registered_by=self.user,
+            registered_at=timezone.now(),
+        )
+        Delivery.objects.create(
+            letter=finance_letter,
+            recipient_unit=finance,
+            assigned_by=self.user,
+            status=Delivery.Status.PENDING,
+        )
+
+        confidential_letter = Letter.objects.create(
+            association=self.association,
+            direction=Letter.Direction.INCOMING,
+            status=Letter.Status.REGISTERED,
+            confidentiality=Letter.Confidentiality.CONFIDENTIAL,
+            registration_number="APPT-INBOX-003",
+            subject="نامه محرمانه کمیسیون",
+            sender_name="مرجع محرمانه",
+            created_by=self.user,
+            registered_by=self.user,
+            registered_at=timezone.now(),
+        )
+        Delivery.objects.create(
+            letter=confidential_letter,
+            recipient_unit=commission,
+            assigned_by=self.user,
+            status=Delivery.Status.PENDING,
+        )
+
+        self.client.force_login(member_user)
+        inbox = self.client.get(reverse("secretariat:inbox"))
+
+        self.assertEqual(inbox.status_code, 200)
+        self.assertContains(inbox, commission_letter.subject)
+        self.assertNotContains(inbox, finance_letter.subject)
+        self.assertNotContains(inbox, confidential_letter.subject)
+
+        detail = self.client.get(
+            reverse("secretariat:delivery_detail", kwargs={"pk": commission_delivery.pk})
+        )
+        self.assertEqual(detail.status_code, 200)
+        self.assertTrue(detail.context["can_view_content"])
+        self.assertFalse(detail.context["can_manage"])
+        self.assertFalse(detail.context["can_route"])
+
+        action = self.client.post(
+            reverse(
+                "secretariat:delivery_action",
+                kwargs={"pk": commission_delivery.pk, "action": "received"},
+            )
+        )
+        self.assertEqual(action.status_code, 302)
+        commission_delivery.refresh_from_db()
+        self.assertEqual(commission_delivery.status, Delivery.Status.RECEIVED)
+
+        manager_only_route = self.client.post(
+            reverse("secretariat:route_delivery", kwargs={"pk": commission_delivery.pk}),
+            {"recipient_unit": finance.pk, "internal_note": "ارجاع غیرمجاز"},
+        )
+        self.assertEqual(manager_only_route.status_code, 403)
