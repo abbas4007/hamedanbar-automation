@@ -8,14 +8,12 @@
   const root = document.querySelector("[data-pwa-controls]");
   if (!root || root.dataset.authenticated !== "1") return;
 
-  const installButton = root.querySelector("[data-pwa-install]");
   const enableButton = root.querySelector("[data-pwa-enable]");
   const disableButton = root.querySelector("[data-pwa-disable]");
   const status = root.querySelector("[data-pwa-status]");
   const userKey = root.dataset.userKey || "browser";
   const dismissedKey = `hmb-pwa-prompt-dismissed-v3:${userKey}`;
 
-  let installPrompt = null;
   let registration = null;
   let vapidPublicKey = "";
   let currentSubscription = null;
@@ -247,31 +245,6 @@
     rememberPromptDismissed();
     setExpanded(next);
     if (next) renderPanel();
-  });
-
-  window.addEventListener("beforeinstallprompt", (event) => {
-    event.preventDefault();
-    installPrompt = event;
-    if (installButton) installButton.hidden = false;
-    // Do not reopen the panel automatically on every page visit.
-  });
-
-  window.addEventListener("appinstalled", () => {
-    installPrompt = null;
-    if (installButton) installButton.hidden = true;
-    showStatus("سامانه روی این دستگاه نصب شد.");
-    if (currentSubscription) setExpanded(false);
-  });
-
-  if (installButton) installButton.addEventListener("click", async () => {
-    if (!installPrompt) return;
-    try {
-      installPrompt.prompt();
-      await installPrompt.userChoice;
-    } finally {
-      installPrompt = null;
-      installButton.hidden = true;
-    }
   });
 
   if (enableButton) enableButton.addEventListener("click", async () => {
