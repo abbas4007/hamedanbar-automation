@@ -909,6 +909,7 @@ def _workflow_stage_access_cached(
             unit is None
             or not unit.is_active
             or not unit.association.is_active
+            or not unit.is_routable
             or unit.association_id != run.letter.association_id
         ):
             return False
@@ -1193,8 +1194,14 @@ def _resolve_stage_recipient(*, run, stage, previous_actor=None):
     )
     if stage.assignee_role in unit_roles:
         unit = stage.target_unit
-        if not unit or not unit.is_active or unit.association_id != run.letter.association_id:
-            raise ValidationError("واحد مسئول این مرحله دیگر فعال یا متعلق به کانون نامه نیست.")
+        if (
+            not unit
+            or not unit.is_active
+            or not unit.association.is_active
+            or not unit.is_routable
+            or unit.association_id != run.letter.association_id
+        ):
+            raise ValidationError("واحد مسئول این مرحله دیگر فعال، قابل ارجاع یا متعلق به کانون نامه نیست.")
         return unit, None
 
     if stage.assignee_role == WorkflowStage.AssigneeRole.SPECIFIC_EMPLOYEE:
