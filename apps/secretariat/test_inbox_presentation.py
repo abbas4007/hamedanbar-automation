@@ -13,6 +13,7 @@ from apps.organizations.appointment_models import (
 )
 from apps.organizations.leadership_models import AssociationLeadershipAssignment
 from apps.organizations.models import Association, OrganizationalUnit, StaffMembership, UnitAssignment
+from .forms import RouteDeliveryForm
 from .models import Delivery, Letter, OnlineRequest
 
 User = get_user_model()
@@ -321,6 +322,12 @@ class SecretariatInboxPresentationTests(TestCase):
             assigned_by=self.user,
             status=Delivery.Status.PENDING,
         )
+        route_form = RouteDeliveryForm(delivery=commission_delivery)
+        route_target_ids = set(
+            route_form.fields["recipient_unit"].queryset.values_list("pk", flat=True)
+        )
+        self.assertNotIn(commission_root.pk, route_target_ids)
+        self.assertIn(finance.pk, route_target_ids)
 
         finance_letter = Letter.objects.create(
             association=self.association,
@@ -372,7 +379,7 @@ class SecretariatInboxPresentationTests(TestCase):
         )
         self.assertEqual(detail.status_code, 200)
         self.assertTrue(detail.context["can_view_content"])
-        self.assertFalse(detail.context["can_manage"])
+        self.assertFalse(detail.context["can_assign"])
         self.assertFalse(detail.context["can_route"])
 
         action = self.client.post(
