@@ -120,6 +120,15 @@ def send_ghasedak_otp_sms(*, mobile, code):
 
     return result
 
+def _safe_ghasedak_diagnostic(value, *, secrets_to_redact=()):
+    diagnostic = str(value or "")
+    for secret in secrets_to_redact:
+        secret = str(secret or "")
+        if secret:
+            diagnostic = diagnostic.replace(secret, "[REDACTED]")
+    return " ".join(diagnostic.split())[:500]
+
+
 # HMB_GHASEDAK_LEGACY_SIMPLE_SMS
 def _send_ghasedak_legacy_single_sms(*, mobile, message, sensitive_values=()):
     """Send a plain-text SMS through the legacy Ghasedak endpoint used before staging."""
