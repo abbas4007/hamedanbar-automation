@@ -429,6 +429,11 @@ def _secretariat_unit_for_user(user, association_id) :
 
 @login_required
 def dashboard(request) :
+    if (
+        MemberProfile.objects.filter(user_id=request.user.pk).exists()
+        and active_unit_appointment_ids(request.user)
+    ):
+        return redirect("secretariat:inbox")
     _require_active_staff(request.user)
     deliveries = _visible_deliveries(request.user)
     drafts = Letter.objects.filter(
