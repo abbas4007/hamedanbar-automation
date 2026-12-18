@@ -1,0 +1,289 @@
+name: Staging Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_deploy:
+        description: "I confirm deployment to the Hamadan Bar staging VPS"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: hmdbareblagh-staging-deploy
+  cancel-in-progress: false
+
+jobs:
+  verify-ci:
+    name: Require successful CI for this exact commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ci_run_url: ${{ steps.verify.outputs.ci_run_url }}
+    steps:
+      - name: Verify target branch and successful Staging CI
+        id: verify
+        uses: actions/github-script@v7
+        env:
+          CONFIRM_DEPLOY: ${{ inputs.confirm_deploy }}
+        with:
+          script: |
+            if (context.ref !== "refs/heads/staging/vps-bootstrap") {
+              core.setFailed("Select the staging/vps-bootstrap branch in the Run workflow menu.");
+              return;
+            }
+
+            if (process.env.CONFIRM_DEPLOY !== "true") {
+              core.setFailed("Deployment confirmation was not checked.");
+              return;
+            }
+
+            const { owner, repo } = context.repo;
+            const response = await github.rest.actions.listWorkflowRuns({
+              owner,
+              repo,
+              workflow_id: "staging-ci.yml",
+              branch: "staging/vps-bootstrap",
+              event: "push",
+              per_page: 100,
+            });
+
+            const successfulRun = response.data.workflow_runs.find((run) =>
+              run.head_sha === context.sha &&
+              run.event === "push" &&
+              run.status === "completed" &&
+              run.conclusion === "success"
+            );
+
+            if (!successfulRun) {
+              core.setFailed(
+                `No successful Staging CI push run was found for commit ${context.sha}. Deploy is blocked.`
+              );
+              return;
+            }
+
+            core.setOutput("ci_run_url", successfulRun.html_url);
+            core.info(`Verified successful CI: ${successfulRun.html_url}`);
+
+  deploy:
+    name: Backup, migrate, deploy and health-check
+    needs: verify-ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    environment:
+      name: staging
+      url: https://eblagh.hamedanbar.ir
+    steps:
+      - name: Prepare pinned SSH credentials
+        shell: bash
+        env:
+          STAGING_SSH_PRIVATE_KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+          STAGING_SSH_KNOWN_HOSTS: ${{ secrets.STAGING_SSH_KNOWN_HOSTS }}
+          STAGING_HOST: 62.60.198.172
+        run: |
+          set -Eeuo pipefail
+          : "${STAGING_SSH_PRIVATE_KEY:?Missing repository secret STAGING_SSH_PRIVATE_KEY}"
+          : "${STAGING_SSH_KNOWN_HOSTS:?Missing repository secret STAGING_SSH_KNOWN_HOSTS}"
+
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$STAGING_SSH_PRIVATE_KEY" > "$HOME/.ssh/staging_deploy_key"
+          printf '%s\n' "$STAGING_SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/staging_deploy_key" "$HOME/.ssh/known_hosts"
+
+          ssh-keygen -y -f "$HOME/.ssh/staging_deploy_key" >/dev/null
+          ssh-keygen -F "$STAGING_HOST" -f "$HOME/.ssh/known_hosts" >/dev/null
+
+      - name: Deploy exact CI-tested commit
+        shell: bash
+        env:
+          STAGING_HOST: 62.60.198.172
+          STAGING_USER: deploy
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -Eeuo pipefail
+
+          ssh \
+            -i "$HOME/.ssh/staging_deploy_key" \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            -o ConnectTimeout=15 \
+            -o ServerAliveInterval=30 \
+            "$STAGING_USER@$STAGING_HOST" "bash -s -- '$TARGET_SHA'" <<'REMOTE'
+          set -Eeuo pipefail
+
+          APP_DIR="/opt/hmdbareblagh"
+          DEPLOY_BRANCH="staging/vps-bootstrap"
+          TARGET_SHA="${1:?Target commit SHA is required}"
+          LOCK_FILE="/tmp/hmdbareblagh-staging-deploy.lock"
+
+          if [[ ! "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid target commit SHA."
+            exit 1
+          fi
+
+          exec 9>"$LOCK_FILE"
+          if ! flock -n 9; then
+            echo "Another staging deployment is already running."
+            exit 1
+          fi
+
+          cd "$APP_DIR"
+
+          git_safe() {
+            git -c safe.directory="$APP_DIR" -C "$APP_DIR" "$@"
+          }
+
+          dc() {
+            docker compose --env-file "$APP_DIR/.env.staging" -f "$APP_DIR/docker-compose.staging.yml" "$@"
+          }
+
+          if [[ "$(git_safe branch --show-current)" != "$DEPLOY_BRANCH" ]]; then
+            echo "VPS checkout is not on $DEPLOY_BRANCH."
+            exit 1
+          fi
+
+          if [[ -n "$(git_safe status --porcelain --untracked-files=no)" ]]; then
+            echo "Tracked files on the VPS are modified; refusing to overwrite them."
+            exit 1
+          fi
+
+          if [[ ! -r "$APP_DIR/.env.staging" ]]; then
+            echo "The VPS .env.staging file is missing or unreadable."
+            exit 1
+          fi
+
+          docker info >/dev/null
+          docker compose version
+          dc config -q
+
+          GIT_SSH_COMMAND='ssh -i /home/deploy/.ssh/github_hmb_staging -o IdentitiesOnly=yes' \
+            git -c safe.directory="$APP_DIR" -C "$APP_DIR" fetch --prune origin "$DEPLOY_BRANCH"
+
+          FETCHED_SHA="$(git_safe rev-parse FETCH_HEAD)"
+          if [[ "$FETCHED_SHA" != "$TARGET_SHA" ]]; then
+            echo "The selected commit is not the current tip of $DEPLOY_BRANCH."
+            echo "Workflow commit: $TARGET_SHA"
+            echo "Branch tip:      $FETCHED_SHA"
+            exit 1
+          fi
+
+          PREVIOUS_SHA="$(git_safe rev-parse HEAD)"
+          PREVIOUS_CONTAINER="$(dc ps -q web)"
+          if [[ -z "$PREVIOUS_CONTAINER" ]]; then
+            echo "The current web container was not found; refusing deployment."
+            exit 1
+          fi
+
+          PREVIOUS_IMAGE_ID="$(docker inspect --format '{{.Image}}' "$PREVIOUS_CONTAINER")"
+          PREVIOUS_IMAGE_TAG="$(docker inspect --format '{{.Config.Image}}' "$PREVIOUS_CONTAINER")"
+
+          CODE_UPDATED=0
+          MIGRATIONS_COMPLETED=0
+          WEB_SWITCH_ATTEMPTED=0
+          DEPLOY_SUCCEEDED=0
+
+          on_error() {
+            local rc=$?
+            trap - ERR
+            set +e
+
+            echo "Deployment failed; starting safe code/image rollback."
+
+            if [[ "$CODE_UPDATED" == "1" ]]; then
+              git_safe reset --hard "$PREVIOUS_SHA" >/dev/null
+              docker image tag "$PREVIOUS_IMAGE_ID" "$PREVIOUS_IMAGE_TAG" >/dev/null
+
+              if [[ "$WEB_SWITCH_ATTEMPTED" == "1" ]]; then
+                dc up -d --no-deps web
+                echo "Previous web image restart was requested."
+              else
+                echo "The previous web container was left running."
+              fi
+            fi
+
+            if [[ "$MIGRATIONS_COMPLETED" == "1" ]]; then
+              echo "WARNING: Database migrations were applied and were NOT automatically reversed."
+              echo "The pre-deploy Restic snapshot is retained for controlled recovery."
+            fi
+
+            exit "$rc"
+          }
+
+          trap on_error ERR
+
+          echo "Starting pre-deployment encrypted backup."
+          SYSTEMCTL_BIN="$(command -v systemctl)"
+          sudo -n "$SYSTEMCTL_BIN" start hmdbareblagh-backup.service
+
+          BACKUP_RESULT="$(systemctl show --property=Result --value hmdbareblagh-backup.service)"
+          BACKUP_EXIT="$(systemctl show --property=ExecMainStatus --value hmdbareblagh-backup.service)"
+          if [[ "$BACKUP_RESULT" != "success" || "$BACKUP_EXIT" != "0" ]]; then
+            echo "Pre-deployment backup did not report success."
+            exit 1
+          fi
+          echo "Pre-deployment backup completed successfully."
+
+          git_safe reset --hard "$TARGET_SHA"
+          CODE_UPDATED=1
+
+          echo "Building the tested application image."
+          dc build web
+
+          echo "Applying database migrations."
+          dc run --rm --no-deps web python manage.py migrate --noinput
+          MIGRATIONS_COMPLETED=1
+
+          echo "Running Django system checks."
+          dc run --rm --no-deps web python manage.py check
+
+          echo "Collecting static files."
+          dc run --rm --no-deps web python manage.py collectstatic --noinput
+
+          echo "Switching the web service to the new image."
+          WEB_SWITCH_ATTEMPTED=1
+          dc up -d --no-deps web
+
+          echo "Waiting for the web container health check."
+          HEALTH_STATUS="starting"
+          for attempt in $(seq 1 36); do
+            CONTAINER_ID="$(dc ps -q web || true)"
+            if [[ -n "$CONTAINER_ID" ]]; then
+              HEALTH_STATUS="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$CONTAINER_ID" 2>/dev/null || true)"
+            fi
+
+            if [[ "$HEALTH_STATUS" == "healthy" ]]; then
+              break
+            fi
+            if [[ "$HEALTH_STATUS" == "unhealthy" ]]; then
+              echo "The new web container reported unhealthy."
+              exit 1
+            fi
+            sleep 5
+          done
+
+          if [[ "$HEALTH_STATUS" != "healthy" ]]; then
+            echo "The web container did not become healthy in time."
+            exit 1
+          fi
+
+          echo "Checking the public HTTPS endpoint."
+          curl --fail --silent --show-error \
+            --retry 10 --retry-delay 5 --retry-connrefused --retry-max-time 90 \
+            --max-time 20 --output /dev/null \
+            https://eblagh.hamedanbar.ir/admin/login/
+
+          DEPLOY_SUCCEEDED=1
+          trap - ERR
+
+          echo "STAGING_DEPLOY_SUCCESS"
+          echo "Deployed commit: $TARGET_SHA"
+          echo "Previous commit: $PREVIOUS_SHA"
+          echo "Database backup completed before migration."
+          echo "No Docker volumes or old images were pruned."
+          REMOTE
