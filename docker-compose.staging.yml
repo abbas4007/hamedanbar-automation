@@ -95,6 +95,9 @@ services:
       WEB_CONCURRENCY: "1"
       GUNICORN_THREADS: "2"
       GUNICORN_TIMEOUT: "120"
+      # Explicitly inject sender from the same --env-file used by deployment.
+      # Fail fast rather than starting with an empty SMS sender number.
+      GHASEDAK_SENDER_NUMBER: ${GHASEDAK_SENDER_NUMBER:?Set GHASEDAK_SENDER_NUMBER in .env.staging}
     command: ["gunicorn", "hmdbareblagh.wsgi:application", "--config", "deploy/gunicorn.conf.py"]
     depends_on:
       db:
