@@ -11,6 +11,8 @@ __pycache__
 .env.*
 !.env.production.example
 private_media
+private_quarantine/
+**/private_quarantine/
 media
 uploads
 staticfiles
