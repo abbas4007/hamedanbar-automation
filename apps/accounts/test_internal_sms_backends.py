@@ -98,8 +98,9 @@ class InternalSMSBackendTests(TestCase):
         response.status = 200
         response.getcode.return_value = 200
         response.read.return_value = json.dumps({
-            "result": {"code": 200, "message": "success"},
-            "items": [2387931],
+            "result": "success",
+            "messageids": 2387931,
+            "message": "success",
         }).encode("utf-8")
         response.__enter__.return_value = response
         response.__exit__.return_value = False
@@ -107,12 +108,12 @@ class InternalSMSBackendTests(TestCase):
 
         result = send_ghasedak_single_sms(mobile="09121112233", code="123456")
 
-        self.assertEqual(result["result"]["code"], 200)
+        self.assertEqual(result["result"], "success")
         self.assertEqual(urlopen_mock.call_count, 1)
         request = urlopen_mock.call_args.args[0]
         self.assertEqual(
             request.full_url,
-            "https://api.ghasedak.me/v2/sms/send/simple?agent=python",
+            "https://api.ghasedaksms.com/v2/sms/send/simple",
         )
         row = DevelopmentSMSMessage.objects.get(
             destination_mobile="09121112233",

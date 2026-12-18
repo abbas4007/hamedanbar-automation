@@ -120,57 +120,27 @@ def send_ghasedak_otp_sms(*, mobile, code):
 
     return result
 
-# HMB_GHASEDAK_V2_SIMPLE_SMS
-def _casefold_mapping(value):
-    if not isinstance(value, dict):
-        return {}
-    return {str(key).casefold(): item for key, item in value.items()}
-
-
-def _safe_ghasedak_diagnostic(value, *, secrets_to_redact=()):
-    diagnostic = str(value or "")
-    for secret in secrets_to_redact:
-        secret = str(secret or "")
-        if secret:
-            diagnostic = diagnostic.replace(secret, "[REDACTED]")
-    return " ".join(diagnostic.split())[:500]
-
-
-def _ghasedak_v2_status_explanation(status_code):
-    try:
-        code = int(status_code)
-    except (TypeError, ValueError):
-        return ""
-    return {
-        400: "پارامترهای درخواست یا متن/شماره گیرنده معتبر نیستند.",
-        401: "کلید API معتبر نیست یا حساب وب‌سرویس فعال نیست.",
-        403: "قاصدک دسترسی این API Key را نپذیرفت.",
-        416: "IP خروجی VPS با IPهای مجاز وب‌سرویس قاصدک مطابقت ندارد.",
-        418: "اعتبار حساب قاصدک برای ارسال کافی نیست.",
-    }.get(code, "")
-
-
-def _send_ghasedak_v2_single_sms(*, mobile, message, sensitive_values=()):
-    """Send a plain-text SMS through Ghasedak's documented V2 simple endpoint."""
+# HMB_GHASEDAK_LEGACY_SIMPLE_SMS
+def _send_ghasedak_legacy_single_sms(*, mobile, message, sensitive_values=()):
+    """Send a plain-text SMS through the legacy Ghasedak endpoint used before staging."""
     api_key = str(getattr(settings, "GHASEDAK_API_KEY", "") or "").strip()
     if not api_key or api_key.startswith("REPLACE_WITH"):
         raise ImproperlyConfigured("GHASEDAK_API_KEY تنظیم نشده است.")
 
-    line_number = str(
+    sender_number = str(
         getattr(settings, "GHASEDAK_SENDER_NUMBER", "") or ""
     ).strip()
     timeout = float(getattr(settings, "GHASEDAK_TIMEOUT", 15))
-    # Match the official Ghasedak Python SDK request contract exactly:
-    # ?agent=python and all five form fields, including empty optional values.
-    endpoint = "https://api.ghasedak.me/v2/sms/send/simple?agent=python"
+    endpoint = "https://api.ghasedaksms.com/v2/sms/send/simple"
 
+    # Preserve the previously used request contract. If no sender is supplied,
+    # leave it out so the account's default/highest-priority line can be selected.
     form_data = {
         "message": str(message),
         "receptor": str(mobile),
-        "linenumber": line_number,
-        "senddate": "",
-        "checkid": "",
     }
+    if sender_number:
+        form_data["sender"] = sender_number
 
     request = Request(
         endpoint,
@@ -179,50 +149,43 @@ def _send_ghasedak_v2_single_sms(*, mobile, message, sensitive_values=()):
             "apikey": api_key,
             "Content-Type": "application/x-www-form-urlencoded",
             "Accept": "application/json",
-            "charset": "utf-8",
             "Cache-Control": "no-cache",
         },
         method="POST",
     )
-    secrets_to_redact = (api_key, str(mobile), str(message), *sensitive_values)
+    secrets_to_redact = (
+        api_key,
+        str(mobile),
+        str(message),
+        *(str(value) for value in sensitive_values),
+    )
 
     try:
         with urlopen(request, timeout=timeout) as response:
-            http_status = getattr(response, "status", response.getcode())
+            http_status = getattr(response, "status", None)
+            if http_status is None:
+                http_status = response.getcode()
             response_body = response.read().decode("utf-8", errors="replace")
     except HTTPError as exc:
         try:
-            provider_data = _casefold_mapping(
-                json.loads(exc.read().decode("utf-8", errors="replace"))
-            )
+            response_body = exc.read().decode("utf-8", errors="replace")
         except Exception:
-            provider_data = {}
-        provider_result = _casefold_mapping(provider_data.get("result"))
-        provider_code = provider_result.get("code")
-        provider_message = _safe_ghasedak_diagnostic(
-            provider_result.get("message"),
+            response_body = ""
+        diagnostic = _safe_ghasedak_diagnostic(
+            response_body,
             secrets_to_redact=secrets_to_redact,
         )
-        explanation = _ghasedak_v2_status_explanation(provider_code)
-        details = "; ".join(
-            part for part in (
-                f"HTTP={exc.code}",
-                f"ProviderCode={provider_code}" if provider_code is not None else "",
-                explanation,
-                provider_message,
-            ) if part
-        )
         raise RuntimeError(
-            "قاصدک درخواست ارسال پیامک را رد کرد: " + details
+            f"قاصدک درخواست ارسال پیامک را با HTTP {exc.code} رد کرد؛ {diagnostic}"
         ) from exc
     except (URLError, TimeoutError, OSError) as exc:
         raise RuntimeError(
-            "ارتباط HTTPS با وب‌سرویس V2 قاصدک برقرار نشد."
+            "ارتباط با وب‌سرویس ارسال تکی قاصدک برقرار نشد."
         ) from exc
 
     if not 200 <= http_status < 300:
         raise RuntimeError(
-            f"وب‌سرویس V2 قاصدک درخواست را با HTTP {http_status} رد کرد."
+            f"قاصدک درخواست ارسال پیامک را با HTTP {http_status} رد کرد."
         )
 
     try:
@@ -233,46 +196,43 @@ def _send_ghasedak_v2_single_sms(*, mobile, message, sensitive_values=()):
             secrets_to_redact=secrets_to_redact,
         )
         raise RuntimeError(
-            "پاسخ وب‌سرویس V2 قاصدک JSON معتبر نیست: " + diagnostic
+            "پاسخ JSON وب‌سرویس قاصدک معتبر نیست: " + diagnostic
         ) from exc
 
-    normalized = _casefold_mapping(result)
-    provider_result = _casefold_mapping(normalized.get("result"))
-    provider_code = provider_result.get("code")
-    provider_message = _safe_ghasedak_diagnostic(
-        provider_result.get("message"),
-        secrets_to_redact=secrets_to_redact,
-    )
+    if not isinstance(result, dict):
+        raise RuntimeError("ساختار پاسخ وب‌سرویس ارسال تکی قاصدک نامعتبر است.")
 
+    provider_result = str(result.get("result", "")).strip().casefold()
     try:
-        accepted = int(provider_code) == 200
+        message_id = int(result.get("messageids"))
     except (TypeError, ValueError):
-        accepted = False
+        message_id = None
 
-    if not accepted:
-        explanation = _ghasedak_v2_status_explanation(provider_code)
-        details = "; ".join(
-            part for part in (
-                f"ProviderCode={provider_code}" if provider_code is not None else "",
-                explanation,
-                provider_message,
-            ) if part
+    if provider_result not in {"success", "successful"} or message_id is None or message_id <= 1000:
+        diagnostic = {
+            "result": result.get("result"),
+            "messageids": result.get("messageids"),
+            "message": result.get("message"),
+        }
+        safe_diagnostic = _safe_ghasedak_diagnostic(
+            json.dumps(diagnostic, ensure_ascii=False, default=str),
+            secrets_to_redact=secrets_to_redact,
         )
         raise RuntimeError(
-            "قاصدک ارسال پیامک را تأیید نکرد: " + (details or "پاسخ نامعتبر")
+            "قاصدک ارسال پیامک را تأیید نکرد؛ پاسخ غیرحساس: " + safe_diagnostic
         )
 
     return result
 
 
 def send_ghasedak_single_sms(*, mobile, code):
-    """Send the member-login OTP through Ghasedak V2 simple SMS API."""
+    """Send the member-login OTP using the legacy Ghasedak single-SMS contract."""
     message = (
         f"کد ورود شما به سامانه ابلاغ کانون وکلای دادگستری همدان: {code}\n"
         "این کد تا ۲ دقیقه معتبر است. آن را در اختیار دیگران قرار ندهید.\n"
         "لغو11"
     )
-    return _send_ghasedak_v2_single_sms(
+    return _send_ghasedak_legacy_single_sms(
         mobile=mobile,
         message=message,
         sensitive_values=(code,),
@@ -280,13 +240,13 @@ def send_ghasedak_single_sms(*, mobile, code):
 
 
 def send_ghasedak_staff_password_reset_sms(*, mobile, code):
-    """Send a staff password-reset code through Ghasedak V2 simple SMS API."""
+    """Send a staff password-reset code using the legacy Ghasedak contract."""
     message = (
         f"کد بازیابی رمز عبور کارکنان سامانه ابلاغ کانون وکلای دادگستری همدان: {code}\n"
         "این کد تا ۵ دقیقه معتبر است. آن را در اختیار دیگران قرار ندهید.\n"
         "لغو11"
     )
-    return _send_ghasedak_v2_single_sms(
+    return _send_ghasedak_legacy_single_sms(
         mobile=mobile,
         message=message,
         sensitive_values=(code,),

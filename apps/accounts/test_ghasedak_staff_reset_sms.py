@@ -25,41 +25,41 @@ class GhasedakStaffPasswordResetSmsTests(SimpleTestCase):
         return response
 
     @patch("apps.accounts.sms_backends.urlopen")
-    def test_sends_reset_message_through_documented_v2_api(self, urlopen_mock):
+    def test_sends_staff_reset_using_previously_used_api_contract(self, urlopen_mock):
         urlopen_mock.return_value.__enter__.return_value = self._mock_response({
-            "result": {"code": 200, "message": "success"},
-            "items": [123456],
+            "result": "success",
+            "messageids": 123456,
+            "message": "success",
         })
 
         result = send_ghasedak_staff_password_reset_sms(
             mobile="09123456789", code="654321"
         )
 
-        self.assertEqual(result["result"]["code"], 200)
+        self.assertEqual(result["messageids"], 123456)
         request = urlopen_mock.call_args.args[0]
         self.assertEqual(
             request.full_url,
-            "https://api.ghasedak.me/v2/sms/send/simple?agent=python",
+            "https://api.ghasedaksms.com/v2/sms/send/simple",
         )
         self.assertEqual(request.get_method(), "POST")
         headers = {key.casefold(): value for key, value in request.header_items()}
         self.assertEqual(headers["apikey"], "test-ghasedak-key")
-        payload = parse_qs(request.data.decode("utf-8"), keep_blank_values=True)
-        self.assertEqual(payload["linenumber"], ["100022029"])
-        self.assertEqual(payload["senddate"], [""])
-        self.assertEqual(payload["checkid"], [""])
+        payload = parse_qs(request.data.decode("utf-8"))
+        self.assertEqual(payload["sender"], ["100022029"])
         self.assertEqual(payload["receptor"], ["09123456789"])
         self.assertIn("بازیابی رمز عبور کارکنان", payload["message"][0])
         self.assertTrue(payload["message"][0].rstrip().endswith("لغو11"))
 
     @patch("apps.accounts.sms_backends.urlopen")
-    def test_rejects_provider_error_response(self, urlopen_mock):
+    def test_rejects_provider_error_response_without_secrets(self, urlopen_mock):
         urlopen_mock.return_value.__enter__.return_value = self._mock_response({
-            "result": {"code": 412, "message": "sender line is inactive"},
-            "items": None,
+            "result": "error",
+            "messageids": None,
+            "message": "sender line is inactive",
         })
 
-        with self.assertRaisesRegex(RuntimeError, "412") as caught:
+        with self.assertRaisesRegex(RuntimeError, "قاصدک ارسال پیامک را تأیید نکرد") as caught:
             send_ghasedak_staff_password_reset_sms(
                 mobile="09123456789", code="654321"
             )

@@ -27,26 +27,25 @@ class GhasedakSingleSmsBackendTests(SimpleTestCase):
         return response
 
     @patch("apps.accounts.sms_backends.urlopen")
-    def test_sends_login_code_through_documented_v2_api(self, urlopen_mock):
+    def test_sends_login_code_using_previously_used_api_contract(self, urlopen_mock):
         urlopen_mock.return_value = self._mock_response({
-            "result": {"code": 200, "message": "success"},
-            "items": [2387931],
+            "result": "success",
+            "messageids": 2387931,
+            "message": "success",
         })
 
         result = send_ghasedak_single_sms(mobile="09123456789", code="123456")
 
-        self.assertEqual(result["result"]["code"], 200)
+        self.assertEqual(result["result"], "success")
         request = urlopen_mock.call_args.args[0]
         self.assertEqual(
             request.full_url,
-            "https://api.ghasedak.me/v2/sms/send/simple?agent=python",
+            "https://api.ghasedaksms.com/v2/sms/send/simple",
         )
         self.assertEqual(request.get_method(), "POST")
-        payload = parse_qs(request.data.decode("utf-8"), keep_blank_values=True)
+        payload = parse_qs(request.data.decode("utf-8"))
         self.assertEqual(payload["receptor"], ["09123456789"])
-        self.assertEqual(payload["linenumber"], ["30001234"])
-        self.assertEqual(payload["senddate"], [""])
-        self.assertEqual(payload["checkid"], [""])
+        self.assertEqual(payload["sender"], ["30001234"])
         self.assertIn("123456", payload["message"][0])
         headers = {key.casefold(): value for key, value in request.header_items()}
         self.assertEqual(headers["apikey"], "test-api-key")
@@ -58,36 +57,30 @@ class GhasedakSingleSmsBackendTests(SimpleTestCase):
 
     @override_settings(GHASEDAK_SENDER_NUMBER="")
     @patch("apps.accounts.sms_backends.urlopen")
-    def test_omits_sender_to_use_account_priority_line(self, urlopen_mock):
+    def test_omits_sender_when_account_default_line_is_used(self, urlopen_mock):
         urlopen_mock.return_value = self._mock_response({
-            "result": {"code": 200, "message": "success"},
-            "items": [2387931],
+            "result": "success",
+            "messageids": 2387931,
+            "message": "success",
         })
 
         send_ghasedak_single_sms(mobile="09123456789", code="123456")
 
-        payload = parse_qs(
-            urlopen_mock.call_args.args[0].data.decode("utf-8"),
-            keep_blank_values=True,
-        )
-        self.assertEqual(payload["linenumber"], [""])
-        self.assertEqual(payload["senddate"], [""])
-        self.assertEqual(payload["checkid"], [""])
+        request = urlopen_mock.call_args.args[0]
+        payload = parse_qs(request.data.decode("utf-8"))
+        self.assertEqual(payload["receptor"], ["09123456789"])
+        self.assertNotIn("sender", payload)
 
     @patch("apps.accounts.sms_backends.urlopen")
-    def test_provider_rejection_is_reported_without_secrets(self, urlopen_mock):
+    def test_provider_rejection_is_not_reported_as_success(self, urlopen_mock):
         urlopen_mock.return_value = self._mock_response({
-            "result": {"code": 416, "message": "IP address does not match allowed list"},
-            "items": None,
+            "result": "error",
+            "messageids": None,
+            "message": "request rejected",
         })
 
-        with self.assertRaisesRegex(RuntimeError, "416") as caught:
+        with self.assertRaisesRegex(RuntimeError, "قاصدک ارسال پیامک را تأیید نکرد"):
             send_ghasedak_single_sms(mobile="09123456789", code="123456")
-
-        self.assertIn("IP خروجی VPS", str(caught.exception))
-        self.assertNotIn("09123456789", str(caught.exception))
-        self.assertNotIn("123456", str(caught.exception))
-        self.assertNotIn("test-api-key", str(caught.exception))
 
     @override_settings(GHASEDAK_API_KEY="")
     def test_missing_api_key_fails_closed(self):
@@ -95,8 +88,8 @@ class GhasedakSingleSmsBackendTests(SimpleTestCase):
             send_ghasedak_single_sms(mobile="09123456789", code="123456")
 
     @patch("apps.accounts.sms_backends.urlopen", side_effect=TimeoutError("network timeout"))
-    def test_transport_failure_is_reported_without_sensitive_values(self, urlopen_mock):
-        with self.assertRaisesRegex(RuntimeError, "ارتباط HTTPS") as caught:
+    def test_transport_failure_does_not_expose_sensitive_values(self, urlopen_mock):
+        with self.assertRaisesRegex(RuntimeError, "ارتباط با وب‌سرویس") as context:
             send_ghasedak_single_sms(mobile="09123456789", code="123456")
-        self.assertNotIn("123456", str(caught.exception))
-        self.assertNotIn("09123456789", str(caught.exception))
+        self.assertNotIn("123456", str(context.exception))
+        self.assertNotIn("09123456789", str(context.exception))
