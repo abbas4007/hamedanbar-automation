@@ -362,8 +362,12 @@ class WorkflowStage(models.Model):
             association_id = self.version.definition.association_id
             if self.target_unit.association_id != association_id:
                 errors["target_unit"] = "واحد مرحله باید متعلق به کانون همین گردش کار باشد."
-            elif not self.target_unit.is_active or not self.target_unit.association.is_active:
-                errors["target_unit"] = "واحد مرحله باید فعال باشد."
+            elif (
+                not self.target_unit.is_active
+                or not self.target_unit.association.is_active
+                or not self.target_unit.is_routable
+            ):
+                errors["target_unit"] = "واحد مرحله باید فعال و قابل ارجاع در گردش مکاتبات باشد."
 
         if self.target_membership_id and self.version_id:
             membership = self.target_membership
