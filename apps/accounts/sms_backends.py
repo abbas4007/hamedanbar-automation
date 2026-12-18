@@ -140,7 +140,7 @@ def _send_ghasedak_legacy_single_sms(*, mobile, message, sensitive_values=()):
         getattr(settings, "GHASEDAK_SENDER_NUMBER", "") or ""
     ).strip()
     timeout = float(getattr(settings, "GHASEDAK_TIMEOUT", 15))
-    endpoint = "https://api.ghasedaksms.com/v2/sms/send/simple"
+    endpoint = "https://api.ghasedak.me/v2/sms/send/simple"
 
     # Preserve the previously used request contract. If no sender is supplied,
     # leave it out so the account's default/highest-priority line can be selected.
@@ -149,7 +149,7 @@ def _send_ghasedak_legacy_single_sms(*, mobile, message, sensitive_values=()):
         "receptor": str(mobile),
     }
     if sender_number:
-        form_data["sender"] = sender_number
+        form_data["linenumber"] = sender_number
 
     request = Request(
         endpoint,
