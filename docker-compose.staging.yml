@@ -88,6 +88,7 @@ services:
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
       PRIVATE_MEDIA_ROOT: /srv/private_media
+      UPLOAD_QUARANTINE_ROOT: /srv/private_imports
       DJANGO_LOG_DIR: /tmp/logs
       NGINX_PROXY_CIDR: "172.30.250.10/32"
       GUNICORN_FORWARDER_ALLOW_IPS: "172.30.250.10"
@@ -106,6 +107,7 @@ services:
       - staging_staticfiles:/app/staticfiles
       - staging_media:/app/media
       - staging_private_media:/srv/private_media
+      - staging_private_imports:/srv/private_imports
     expose:
       - "8000"
     shm_size: 64m
@@ -237,6 +239,7 @@ volumes:
   staging_staticfiles:
   staging_media:
   staging_private_media:
+  staging_private_imports:
   staging_letsencrypt:
   staging_certbot_webroot:
 
