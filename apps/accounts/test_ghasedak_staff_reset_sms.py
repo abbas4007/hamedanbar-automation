@@ -1,4 +1,5 @@
 import json
+from urllib.parse import parse_qs
 from unittest.mock import MagicMock, patch
 
 from django.core.exceptions import ImproperlyConfigured
@@ -24,40 +25,36 @@ class GhasedakStaffPasswordResetSmsTests(SimpleTestCase):
         return response
 
     @patch("apps.accounts.sms_backends.urlopen")
-    def test_sends_reset_message_through_current_rest_api(self, urlopen_mock):
+    def test_sends_reset_message_through_documented_v2_api(self, urlopen_mock):
         urlopen_mock.return_value.__enter__.return_value = self._mock_response({
-            "Data": {"MessageId": "123456"},
-            "IsSuccess": True,
-            "StatusCode": 200,
-            "Message": "با موفقیت انجام شد",
+            "result": {"code": 200, "message": "success"},
+            "items": [123456],
         })
 
         result = send_ghasedak_staff_password_reset_sms(
             mobile="09123456789", code="654321"
         )
 
-        self.assertTrue(result["IsSuccess"])
+        self.assertEqual(result["result"]["code"], 200)
         request = urlopen_mock.call_args.args[0]
         self.assertEqual(
             request.full_url,
-            "https://gateway.ghasedak.me/rest/api/v1/WebService/SendSingleSMS",
+            "https://api.ghasedak.me/v2/sms/send/simple",
         )
         self.assertEqual(request.get_method(), "POST")
         headers = {key.casefold(): value for key, value in request.header_items()}
         self.assertEqual(headers["apikey"], "test-ghasedak-key")
-        payload = json.loads(request.data.decode("utf-8"))
-        self.assertEqual(payload["lineNumber"], "100022029")
-        self.assertEqual(payload["receptor"], "09123456789")
-        self.assertIn("بازیابی رمز عبور کارکنان", payload["message"])
-        self.assertTrue(payload["message"].rstrip().endswith("لغو11"))
+        payload = parse_qs(request.data.decode("utf-8"))
+        self.assertEqual(payload["linenumber"], ["100022029"])
+        self.assertEqual(payload["receptor"], ["09123456789"])
+        self.assertIn("بازیابی رمز عبور کارکنان", payload["message"][0])
+        self.assertTrue(payload["message"][0].rstrip().endswith("لغو11"))
 
     @patch("apps.accounts.sms_backends.urlopen")
     def test_rejects_provider_error_response(self, urlopen_mock):
         urlopen_mock.return_value.__enter__.return_value = self._mock_response({
-            "Data": None,
-            "IsSuccess": False,
-            "StatusCode": 412,
-            "Message": "sender line is inactive",
+            "result": {"code": 412, "message": "sender line is inactive"},
+            "items": None,
         })
 
         with self.assertRaisesRegex(RuntimeError, "412") as caught:

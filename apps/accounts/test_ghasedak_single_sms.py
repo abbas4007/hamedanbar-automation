@@ -1,4 +1,5 @@
 import json
+from urllib.parse import parse_qs
 from unittest.mock import Mock, patch
 
 from django.core.exceptions import ImproperlyConfigured
@@ -26,54 +27,51 @@ class GhasedakSingleSmsBackendTests(SimpleTestCase):
         return response
 
     @patch("apps.accounts.sms_backends.urlopen")
-    def test_sends_login_code_through_current_rest_api(self, urlopen_mock):
+    def test_sends_login_code_through_documented_v2_api(self, urlopen_mock):
         urlopen_mock.return_value = self._mock_response({
-            "Data": {"MessageId": "2387931"},
-            "IsSuccess": True,
-            "StatusCode": 200,
-            "Message": "با موفقیت انجام شد",
+            "result": {"code": 200, "message": "success"},
+            "items": [2387931],
         })
 
         result = send_ghasedak_single_sms(mobile="09123456789", code="123456")
 
-        self.assertTrue(result["IsSuccess"])
+        self.assertEqual(result["result"]["code"], 200)
         request = urlopen_mock.call_args.args[0]
         self.assertEqual(
             request.full_url,
-            "https://gateway.ghasedak.me/rest/api/v1/WebService/SendSingleSMS",
+            "https://api.ghasedak.me/v2/sms/send/simple",
         )
         self.assertEqual(request.get_method(), "POST")
-        payload = json.loads(request.data.decode("utf-8"))
-        self.assertEqual(payload["receptor"], "09123456789")
-        self.assertEqual(payload["lineNumber"], "30001234")
-        self.assertIn("123456", payload["message"])
+        payload = parse_qs(request.data.decode("utf-8"))
+        self.assertEqual(payload["receptor"], ["09123456789"])
+        self.assertEqual(payload["linenumber"], ["30001234"])
+        self.assertIn("123456", payload["message"][0])
         headers = {key.casefold(): value for key, value in request.header_items()}
         self.assertEqual(headers["apikey"], "test-api-key")
-        self.assertIn("application/json", headers["content-type"])
+        self.assertEqual(
+            headers["content-type"],
+            "application/x-www-form-urlencoded",
+        )
         self.assertEqual(urlopen_mock.call_args.kwargs["timeout"], 7.0)
 
     @override_settings(GHASEDAK_SENDER_NUMBER="")
     @patch("apps.accounts.sms_backends.urlopen")
-    def test_uses_provider_priority_line_when_sender_not_configured(self, urlopen_mock):
+    def test_omits_sender_to_use_account_priority_line(self, urlopen_mock):
         urlopen_mock.return_value = self._mock_response({
-            "Data": {"MessageId": "2387931"},
-            "IsSuccess": True,
-            "StatusCode": 200,
-            "Message": "OK",
+            "result": {"code": 200, "message": "success"},
+            "items": [2387931],
         })
 
         send_ghasedak_single_sms(mobile="09123456789", code="123456")
 
-        payload = json.loads(urlopen_mock.call_args.args[0].data.decode("utf-8"))
-        self.assertNotIn("lineNumber", payload)
+        payload = parse_qs(urlopen_mock.call_args.args[0].data.decode("utf-8"))
+        self.assertNotIn("linenumber", payload)
 
     @patch("apps.accounts.sms_backends.urlopen")
-    def test_provider_ip_rejection_is_reported_without_secrets(self, urlopen_mock):
+    def test_provider_rejection_is_reported_without_secrets(self, urlopen_mock):
         urlopen_mock.return_value = self._mock_response({
-            "Data": None,
-            "IsSuccess": False,
-            "StatusCode": 416,
-            "Message": "IP address does not match allowed list",
+            "result": {"code": 416, "message": "IP address does not match allowed list"},
+            "items": None,
         })
 
         with self.assertRaisesRegex(RuntimeError, "416") as caught:

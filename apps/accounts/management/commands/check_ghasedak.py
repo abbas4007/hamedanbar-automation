@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from django.conf import settings
@@ -10,25 +11,24 @@ from django.core.management.base import BaseCommand, CommandError
 
 class Command(BaseCommand):
     help = (
-        "Check Ghasedak API credentials and outbound-IP authorization "
-        "without sending an SMS."
+        "Validate Ghasedak V2 API-key authentication without sending an SMS. "
+        "An empty request is expected to fail field validation."
     )
 
     def handle(self, *args, **options):
         api_key = str(getattr(settings, "GHASEDAK_API_KEY", "") or "").strip()
         if not api_key or api_key.startswith("REPLACE_WITH"):
-            raise CommandError(
-                "GHASEDAK_API_KEY در محیط اجرای Django تنظیم نشده است."
-            )
+            raise CommandError("GHASEDAK_API_KEY در محیط اجرای Django تنظیم نشده است.")
 
-        endpoint = (
-            "https://gateway.ghasedak.me/rest/api/v1/WebService/"
-            "GetAccountInformation"
-        )
         request = Request(
-            endpoint,
-            headers={"ApiKey": api_key, "Accept": "application/json"},
-            method="GET",
+            "https://api.ghasedak.me/v2/sms/send/simple",
+            data=urlencode({}).encode("utf-8"),
+            headers={
+                "apikey": api_key,
+                "Content-Type": "application/x-www-form-urlencoded",
+                "Accept": "application/json",
+            },
+            method="POST",
         )
         timeout = float(getattr(settings, "GHASEDAK_TIMEOUT", 15))
 
@@ -37,81 +37,58 @@ class Command(BaseCommand):
                 http_status = getattr(response, "status", response.getcode())
                 body = response.read().decode("utf-8", errors="replace")
         except HTTPError as exc:
-            body = ""
-            try:
-                body = exc.read().decode("utf-8", errors="replace")
-            except Exception:
-                pass
-            provider = self._parse(body)
-            code = provider.get("statuscode")
-            message = str(provider.get("message") or "").replace(api_key, "[REDACTED]")[:300]
-            raise CommandError(
-                self._failure_message(exc.code, code, message)
-            ) from exc
+            http_status = exc.code
+            body = exc.read().decode("utf-8", errors="replace")
         except (URLError, TimeoutError, OSError) as exc:
             raise CommandError(
-                "اتصال HTTPS از کانتینر web به درگاه قاصدک برقرار نشد؛ "
+                "اتصال HTTPS از کانتینر web به API نسخه ۲ قاصدک برقرار نشد؛ "
                 "DNS، مسیر خروجی، TLS و فایروال VPS باید بررسی شوند."
             ) from exc
 
-        if not 200 <= http_status < 300:
-            raise CommandError(
-                f"درگاه قاصدک پاسخ HTTP {http_status} برگرداند."
-            )
-
-        provider = self._parse(body)
-        code = provider.get("statuscode")
-        message = str(provider.get("message") or "").replace(api_key, "[REDACTED]")[:300]
-        if provider.get("issuccess") is not True or str(code) != "200":
-            raise CommandError(self._failure_message(http_status, code, message))
-
-        data = provider.get("data")
-        data = (
-            {str(key).casefold(): value for key, value in data.items()}
-            if isinstance(data, dict) else {}
-        )
-        plan = str(data.get("plan") or "")
-        suffix = f"؛ پلن: {plan}" if plan else ""
-        self.stdout.write(
-            self.style.SUCCESS(
-                f"اتصال قاصدک موفق است؛ HTTP {http_status}، StatusCode {code}{suffix}. "
-                "این بررسی هیچ پیامکی ارسال نکرد."
-            )
-        )
-
-    @staticmethod
-    def _parse(body):
         try:
             parsed = json.loads(body)
-        except (json.JSONDecodeError, TypeError):
-            return {}
-        if not isinstance(parsed, dict):
-            return {}
-        return {str(key).casefold(): value for key, value in parsed.items()}
+        except (json.JSONDecodeError, TypeError) as exc:
+            raise CommandError(
+                f"پاسخ API قاصدک JSON معتبر نیست؛ HTTP {http_status}."
+            ) from exc
 
-    @staticmethod
-    def _failure_message(http_status, provider_code, provider_message):
+        outer = {str(key).casefold(): value for key, value in parsed.items()} if isinstance(parsed, dict) else {}
+        result = outer.get("result")
+        result = {str(key).casefold(): value for key, value in result.items()} if isinstance(result, dict) else {}
+        code = result.get("code")
+        message = str(result.get("message") or "")[:300]
+        normalized_message = message.casefold()
+
         try:
-            code = int(provider_code)
+            provider_code = int(code)
         except (TypeError, ValueError):
-            code = None
-        if code == 416:
-            explanation = (
-                "IP عمومی خروجی VPS که قاصدک می‌بیند با فهرست IPهای مجاز "
-                "مطابقت ندارد؛ IP خروجی را از داخل همان کانتینر بررسی کنید."
-            )
-        elif code == 401:
-            explanation = "API Key نامعتبر است یا حساب وب‌سرویس قاصدک فعال نیست."
-        elif code == 412:
-            explanation = "حساب به سرویس اطلاعات حساب یا وب‌سرویس دسترسی ندارد."
-        else:
-            explanation = "قاصدک درخواست بررسی حساب را نپذیرفت."
-        details = "; ".join(
-            item for item in (
-                f"HTTP {http_status}",
-                f"StatusCode {provider_code}" if provider_code is not None else "",
-                explanation,
-                provider_message,
-            ) if item
+            provider_code = None
+
+        # A 400 response naming both missing required fields proves that the
+        # V2 endpoint processed the request and reached request validation.
+        expected_validation = (
+            http_status == 400
+            and provider_code == 400
+            and "message" in normalized_message
+            and "receptor" in normalized_message
         )
-        return details
+        if expected_validation:
+            self.stdout.write(
+                self.style.SUCCESS(
+                    "API Key توسط endpoint نسخه ۲ رد نشد و درخواست به اعتبارسنجی "
+                    "پارامترها رسید؛ HTTP 400 / Validation Error. "
+                    "هیچ پیامکی ارسال نشد. این تست مجوز خط فرستنده یا تحویل پیامک را بررسی نمی‌کند."
+                )
+            )
+            return
+
+        if provider_code in {401, 403} or http_status in {401, 403}:
+            raise CommandError(
+                f"قاصدک احراز هویت API Key را رد کرد؛ HTTP {http_status}, "
+                f"ProviderCode {provider_code}: {message}"
+            )
+
+        raise CommandError(
+            f"پاسخ مورد انتظار برای اعتبارسنجی خالی دریافت نشد؛ "
+            f"HTTP {http_status}, ProviderCode {provider_code}: {message}"
+        )

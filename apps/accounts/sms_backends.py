@@ -120,7 +120,7 @@ def send_ghasedak_otp_sms(*, mobile, code):
 
     return result
 
-# HMB_GHASEDAK_CURRENT_REST_API_V1
+# HMB_GHASEDAK_V2_SIMPLE_SMS
 def _casefold_mapping(value):
     if not isinstance(value, dict):
         return {}
@@ -136,24 +136,22 @@ def _safe_ghasedak_diagnostic(value, *, secrets_to_redact=()):
     return " ".join(diagnostic.split())[:500]
 
 
-def _ghasedak_status_explanation(status_code):
+def _ghasedak_v2_status_explanation(status_code):
     try:
         code = int(status_code)
     except (TypeError, ValueError):
         return ""
     return {
-        401: "کلید API نامعتبر است یا حساب قاصدک فعال نیست.",
-        412: "خط فرستنده یا مجوز استفاده از آن خط/سرویس معتبر یا فعال نیست.",
+        400: "پارامترهای درخواست یا متن/شماره گیرنده معتبر نیستند.",
+        401: "کلید API معتبر نیست یا حساب وب‌سرویس فعال نیست.",
+        403: "قاصدک دسترسی این API Key را نپذیرفت.",
         416: "IP خروجی VPS با IPهای مجاز وب‌سرویس قاصدک مطابقت ندارد.",
         418: "اعتبار حساب قاصدک برای ارسال کافی نیست.",
-        422: "متن پیام شامل کاراکتر غیرمجاز است.",
-        428: "قالب پیام معتبر نیست.",
-        429: "پارامتر اجباری وب‌سرویس ارسال نشده است.",
     }.get(code, "")
 
 
-def _send_ghasedak_v1_single_sms(*, mobile, message, sensitive_values=()):
-    """Send a plain-text SMS through Ghasedak's current REST API."""
+def _send_ghasedak_v2_single_sms(*, mobile, message, sensitive_values=()):
+    """Send a plain-text SMS through Ghasedak's documented V2 simple endpoint."""
     api_key = str(getattr(settings, "GHASEDAK_API_KEY", "") or "").strip()
     if not api_key or api_key.startswith("REPLACE_WITH"):
         raise ImproperlyConfigured("GHASEDAK_API_KEY تنظیم نشده است.")
@@ -162,26 +160,23 @@ def _send_ghasedak_v1_single_sms(*, mobile, message, sensitive_values=()):
         getattr(settings, "GHASEDAK_SENDER_NUMBER", "") or ""
     ).strip()
     timeout = float(getattr(settings, "GHASEDAK_TIMEOUT", 15))
-    endpoint = (
-        "https://gateway.ghasedak.me/rest/api/v1/WebService/SendSingleSMS"
-    )
+    endpoint = "https://api.ghasedak.me/v2/sms/send/simple"
 
-    payload = {
+    form_data = {
         "message": str(message),
         "receptor": str(mobile),
-        "udh": False,
     }
-    # Ghasedak chooses the account's highest-priority line when lineNumber
-    # is omitted. Set this only when an explicit permitted sender is configured.
+    # Ghasedak V2 selects the highest-priority dedicated line when linenumber
+    # is omitted. Accounts without a dedicated line must configure it explicitly.
     if line_number:
-        payload["lineNumber"] = line_number
+        form_data["linenumber"] = line_number
 
     request = Request(
         endpoint,
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        data=urlencode(form_data).encode("utf-8"),
         headers={
-            "ApiKey": api_key,
-            "Content-Type": "application/json; charset=utf-8",
+            "apikey": api_key,
+            "Content-Type": "application/x-www-form-urlencoded",
             "Accept": "application/json",
             "Cache-Control": "no-cache",
         },
@@ -195,35 +190,37 @@ def _send_ghasedak_v1_single_sms(*, mobile, message, sensitive_values=()):
             response_body = response.read().decode("utf-8", errors="replace")
     except HTTPError as exc:
         try:
-            provider_body = exc.read().decode("utf-8", errors="replace")
-            provider_data = _casefold_mapping(json.loads(provider_body))
+            provider_data = _casefold_mapping(
+                json.loads(exc.read().decode("utf-8", errors="replace"))
+            )
         except Exception:
             provider_data = {}
-        provider_status = provider_data.get("statuscode")
+        provider_result = _casefold_mapping(provider_data.get("result"))
+        provider_code = provider_result.get("code")
         provider_message = _safe_ghasedak_diagnostic(
-            provider_data.get("message"),
+            provider_result.get("message"),
             secrets_to_redact=secrets_to_redact,
         )
-        explanation = _ghasedak_status_explanation(provider_status)
+        explanation = _ghasedak_v2_status_explanation(provider_code)
         details = "; ".join(
             part for part in (
                 f"HTTP={exc.code}",
-                f"StatusCode={provider_status}" if provider_status is not None else "",
+                f"ProviderCode={provider_code}" if provider_code is not None else "",
                 explanation,
                 provider_message,
             ) if part
         )
         raise RuntimeError(
-            "قاصدک درخواست ارسال تکی را رد کرد: " + details
+            "قاصدک درخواست ارسال پیامک را رد کرد: " + details
         ) from exc
     except (URLError, TimeoutError, OSError) as exc:
         raise RuntimeError(
-            "ارتباط HTTPS با وب‌سرویس فعلی قاصدک برقرار نشد."
+            "ارتباط HTTPS با وب‌سرویس V2 قاصدک برقرار نشد."
         ) from exc
 
     if not 200 <= http_status < 300:
         raise RuntimeError(
-            f"وب‌سرویس قاصدک درخواست را با HTTP {http_status} رد کرد."
+            f"وب‌سرویس V2 قاصدک درخواست را با HTTP {http_status} رد کرد."
         )
 
     try:
@@ -234,30 +231,27 @@ def _send_ghasedak_v1_single_sms(*, mobile, message, sensitive_values=()):
             secrets_to_redact=secrets_to_redact,
         )
         raise RuntimeError(
-            "پاسخ وب‌سرویس فعلی قاصدک JSON معتبر نیست: " + diagnostic
+            "پاسخ وب‌سرویس V2 قاصدک JSON معتبر نیست: " + diagnostic
         ) from exc
 
     normalized = _casefold_mapping(result)
-    response_data = _casefold_mapping(normalized.get("data"))
-    provider_status = normalized.get("statuscode")
+    provider_result = _casefold_mapping(normalized.get("result"))
+    provider_code = provider_result.get("code")
     provider_message = _safe_ghasedak_diagnostic(
-        normalized.get("message"),
+        provider_result.get("message"),
         secrets_to_redact=secrets_to_redact,
     )
-    message_id = (
-        response_data.get("messageid")
-        or normalized.get("messageid")
-    )
 
-    if (
-        normalized.get("issuccess") is not True
-        or str(provider_status) != "200"
-        or message_id in (None, "")
-    ):
-        explanation = _ghasedak_status_explanation(provider_status)
+    try:
+        accepted = int(provider_code) == 200
+    except (TypeError, ValueError):
+        accepted = False
+
+    if not accepted:
+        explanation = _ghasedak_v2_status_explanation(provider_code)
         details = "; ".join(
             part for part in (
-                f"StatusCode={provider_status}" if provider_status is not None else "",
+                f"ProviderCode={provider_code}" if provider_code is not None else "",
                 explanation,
                 provider_message,
             ) if part
@@ -270,13 +264,13 @@ def _send_ghasedak_v1_single_sms(*, mobile, message, sensitive_values=()):
 
 
 def send_ghasedak_single_sms(*, mobile, code):
-    """Send the member-login OTP through Ghasedak REST API v1."""
+    """Send the member-login OTP through Ghasedak V2 simple SMS API."""
     message = (
         f"کد ورود شما به سامانه ابلاغ کانون وکلای دادگستری همدان: {code}\n"
         "این کد تا ۲ دقیقه معتبر است. آن را در اختیار دیگران قرار ندهید.\n"
         "لغو11"
     )
-    return _send_ghasedak_v1_single_sms(
+    return _send_ghasedak_v2_single_sms(
         mobile=mobile,
         message=message,
         sensitive_values=(code,),
@@ -284,13 +278,13 @@ def send_ghasedak_single_sms(*, mobile, code):
 
 
 def send_ghasedak_staff_password_reset_sms(*, mobile, code):
-    """Send a staff password-reset code through Ghasedak REST API v1."""
+    """Send a staff password-reset code through Ghasedak V2 simple SMS API."""
     message = (
         f"کد بازیابی رمز عبور کارکنان سامانه ابلاغ کانون وکلای دادگستری همدان: {code}\n"
         "این کد تا ۵ دقیقه معتبر است. آن را در اختیار دیگران قرار ندهید.\n"
         "لغو11"
     )
-    return _send_ghasedak_v1_single_sms(
+    return _send_ghasedak_v2_single_sms(
         mobile=mobile,
         message=message,
         sensitive_values=(code,),
