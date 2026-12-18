@@ -1,10 +1,9 @@
 from django.core.exceptions import PermissionDenied
 
-from apps.members.models import MemberProfile
 from apps.organizations.models import Association, OrganizationalUnit
 from apps.organizations.leadership_models import AssociationLeadershipAssignment
 from apps.organizations.leadership_permissions import active_association_leadership
-
+from apps.organizations.appointment_permissions import active_organizational_appointments
 
 def get_management_report_scope(user):
     """
@@ -27,28 +26,47 @@ def get_management_report_scope(user):
 
         scope_label = "تمام واحدهای کانون‌های فعال"
 
-    else:
-        if MemberProfile.objects.filter(user_id=user.pk).exists():
-            raise PermissionDenied(
-                "حساب وکیل یا کارآموز به گزارش مدیریتی دسترسی ندارد."
-            )
 
-        leadership = active_association_leadership(user).filter(
-            role__in=(
-                AssociationLeadershipAssignment.Role.PRESIDENT,
-                AssociationLeadershipAssignment.Role.INTERNAL_MANAGER,
-            )
+    else :
+
+        # Internal Manager: employee leadership assignment.
+
+        internal_leadership = active_association_leadership(user).filter(
+
+            role = AssociationLeadershipAssignment.Role.INTERNAL_MANAGER
+
         )
 
-        if not leadership.exists():
-            raise PermissionDenied(
-                "فقط رئیس و مدیر داخلی کانون به گزارش مدیریتی دسترسی دارند."
-            )
+        # President: professional organizational appointment.
 
-        active_association_ids = leadership.values_list(
-            "association_id",
-            flat=True,
-        ).distinct()
+        president_appointments = active_organizational_appointments(
+
+            user,
+
+            position_code = "president",
+
+        )
+
+        active_association_ids = set(
+
+            internal_leadership.values_list("association_id", flat = True)
+
+        )
+
+        active_association_ids.update(
+
+            appointment.association_id
+
+            for appointment in president_appointments
+
+        )
+
+        if not active_association_ids :
+            raise PermissionDenied(
+
+                "فقط رئیس و مدیر داخلی کانون به گزارش مدیریتی دسترسی دارند."
+
+            )
 
         scope_label = "تمام واحدهای کانون‌های دارای سمت مدیریتی فعال"
 

@@ -44,11 +44,26 @@ class SharedJalaliDatePickerIntegrationTests(SimpleTestCase):
         self.assertIn("{% static 'secretariat/js/jalali-datepicker-init.js' %}", source)
         self.assertIn("{% static 'secretariat/css/jalali-datepicker.css' %}", source)
 
-    def test_audit_pages_load_the_site_vazirmatn_font(self):
+    def test_audit_pages_load_the_site_vazirmatn_font(self) :
+        font_css = self.read_project_file(
+            "apps/secretariat/static/secretariat/css/local-fonts.css"
+        )
+
+        self.assertIn("@font-face", font_css)
+        self.assertIn("Vazirmatn-Variable.woff2", font_css)
+
         for relative_path in (
-            "apps/auditlog/templates/auditlog/event_list.html",
-            "apps/auditlog/templates/auditlog/event_detail.html",
-        ):
+                "apps/auditlog/templates/auditlog/event_list.html",
+                "apps/auditlog/templates/auditlog/event_detail.html",
+        ) :
             source = self.read_project_file(relative_path)
-            self.assertIn("fonts.googleapis.com/css2?family=Vazirmatn", source)
-            self.assertIn("--font: 'Vazirmatn', Tahoma, sans-serif;", source)
+
+            self.assertIn(
+                "{% static 'secretariat/css/local-fonts.css' %}",
+                source,
+            )
+            self.assertNotIn("fonts.googleapis.com", source)
+            self.assertIn(
+                "--font: 'Vazirmatn', Tahoma, sans-serif;",
+                source,
+            )

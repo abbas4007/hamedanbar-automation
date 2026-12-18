@@ -144,34 +144,22 @@ class OrganizationalAppointmentAdminFormTests(TestCase):
             allow_staff=True,
         )
 
-    def test_staff_selection_only_accepts_staff_eligible_positions(self):
-        form = OrganizationalAppointmentAdminForm(data={
-            "association": str(self.association.pk),
-            "person_type": "staff",
-            "position": str(self.member_only.pk),
-            "unit": "",
-            "member_association_membership": "",
-            "staff_membership": str(self.staff.pk),
-            "started_at": self.today.isoformat(),
-            "notes": "",
-        })
+    def test_professional_appointment_form_excludes_employee_fields(self) :
+        form = OrganizationalAppointmentAdminForm()
 
-        self.assertFalse(form.is_valid())
-        self.assertIn("position", form.errors)
+        self.assertNotIn("person_type", form.fields)
+        self.assertNotIn("staff_membership", form.fields)
+        self.assertIn("member_association_membership", form.fields)
 
-    def test_staff_can_select_staff_eligible_position(self):
-        form = OrganizationalAppointmentAdminForm(data={
-            "association": str(self.association.pk),
-            "person_type": "staff",
-            "position": str(self.staff_position.pk),
-            "unit": "",
-            "member_association_membership": "",
-            "staff_membership": str(self.staff.pk),
-            "started_at": self.today.isoformat(),
-            "notes": "",
-        })
+    def test_professional_appointment_form_excludes_staff_only_positions(self) :
+        form = OrganizationalAppointmentAdminForm()
 
-        self.assertTrue(form.is_valid(), form.errors)
+        position_ids = set(
+            form.fields["position"].queryset.values_list("pk", flat = True)
+        )
+
+        self.assertIn(self.member_only.pk, position_ids)
+        self.assertNotIn(self.staff_position.pk, position_ids)
 
     def test_member_selection_accepts_member_only_position(self):
         form = OrganizationalAppointmentAdminForm(data={

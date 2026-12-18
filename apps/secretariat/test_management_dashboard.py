@@ -1,4 +1,10 @@
+from apps.members.models import MemberProfile
 
+from apps.organizations.appointment_models import (
+    MemberAssociationMembership,
+    OrganizationalAppointment,
+    OrganizationalPosition,
+)
 from io import BytesIO
 
 from django.contrib.auth import get_user_model
@@ -96,11 +102,7 @@ class ManagementDashboardAccessTests(TestCase):
         )
 
         # Association President.
-        self.president = self._create_leader(
-            "report_president",
-            AssociationLeadershipAssignment.Role.PRESIDENT,
-            "REPORT-PRESIDENT-001",
-        )
+        self.president = self._create_president("report_president")
 
         # Association Internal Manager.
         self.internal_manager = self._create_leader(
@@ -159,6 +161,43 @@ class ManagementDashboardAccessTests(TestCase):
             role=role,
             is_primary=True,
             is_active=True,
+        )
+
+        return user
+    def _create_president(self, username):
+        user = User.objects.create_user(
+            username=username,
+            password="test-password",
+        )
+
+        profile = MemberProfile.objects.create(
+            user=user,
+            member_type=MemberProfile.MemberType.LAWYER,
+            membership_status=MemberProfile.MembershipStatus.ACTIVE,
+        )
+
+        membership = MemberAssociationMembership.objects.create(
+            member_profile=profile,
+            association=self.association,
+        )
+
+        position = OrganizationalPosition.objects.create(
+            association=self.association,
+            code="president",
+            title="رئیس کانون",
+            scope=OrganizationalPosition.Scope.ASSOCIATION,
+            max_active_holders=1,
+            allow_members=True,
+            eligible_member_types=[
+                MemberProfile.MemberType.LAWYER
+            ],
+            allow_staff=False,
+        )
+
+        OrganizationalAppointment.objects.create(
+            association=self.association,
+            position=position,
+            member_association_membership=membership,
         )
 
         return user

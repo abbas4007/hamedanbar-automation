@@ -736,7 +736,7 @@ def delivery_list(request) :
             "box_choices": box_choices,
             "date_from": date_from_value,
             "date_to": date_to_value,
-            "can_create_letters": has_staff_access and bool(_accessible_unit_ids(request.user)),
+            "can_create_letters" : has_staff_access and _active_assignments(request.user).exists(),
         },
     )
 

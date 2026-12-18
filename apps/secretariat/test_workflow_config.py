@@ -18,6 +18,13 @@ from .workflow_services import (
     require_workflow_manager,
     start_letter_workflow_if_configured,
 )
+from apps.members.models import MemberProfile
+
+from apps.organizations.appointment_models import (
+    MemberAssociationMembership,
+    OrganizationalAppointment,
+    OrganizationalPosition,
+)
 
 User = get_user_model()
 
@@ -85,17 +92,41 @@ class WorkflowConfigurationTests(TestCase):
             username="workflow-president",
             password="Strong-Test-Password-123!",
         )
-        membership = StaffMembership.objects.create(
+        profile = MemberProfile.objects.create(
             user=leader,
-            association=self.association,
-            employee_number="WF-LEADER-1",
-            status=StaffMembership.Status.ACTIVE,
+            member_type=MemberProfile.MemberType.LAWYER,
+            membership_status=MemberProfile.MembershipStatus.ACTIVE,
         )
-        AssociationLeadershipAssignment.objects.create(
+
+        member_membership = MemberAssociationMembership.objects.create(
+            member_profile=profile,
             association=self.association,
-            membership=membership,
-            role=AssociationLeadershipAssignment.Role.PRESIDENT,
         )
+
+        president_position = OrganizationalPosition.objects.create(
+            association=self.association,
+            code="president",
+            title="رئیس کانون",
+            scope=OrganizationalPosition.Scope.ASSOCIATION,
+            max_active_holders=1,
+            allow_members=True,
+            eligible_member_types=[MemberProfile.MemberType.LAWYER],
+            allow_staff=False,
+        )
+
+        OrganizationalAppointment.objects.create(
+            association=self.association,
+            position=president_position,
+            member_association_membership=member_membership,
+        )
+
+        self.assertTrue(
+            require_workflow_manager(
+                user=leader,
+                association=self.association,
+            )
+        )
+
         self.assertTrue(require_workflow_manager(user=leader, association=self.association))
 
     def test_stage_requires_unit_for_unit_roles(self):
@@ -386,11 +417,26 @@ class ExtensibleWorkflowConfigurationTests(TestCase):
         self.assertFalse(definition.is_default)
 
     def test_admin_leadership_role_is_explicit_dropdown(self):
-        from apps.organizations.leadership_admin_forms import AssociationLeadershipAssignmentAdminForm
+        from apps.organizations.leadership_admin_forms import (
+            AssociationLeadershipAssignmentAdminForm,
+        )
 
         role_field = AssociationLeadershipAssignmentAdminForm.base_fields["role"]
+
         self.assertIsInstance(role_field.widget, forms.Select)
-        self.assertEqual(tuple(role_field.choices), tuple(AssociationLeadershipAssignment.Role.choices))
+        self.assertEqual(
+            tuple(role_field.choices),
+            (
+                (
+                    AssociationLeadershipAssignment.Role.INTERNAL_MANAGER,
+                    "مدیر داخلی",
+                ),
+            ),
+        )
+        self.assertNotIn(
+            AssociationLeadershipAssignment.Role.PRESIDENT,
+            dict(role_field.choices),
+        )
 
     def test_default_workflow_is_selected_automatically_when_multiple_exist(self):
         first, first_version = self.create_definition()
