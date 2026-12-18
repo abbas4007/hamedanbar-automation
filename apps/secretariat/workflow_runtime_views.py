@@ -9,6 +9,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
 from apps.organizations.models import OrganizationalUnit, StaffMembership, UnitAssignment
+from apps.organizations.appointment_permissions import active_unit_appointment_ids
 from .models import Delivery
 from .workflow_models import WorkflowRun, WorkflowStage
 from .workflow_services import (
@@ -46,7 +47,7 @@ def _require_workflow_staff(user) :
         return
 
     if MemberProfile.objects.filter(user_id = user.pk).exists() :
-        if has_pending_previous_actor_workflow(user):
+        if has_pending_previous_actor_workflow(user) or active_unit_appointment_ids(user):
             return
         raise PermissionDenied("حساب وکیل یا کارآموز به کارتابل کارکنان دسترسی ندارد.")
 
