@@ -40,13 +40,13 @@ class GhasedakStaffPasswordResetSmsTests(SimpleTestCase):
         request = urlopen_mock.call_args.args[0]
         self.assertEqual(
             request.full_url,
-            "https://api.ghasedaksms.com/v2/sms/send/simple",
+            "https://api.ghasedak.me/v2/sms/send/simple",
         )
         self.assertEqual(request.get_method(), "POST")
         headers = {key.casefold(): value for key, value in request.header_items()}
         self.assertEqual(headers["apikey"], "test-ghasedak-key")
         payload = parse_qs(request.data.decode("utf-8"))
-        self.assertEqual(payload["sender"], ["100022029"])
+        self.assertEqual(payload["linenumber"], ["100022029"])
         self.assertEqual(payload["receptor"], ["09123456789"])
         self.assertIn("بازیابی رمز عبور کارکنان", payload["message"][0])
         self.assertTrue(payload["message"][0].rstrip().endswith("لغو11"))
