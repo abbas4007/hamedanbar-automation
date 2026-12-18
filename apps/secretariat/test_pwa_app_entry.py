@@ -8,3 +8,47 @@ class PWAAppEntryLoginTests(SimpleTestCase):
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response["Location"], reverse("accounts:lawyer_login"))
+
+
+class PWAInstallExperienceTests(SimpleTestCase):
+    def test_shared_install_partial_renders_branded_dialog_and_navigation(self):
+        from django.template.loader import render_to_string
+
+        html = render_to_string("partials/pwa_install_experience.html")
+
+        self.assertIn('data-hmb-install-dialog', html)
+        self.assertIn('data-install-help-steps', html)
+        self.assertIn('data-history-back', html)
+        self.assertIn('data-history-forward', html)
+        self.assertIn('install-experience.js?v=2', html)
+
+    def test_all_primary_layouts_include_the_shared_install_experience(self):
+        from pathlib import Path
+        from django.conf import settings
+
+        layouts = (
+            "templates/base.html",
+            "apps/accounts/templates/accounts/auth_base.html",
+            "apps/accounts/templates/accounts/staff_management_base.html",
+            "apps/secretariat/templates/secretariat/base.html",
+            "apps/members/templates/members/lawyer_portal_base.html",
+        )
+        for relative_path in layouts:
+            source = (Path(settings.BASE_DIR) / relative_path).read_text(encoding="utf-8")
+            self.assertIn('{% include "partials/pwa_install_experience.html" %}', source, relative_path)
+            self.assertIn('/pwa/manifest.webmanifest', source, relative_path)
+
+    def test_install_script_has_first_visit_fallback_and_registers_root_worker(self):
+        from pathlib import Path
+        from django.conf import settings
+
+        source = (
+            Path(settings.BASE_DIR)
+            / "apps/secretariat/static/secretariat/pwa/install-experience.js"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn('window.addEventListener("beforeinstallprompt"', source)
+        self.assertIn('window.setTimeout(() => open(false), 900);', source)
+        self.assertIn('navigator.serviceWorker.register("/service-worker.js"', source)
+        self.assertIn('hmb-install-onboarding-shown-v2', source)
+        self.assertIn('function manualGuide()', source)
