@@ -101,13 +101,16 @@ jobs:
         shell: bash
         env:
           STAGING_HOST: 62.60.198.172
+          STAGING_PORT: "32222"
           STAGING_USER: deploy
           TARGET_SHA: ${{ github.sha }}
         run: |
           set -Eeuo pipefail
 
           ssh \
+            -p "$STAGING_PORT" \
             -i "$HOME/.ssh/staging_deploy_key" \
+            -o HostKeyAlias="$STAGING_HOST" \
             -o IdentitiesOnly=yes \
             -o BatchMode=yes \
             -o StrictHostKeyChecking=yes \
