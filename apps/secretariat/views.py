@@ -84,7 +84,7 @@ def _active_assignments(user) :
 
 
 def _accessible_unit_ids(user, association_id=None):
-    """Unit IDs visible to the user's own assignments or global manager role."""
+    """Unit IDs available through staff assignments, unit appointments or global management."""
     from apps.organizations.models import OrganizationalUnit
     from apps.organizations.permissions import managed_association_ids
 
