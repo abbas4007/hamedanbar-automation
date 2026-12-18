@@ -160,16 +160,17 @@ def _send_ghasedak_v2_single_sms(*, mobile, message, sensitive_values=()):
         getattr(settings, "GHASEDAK_SENDER_NUMBER", "") or ""
     ).strip()
     timeout = float(getattr(settings, "GHASEDAK_TIMEOUT", 15))
-    endpoint = "https://api.ghasedak.me/v2/sms/send/simple"
+    # Match the official Ghasedak Python SDK request contract exactly:
+    # ?agent=python and all five form fields, including empty optional values.
+    endpoint = "https://api.ghasedak.me/v2/sms/send/simple?agent=python"
 
     form_data = {
         "message": str(message),
         "receptor": str(mobile),
+        "linenumber": line_number,
+        "senddate": "",
+        "checkid": "",
     }
-    # Ghasedak V2 selects the highest-priority dedicated line when linenumber
-    # is omitted. Accounts without a dedicated line must configure it explicitly.
-    if line_number:
-        form_data["linenumber"] = line_number
 
     request = Request(
         endpoint,
@@ -178,6 +179,7 @@ def _send_ghasedak_v2_single_sms(*, mobile, message, sensitive_values=()):
             "apikey": api_key,
             "Content-Type": "application/x-www-form-urlencoded",
             "Accept": "application/json",
+            "charset": "utf-8",
             "Cache-Control": "no-cache",
         },
         method="POST",

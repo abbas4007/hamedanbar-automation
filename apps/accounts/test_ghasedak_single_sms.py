@@ -39,12 +39,14 @@ class GhasedakSingleSmsBackendTests(SimpleTestCase):
         request = urlopen_mock.call_args.args[0]
         self.assertEqual(
             request.full_url,
-            "https://api.ghasedak.me/v2/sms/send/simple",
+            "https://api.ghasedak.me/v2/sms/send/simple?agent=python",
         )
         self.assertEqual(request.get_method(), "POST")
-        payload = parse_qs(request.data.decode("utf-8"))
+        payload = parse_qs(request.data.decode("utf-8"), keep_blank_values=True)
         self.assertEqual(payload["receptor"], ["09123456789"])
         self.assertEqual(payload["linenumber"], ["30001234"])
+        self.assertEqual(payload["senddate"], [""])
+        self.assertEqual(payload["checkid"], [""])
         self.assertIn("123456", payload["message"][0])
         headers = {key.casefold(): value for key, value in request.header_items()}
         self.assertEqual(headers["apikey"], "test-api-key")
@@ -64,8 +66,13 @@ class GhasedakSingleSmsBackendTests(SimpleTestCase):
 
         send_ghasedak_single_sms(mobile="09123456789", code="123456")
 
-        payload = parse_qs(urlopen_mock.call_args.args[0].data.decode("utf-8"))
-        self.assertNotIn("linenumber", payload)
+        payload = parse_qs(
+            urlopen_mock.call_args.args[0].data.decode("utf-8"),
+            keep_blank_values=True,
+        )
+        self.assertEqual(payload["linenumber"], [""])
+        self.assertEqual(payload["senddate"], [""])
+        self.assertEqual(payload["checkid"], [""])
 
     @patch("apps.accounts.sms_backends.urlopen")
     def test_provider_rejection_is_reported_without_secrets(self, urlopen_mock):

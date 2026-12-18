@@ -20,9 +20,18 @@ class Command(BaseCommand):
         if not api_key or api_key.startswith("REPLACE_WITH"):
             raise CommandError("GHASEDAK_API_KEY در محیط اجرای Django تنظیم نشده است.")
 
+        # Mirror the official SDK's agent marker and complete form shape.
+        # This empty request only probes endpoint reachability; it cannot prove
+        # API-key validity because V2 validates required fields first.
         request = Request(
-            "https://api.ghasedak.me/v2/sms/send/simple",
-            data=urlencode({}).encode("utf-8"),
+            "https://api.ghasedak.me/v2/sms/send/simple?agent=python",
+            data=urlencode({
+                "message": "",
+                "receptor": "",
+                "linenumber": "",
+                "senddate": "",
+                "checkid": "",
+            }).encode("utf-8"),
             headers={
                 "apikey": api_key,
                 "Content-Type": "application/x-www-form-urlencoded",
@@ -75,16 +84,16 @@ class Command(BaseCommand):
         if expected_validation:
             self.stdout.write(
                 self.style.SUCCESS(
-                    "API Key توسط endpoint نسخه ۲ رد نشد و درخواست به اعتبارسنجی "
-                    "پارامترها رسید؛ HTTP 400 / Validation Error. "
-                    "هیچ پیامکی ارسال نشد. این تست مجوز خط فرستنده یا تحویل پیامک را بررسی نمی‌کند."
+                    "اتصال به endpoint نسخه ۲ قاصدک برقرار است و درخواست به "
+                    "اعتبارسنجی پارامترها رسیده؛ HTTP 400 / Validation Error. "
+                    "این درخواست خالی اعتبار API Key را تأیید نمی‌کند و هیچ پیامکی ارسال نشده است."
                 )
             )
             return
 
         if provider_code in {401, 403} or http_status in {401, 403}:
             raise CommandError(
-                f"قاصدک احراز هویت API Key را رد کرد؛ HTTP {http_status}, "
+                f"قاصدک این درخواست را با خطای احراز هویت رد کرد؛ HTTP {http_status}, "
                 f"ProviderCode {provider_code}: {message}"
             )
 

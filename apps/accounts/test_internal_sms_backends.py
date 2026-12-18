@@ -112,7 +112,7 @@ class InternalSMSBackendTests(TestCase):
         request = urlopen_mock.call_args.args[0]
         self.assertEqual(
             request.full_url,
-            "https://api.ghasedak.me/v2/sms/send/simple",
+            "https://api.ghasedak.me/v2/sms/send/simple?agent=python",
         )
         row = DevelopmentSMSMessage.objects.get(
             destination_mobile="09121112233",
