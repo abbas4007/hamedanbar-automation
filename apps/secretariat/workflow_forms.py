@@ -117,7 +117,10 @@ class WorkflowStageForm(forms.ModelForm):
         self.association = association
         if association is not None:
             active_units = OrganizationalUnit.objects.filter(
-                association=association, is_active=True, association__is_active=True
+                association=association,
+                is_active=True,
+                association__is_active=True,
+                is_routable=True,
             ).order_by("name")
             self.fields["target_unit"].queryset = active_units
             self.fields["delegation_unit"].queryset = active_units
