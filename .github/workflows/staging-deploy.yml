@@ -27,7 +27,7 @@ jobs:
     steps:
       - name: Verify target branch and successful Staging CI
         id: verify
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         env:
           CONFIRM_DEPLOY: ${{ inputs.confirm_deploy }}
         with:
@@ -261,15 +261,15 @@ jobs:
               break
             fi
             if [[ "$HEALTH_STATUS" == "unhealthy" ]]; then
-              echo "The new web container reported unhealthy."
-              exit 1
+              echo "The new web container reported unhealthy; triggering rollback."
+              false
             fi
             sleep 5
           done
 
           if [[ "$HEALTH_STATUS" != "healthy" ]]; then
-            echo "The web container did not become healthy in time."
-            exit 1
+            echo "The web container did not become healthy in time; triggering rollback."
+            false
           fi
 
           echo "Checking the public HTTPS endpoint."
