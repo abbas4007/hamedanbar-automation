@@ -184,7 +184,7 @@ jobs:
           PREVIOUS_IMAGE_TAG="$(docker inspect --format '{{.Config.Image}}' "$PREVIOUS_CONTAINER")"
 
           CODE_UPDATED=0
-          MIGRATIONS_COMPLETED=0
+          MIGRATIONS_STARTED=0
           WEB_SWITCH_ATTEMPTED=0
           DEPLOY_SUCCEEDED=0
 
@@ -207,8 +207,8 @@ jobs:
               fi
             fi
 
-            if [[ "$MIGRATIONS_COMPLETED" == "1" ]]; then
-              echo "WARNING: Database migrations were applied and were NOT automatically reversed."
+            if [[ "$MIGRATIONS_STARTED" == "1" ]]; then
+              echo "WARNING: Database migrations may have been partially applied and were NOT automatically reversed."
               echo "The pre-deploy Restic snapshot is retained for controlled recovery."
             fi
 
@@ -236,8 +236,8 @@ jobs:
           dc build web
 
           echo "Applying database migrations."
+          MIGRATIONS_STARTED=1
           dc run --rm --no-deps web python manage.py migrate --noinput
-          MIGRATIONS_COMPLETED=1
 
           echo "Running Django system checks."
           dc run --rm --no-deps web python manage.py check
