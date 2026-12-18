@@ -370,8 +370,13 @@ class SecretariatInboxPresentationTests(TestCase):
         inbox = self.client.get(reverse("secretariat:inbox"))
 
         self.assertEqual(inbox.status_code, 200)
+        self.assertContains(inbox, "کارتابل مکاتبات")
         self.assertContains(inbox, commission_letter.subject)
         self.assertNotContains(inbox, finance_letter.subject)
+
+        dashboard = self.client.get(reverse("secretariat:dashboard"))
+        self.assertEqual(dashboard.status_code, 302)
+        self.assertEqual(dashboard["Location"], reverse("secretariat:inbox"))
         self.assertNotContains(inbox, confidential_letter.subject)
 
         detail = self.client.get(
