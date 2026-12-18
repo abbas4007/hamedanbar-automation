@@ -22,3 +22,17 @@ certbot
 .secrets
 deploy/secrets/*.pem
 deploy/secrets/
+
+# Local recovery, patch and investigation copies must never enter runtime images.
+backups/
+**/backups/
+.patch-backups/
+.internal-sms-backups/
+.rejection-sms-backups/
+.security-workflow-backups/
+patch_files/
+**/patch_files/
+*.before_*
+*.orig
+*.patch
+*.diff
