@@ -549,6 +549,7 @@ class RouteDeliveryForm(forms.Form):
         self.fields["recipient_unit"].queryset = OrganizationalUnit.objects.filter(
             association_id=delivery.letter.association_id,
             is_active=True,
+            is_routable=True,
         ).exclude(pk=delivery.recipient_unit_id).order_by("name")
 
 
