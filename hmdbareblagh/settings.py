@@ -289,7 +289,14 @@ CLAMAV_READ_TIMEOUT = 120.0
 CLAMAV_STREAM_CHUNK_SIZE = 64 * 1024
 CLAMAV_STREAM_MAX_LENGTH = 24 * 1024 * 1024
 
-UPLOAD_QUARANTINE_ROOT = BASE_DIR / "private_quarantine"
+# Keep temporary import uploads configurable so containers can mount a
+# dedicated private volume outside the application/public media directories.
+UPLOAD_QUARANTINE_ROOT = Path(
+    os.environ.get(
+        "UPLOAD_QUARANTINE_ROOT",
+        str(BASE_DIR / "private_quarantine"),
+    )
+).expanduser()
 
 # Antivirus policy: development vs production
 if DEBUG :
