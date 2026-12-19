@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  if (window.__HMB_INSTALL_EXPERIENCE_V3__) return;
+  if (window.__HMB_INSTALL_EXPERIENCE_V4__) return;
   window.__HMB_INSTALL_EXPERIENCE_V3__ = true;
 
   const panel = document.querySelector("[data-hmb-install-dialog]");
@@ -9,8 +9,8 @@
   const helpList = panel?.querySelector("[data-install-help-steps]");
   const helpNote = panel?.querySelector("[data-install-note]");
   const reopen = document.querySelector("[data-install-reopen]");
-  const shownKey = "hmb-install-onboarding-shown-v3";
-  const installedKey = "hmb-install-installed-v3";
+  const shownKey = "hmb-install-onboarding-shown-v4";
+  const installedKey = "hmb-install-installed-v4";
   const quietPeriod = 30 * 24 * 60 * 60 * 1000;
 
   const ua = navigator.userAgent || "";
@@ -100,6 +100,7 @@
     if (!panel || installed() || (!force && shownRecently())) return;
     render();
     panel.hidden = false;
+    if ("open" in panel) panel.open = true;
     isOpen = true;
     document.body.classList.add("hmb-install-open");
     rememberShown();
@@ -109,6 +110,7 @@
   function close() {
     if (!panel) return;
     panel.hidden = true;
+    if ("open" in panel) panel.open = false;
     isOpen = false;
     document.body.classList.remove("hmb-install-open");
     rememberShown();
@@ -159,12 +161,30 @@
       .catch((error) => console.warn("[HMB PWA] Service worker registration failed", error));
   }
 
-  if (!installed()) {
-    render();
-    window.setTimeout(() => open(false), 350);
+  function openOnboardingWhenReady() {
+    if (!panel) return;
+
+    if (installed() || shownRecently()) {
+      panel.hidden = true;
+      if ("open" in panel) panel.open = false;
+      render();
+      if (reopen) reopen.hidden = installed();
+      return;
+    }
+
+    open(false);
     if (reopen) reopen.hidden = false;
-  } else if (reopen) {
-    reopen.hidden = true;
+  }
+
+  // The shared panel is present before this deferred script executes.
+  // Open immediately and retry once after load for mobile WebViews/restoration.
+  openOnboardingWhenReady();
+  if (document.readyState !== "complete") {
+    window.addEventListener("load", () => {
+      if (!isOpen && panel?.hidden && !installed() && !shownRecently()) {
+        open(false);
+      }
+    }, { once: true });
   }
 
   const nav = document.querySelector("[data-hmb-history-nav]");

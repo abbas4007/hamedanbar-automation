@@ -5,3 +5,5 @@
 .hmb-install-dialog[hidden]{display:none!important}
 .hmb-install-dialog .hmb-install-card{width:min(92vw,460px);max-height:calc(100dvh - 36px);overflow:auto;border:1px solid #c7a66b;border-radius:24px;box-shadow:0 28px 90px #03101f57}
 .hmb-install-open{overflow:hidden}
+
+.hmb-install-dialog:not([open]){display:none!important}.hmb-install-dialog>summary.hmb-install-close{position:fixed;top:14px;inset-inline-end:14px;z-index:2001;list-style:none}.hmb-install-dialog>summary.hmb-install-close::-webkit-details-marker{display:none}

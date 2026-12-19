@@ -58,7 +58,7 @@
     <link rel="stylesheet" href="{% static 'secretariat/pwa/in-app-toast.css' %}?v=in-app-toast-v2">
     {% endif %}
     <link rel="stylesheet" href="{% static 'secretariat/css/design-system.css' %}?v=hmb-design-v1">
-<link rel="stylesheet" href="{% static 'secretariat/pwa/install-experience.css' %}?v=3"></head>
+<link rel="stylesheet" href="{% static 'secretariat/pwa/install-experience.css' %}?v=4"></head>
 <body class="{% block body_class %}{% endblock %}">
   {% block content %}{% endblock %}
   <footer class="developer-credit" aria-label="طراح و پیاده‌ساز سامانه">
@@ -84,7 +84,8 @@
 <script src="{% static 'secretariat/pwa/in-app-toast.js' %}?v=in-app-toast-v2" defer></script>
 {% endif %}
 {% include "partials/pwa_install_experience.html" %}
-<nav class="hmb-history-nav" data-hmb-history-nav aria-label="پیمایش صفحات"><button type="button" data-history-back aria-label="بازگشت به صفحه قبل" title="بازگشت"><svg viewBox="0 0 24 24"><path d="M15 18 9 12l6-6M9 12h11"/></svg><span>بازگشت</span></button><a href="/" class="hmb-history-home" aria-label="صفحه اصلی سامانه" title="صفحه اصلی"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1V10Z"/></svg></a><button type="button" data-history-forward aria-label="رفتن به صفحه بعد" title="جلو"><span>جلو</span><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6m6 6H4"/></svg></button><button type="button" class="hmb-history-install" data-install-reopen hidden aria-label="راهنمای نصب سامانه" title="نصب سامانه"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M5 17v3h14v-3"/></svg></button></nav><script src="{% static 'secretariat/pwa/install-experience.js' %}?v=1" defer></script></body>
+</body>
+
 </html>
 
 <!-- HMB_PWA_UX_ICON_V2 -->
