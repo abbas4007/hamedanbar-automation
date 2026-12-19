@@ -1,7 +1,7 @@
 (() => {
   "use strict";
-  if (window.__HMB_INSTALL_EXPERIENCE_V4__) return;
-  window.__HMB_INSTALL_EXPERIENCE_V4__ = true;
+  if (window.__HMB_INSTALL_EXPERIENCE_V5__) return;
+  window.__HMB_INSTALL_EXPERIENCE_V5__ = true;
 
   const panel = document.querySelector("[data-hmb-install-dialog]");
   const installButton = panel?.querySelector("[data-install-action]");
@@ -9,8 +9,8 @@
   const helpList = panel?.querySelector("[data-install-help-steps]");
   const helpNote = panel?.querySelector("[data-install-note]");
   const reopen = document.querySelector("[data-install-reopen]");
-  const shownKey = "hmb-install-onboarding-shown-v4";
-  const installedKey = "hmb-install-installed-v4";
+  const shownKey = "hmb-install-onboarding-shown-v5";
+  const installedKey = "hmb-install-installed-v5";
   const quietPeriod = 30 * 24 * 60 * 60 * 1000;
 
   const ua = navigator.userAgent || "";

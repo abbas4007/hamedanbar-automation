@@ -11,6 +11,13 @@ class PWAAppEntryLoginTests(SimpleTestCase):
 
 
 class PWAInstallExperienceTests(SimpleTestCase):
+    def test_lawyer_login_page_contains_visible_onboarding_html(self):
+        response = Client().get(reverse("accounts:lawyer_login"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "data-hmb-install-dialog")
+        self.assertContains(response, "<details")
+        self.assertContains(response, "z-index:2147483000")
     def test_shared_install_partial_renders_branded_dialog_and_navigation(self):
         from django.template.loader import render_to_string
 
@@ -24,7 +31,7 @@ class PWAInstallExperienceTests(SimpleTestCase):
         self.assertIn('data-install-help-steps', html)
         self.assertIn('data-history-back', html)
         self.assertIn('data-history-forward', html)
-        self.assertIn('install-experience.js?v=4', html)
+        self.assertIn('install-experience.js?v=5', html)
 
     def test_all_primary_layouts_include_the_shared_install_experience(self):
         from pathlib import Path
@@ -53,7 +60,7 @@ class PWAInstallExperienceTests(SimpleTestCase):
         ).read_text(encoding="utf-8")
 
         self.assertIn('window.addEventListener("beforeinstallprompt"', source)
-        self.assertIn('window.__HMB_INSTALL_EXPERIENCE_V4__ = true;', source)
+        self.assertIn('window.__HMB_INSTALL_EXPERIENCE_V5__ = true;', source)
         self.assertNotIn('window.__HMB_INSTALL_EXPERIENCE_V3__ = true;', source)
         self.assertIn('openOnboardingWhenReady();', source)
         self.assertIn('panel.open = true;', source)
@@ -61,5 +68,5 @@ class PWAInstallExperienceTests(SimpleTestCase):
         self.assertIn('window.addEventListener("load"', source)
         self.assertIn('navigator.serviceWorker.register("/service-worker.js"', source)
         self.assertIn('function guide()', source)
-        self.assertIn('hmb-install-onboarding-shown-v4', source)
+        self.assertIn('hmb-install-onboarding-shown-v5', source)
         self.assertIn('panel.hidden = false', source)
