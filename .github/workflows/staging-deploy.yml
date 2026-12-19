@@ -208,6 +208,8 @@ jobs:
               else
                 echo "The previous web container was left running."
               fi
+              # Keep the asynchronous notification pipeline running on the rolled-back image too.
+              dc --profile background up -d --no-deps celery-worker celery-beat
             fi
 
             if [[ "$MIGRATIONS_STARTED" == "1" ]]; then
@@ -251,6 +253,22 @@ jobs:
           echo "Switching the web service to the new image."
           WEB_SWITCH_ATTEMPTED=1
           dc up -d --no-deps web
+
+          echo "Starting the SMS notification worker and scheduler."
+          dc --profile background up -d --no-deps celery-worker celery-beat
+          for SERVICE in celery-worker celery-beat; do
+            SERVICE_CONTAINER="$(dc ps -q "$SERVICE")"
+            if [[ -z "$SERVICE_CONTAINER" ]]; then
+              echo "$SERVICE container was not created."
+              false
+            fi
+            SERVICE_STATUS="$(docker inspect --format '{{.State.Status}}' "$SERVICE_CONTAINER")"
+            if [[ "$SERVICE_STATUS" != "running" ]]; then
+              echo "$SERVICE did not enter the running state."
+              docker logs --tail 80 "$SERVICE_CONTAINER" || true
+              false
+            fi
+          done
 
           echo "Waiting for the web container health check."
           HEALTH_STATUS="starting"

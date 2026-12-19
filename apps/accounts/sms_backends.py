@@ -1,7 +1,5 @@
-import os
 from urllib.parse import urlencode
 import json
-import uuid
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from django.conf import settings
@@ -129,6 +127,40 @@ def _safe_ghasedak_diagnostic(value, *, secrets_to_redact=()):
     return " ".join(diagnostic.split())[:500]
 
 
+def _ghasedak_casefold_mapping(value):
+    if not isinstance(value, dict):
+        return {}
+    return {str(key).casefold(): item for key, item in value.items()}
+
+
+def _ghasedak_first_message_id(value):
+    if isinstance(value, (list, tuple)):
+        return _ghasedak_first_message_id(value[0]) if value else None
+    if isinstance(value, dict):
+        normalized = _ghasedak_casefold_mapping(value)
+        for key in ("messageid", "messageids", "id"):
+            found = normalized.get(key)
+            if found not in (None, ""):
+                return _ghasedak_first_message_id(found)
+        return None
+    return value if value not in (None, "") else None
+
+
+def _ghasedak_message_id(response):
+    normalized = _ghasedak_casefold_mapping(response)
+    sources = (
+        _ghasedak_casefold_mapping(normalized.get("data")),
+        _ghasedak_casefold_mapping(normalized.get("result")),
+        normalized,
+    )
+    for source in sources:
+        for key in ("messageids", "messageid", "items"):
+            found = _ghasedak_first_message_id(source.get(key))
+            if found is not None:
+                return found
+    return None
+
+
 # HMB_GHASEDAK_LEGACY_SIMPLE_SMS
 def _send_ghasedak_legacy_single_sms(*, mobile, message, sensitive_values=()):
     """Send a plain-text SMS through the legacy Ghasedak endpoint used before staging."""
@@ -184,7 +216,12 @@ def _send_ghasedak_legacy_single_sms(*, mobile, message, sensitive_values=()):
             response_body,
             secrets_to_redact=secrets_to_redact,
         )
-        raise RuntimeError(
+        error_type = (
+            GhasedakRejectedError
+            if 400 <= exc.code < 500 and exc.code != 408
+            else RuntimeError
+        )
+        raise error_type(
             f"قاصدک درخواست ارسال پیامک را با HTTP {exc.code} رد کرد؛ {diagnostic}"
         ) from exc
     except (URLError, TimeoutError, OSError) as exc:
@@ -211,24 +248,52 @@ def _send_ghasedak_legacy_single_sms(*, mobile, message, sensitive_values=()):
     if not isinstance(result, dict):
         raise RuntimeError("ساختار پاسخ وب‌سرویس ارسال تکی قاصدک نامعتبر است.")
 
-    provider_result = str(result.get("result", "")).strip().casefold()
-    try:
-        message_id = int(result.get("messageids"))
-    except (TypeError, ValueError):
-        message_id = None
+    normalized = _ghasedak_casefold_mapping(result)
+    provider_result = normalized.get("result")
+    nested_result = _ghasedak_casefold_mapping(provider_result)
+    provider_message = (
+        nested_result.get("message")
+        or normalized.get("message")
+        or normalized.get("error")
+    )
+    provider_code = nested_result.get("code") or normalized.get("statuscode")
+    message_id = _ghasedak_message_id(result)
 
-    if provider_result not in {"success", "successful"} or message_id is None or message_id <= 1000:
-        diagnostic = {
-            "result": result.get("result"),
-            "messageids": result.get("messageids"),
-            "message": result.get("message"),
+    if isinstance(provider_result, dict):
+        try:
+            accepted = int(provider_code) == 200
+        except (TypeError, ValueError):
+            accepted = False
+    elif provider_result is not None:
+        accepted = str(provider_result).strip().casefold() in {
+            "success", "successful", "true"
         }
-        safe_diagnostic = _safe_ghasedak_diagnostic(
-            json.dumps(diagnostic, ensure_ascii=False, default=str),
-            secrets_to_redact=secrets_to_redact,
+    else:
+        accepted = (
+            normalized.get("issuccess") is True
+            and str(provider_code) == "200"
         )
+
+    diagnostic = {
+        "result": provider_result,
+        "provider_code": provider_code,
+        "message": provider_message,
+        "message_id_present": message_id is not None,
+    }
+    diagnostic_text = _safe_ghasedak_diagnostic(
+        json.dumps(diagnostic, ensure_ascii=False, default=str),
+        secrets_to_redact=secrets_to_redact,
+    )
+
+    if not accepted:
+        raise GhasedakRejectedError(
+            "قاصدک درخواست ارسال پیامک را نپذیرفت؛ پاسخ غیرحساس: "
+            + diagnostic_text
+        )
+    if message_id is None:
         raise RuntimeError(
-            "قاصدک ارسال پیامک را تأیید نکرد؛ پاسخ غیرحساس: " + safe_diagnostic
+            "قاصدک پذیرش پیامک را اعلام کرد اما شناسه پیامک در پاسخ وجود ندارد؛ "
+            + diagnostic_text
         )
 
     return result
@@ -269,12 +334,11 @@ def send_ghasedak_tracking_sms(
     member_type: str,
     rejection_reason: str | None = None,
 ) -> dict:
-    """Send tracking or rejection SMS through the same Ghasedak v2 endpoint used by OTP."""
+    """Send tracking/rejection notices through the same tested transport as login OTP."""
     salutations = {
         "lawyer": "وکیل محترم",
         "trainee": "کارآموز محترم",
     }
-
     member_type = str(member_type or "").strip().lower()
     salutation = salutations.get(member_type)
     if not salutation:
@@ -286,20 +350,6 @@ def send_ghasedak_tracking_sms(
         raise ValueError("شماره موبایل گیرنده مشخص نشده است.")
     if not tracking_code:
         raise ValueError("کد پیگیری درخواست مشخص نشده است.")
-
-    api_key = str(getattr(settings, "GHASEDAK_API_KEY", "") or "").strip()
-    sender_number = str(os.environ.get("GHASEDAK_SENDER_NUMBER", "") or "").strip()
-    try:
-        timeout = float(getattr(settings, "GHASEDAK_TIMEOUT", 15))
-    except (TypeError, ValueError) as exc:
-        raise ImproperlyConfigured("مقدار GHASEDAK_TIMEOUT معتبر نیست.") from exc
-
-    if not api_key:
-        raise ImproperlyConfigured("GHASEDAK_API_KEY تنظیم نشده است.")
-    if not sender_number:
-        raise ImproperlyConfigured("GHASEDAK_SENDER_NUMBER تنظیم نشده است.")
-    if timeout <= 0:
-        raise ImproperlyConfigured("مقدار GHASEDAK_TIMEOUT باید مثبت باشد.")
 
     if rejection_reason is not None:
         rejection_reason = " ".join(str(rejection_reason).split())[:100]
@@ -320,91 +370,12 @@ def send_ghasedak_tracking_sms(
             "لغو11"
         )
 
-    # Use the exact v2 single-SMS endpoint, API key header, sender parameter,
-    # and form encoding already used by the working member OTP implementation.
-    endpoint = "https://api.ghasedaksms.com/v2/sms/send/simple"
-    form_data = urlencode(
-        {
-            "message": message,
-            "sender": sender_number,
-            "receptor": mobile,
-        }
-    ).encode("utf-8")
-    request = Request(
-        endpoint,
-        data=form_data,
-        headers={
-            "apikey": api_key,
-            "Content-Type": "application/x-www-form-urlencoded",
-            "Accept": "application/json",
-            "Cache-Control": "no-cache",
-        },
-        method="POST",
+    result = _send_ghasedak_legacy_single_sms(
+        mobile=mobile,
+        message=message,
+        sensitive_values=(tracking_code,),
     )
-
-    def safe_text(value):
-        diagnostic = str(value or "")
-        for secret in (api_key, mobile, tracking_code, sender_number, message):
-            if secret:
-                diagnostic = diagnostic.replace(secret, "[REDACTED]")
-        return diagnostic[:1000]
-
-    try:
-        with urlopen(request, timeout=timeout) as response:
-            http_status = getattr(response, "status", response.getcode())
-            response_body = response.read().decode("utf-8", errors="replace")
-    except HTTPError as exc:
-        try:
-            provider_body = exc.read().decode("utf-8", errors="replace")
-        except Exception:
-            provider_body = ""
-        diagnostic = safe_text(provider_body)
-        if 400 <= exc.code < 500 and exc.code != 408:
-            raise GhasedakRejectedError(
-                f"قاصدک ارسال پیامک را با HTTP {exc.code} رد کرد؛ پاسخ: {diagnostic}"
-            ) from exc
-        raise RuntimeError(
-            f"خطای HTTP از وب‌سرویس قاصدک: {exc.code}؛ پاسخ: {diagnostic}"
-        ) from exc
-    except (URLError, TimeoutError, OSError) as exc:
-        raise RuntimeError("ارتباط با وب‌سرویس ارسال تکی قاصدک برقرار نشد.") from exc
-
-    if not 200 <= http_status < 300:
-        if 400 <= http_status < 500 and http_status != 408:
-            raise GhasedakRejectedError(
-                f"قاصدک ارسال پیامک را با HTTP {http_status} رد کرد."
-            )
-        raise RuntimeError(f"قاصدک ارسال پیامک را با HTTP {http_status} پاسخ داد.")
-
-    try:
-        result = json.loads(response_body)
-    except (json.JSONDecodeError, TypeError) as exc:
-        raise RuntimeError(
-            "پاسخ JSON وب‌سرویس ارسال تکی قاصدک معتبر نیست: " + safe_text(response_body)
-        ) from exc
-
-    if not isinstance(result, dict):
-        raise RuntimeError("ساختار پاسخ وب‌سرویس ارسال تکی قاصدک نامعتبر است.")
-
-    provider_result = str(result.get("result", "")).strip().casefold()
-    try:
-        message_id = int(result.get("messageids"))
-    except (TypeError, ValueError):
-        message_id = None
-
-    # This is the same acceptance contract used by send_ghasedak_single_sms.
-    if provider_result != "success" or message_id is None or message_id <= 1000:
-        diagnostic = {
-            "result": result.get("result"),
-            "messageids": result.get("messageids"),
-            "message": result.get("message"),
-        }
-        raise GhasedakRejectedError(
-            "قاصدک ارسال پیامک را تأیید نکرد؛ پاسخ غیرحساس: "
-            + safe_text(json.dumps(diagnostic, ensure_ascii=False, default=str))
-        )
-
-    return {"message_id": str(message_id)}
+    return {"message_id": str(_ghasedak_message_id(result))}
 
 
 def send_ghasedak_rejection_sms(*, mobile: str, tracking_code: str, member_type: str, reason: str) -> dict:
@@ -423,7 +394,7 @@ def send_ghasedak_rejection_sms(*, mobile: str, tracking_code: str, member_type:
 # HMB_LAWYER_NOTIFICATIONS_RETURN_SMS_V1
 
 def send_ghasedak_returned_sms(*, mobile: str, tracking_code: str, member_type: str) -> dict:
-    """Send a short SMS when an online request is returned for correction."""
+    """Send the returned-request notice through the shared Ghasedak transport."""
     salutations = {
         "lawyer": "وکیل محترم",
         "trainee": "کارآموز محترم",
@@ -440,98 +411,18 @@ def send_ghasedak_returned_sms(*, mobile: str, tracking_code: str, member_type: 
     if not tracking_code:
         raise ValueError("کد پیگیری درخواست مشخص نشده است.")
 
-    api_key = str(getattr(settings, "GHASEDAK_API_KEY", "") or "").strip()
-    sender_number = str(os.environ.get("GHASEDAK_SENDER_NUMBER", "") or "").strip()
-    try:
-        timeout = float(getattr(settings, "GHASEDAK_TIMEOUT", 15))
-    except (TypeError, ValueError) as exc:
-        raise ImproperlyConfigured("مقدار GHASEDAK_TIMEOUT معتبر نیست.") from exc
-    if not api_key:
-        raise ImproperlyConfigured("GHASEDAK_API_KEY تنظیم نشده است.")
-    if not sender_number:
-        raise ImproperlyConfigured("GHASEDAK_SENDER_NUMBER تنظیم نشده است.")
-    if timeout <= 0:
-        raise ImproperlyConfigured("مقدار GHASEDAK_TIMEOUT باید مثبت باشد.")
-
-    # Do not include the return reason or any sensitive request content in SMS.
     message = (
         f"{salutation}، درخواست شما با کد پیگیری {tracking_code} برای رفع نقص عودت شد.\n"
         "برای مشاهده توضیحات و تکمیل مدارک وارد سامانه ابلاغ کانون وکلای دادگستری همدان شوید.\n"
         "لغو11"
     )
-    endpoint = "https://api.ghasedaksms.com/v2/sms/send/simple"
-    form_data = urlencode({
-        "message": message,
-        "sender": sender_number,
-        "receptor": mobile,
-    }).encode("utf-8")
-    request = Request(
-        endpoint,
-        data=form_data,
-        headers={
-            "apikey": api_key,
-            "Content-Type": "application/x-www-form-urlencoded",
-            "Accept": "application/json",
-            "Cache-Control": "no-cache",
-        },
-        method="POST",
+    result = _send_ghasedak_legacy_single_sms(
+        mobile=mobile,
+        message=message,
+        sensitive_values=(tracking_code,),
     )
+    return {"message_id": str(_ghasedak_message_id(result))}
 
-    def safe_text(value):
-        diagnostic = str(value or "")
-        for secret in (api_key, mobile, tracking_code, sender_number, message):
-            if secret:
-                diagnostic = diagnostic.replace(secret, "[REDACTED]")
-        return diagnostic[:1000]
-
-    try:
-        with urlopen(request, timeout=timeout) as response:
-            http_status = getattr(response, "status", None)
-            if http_status is None:
-                http_status = response.getcode()
-            response_body = response.read().decode("utf-8", errors="replace")
-    except HTTPError as exc:
-        try:
-            provider_body = exc.read().decode("utf-8", errors="replace")
-        except Exception:
-            provider_body = ""
-        diagnostic = safe_text(provider_body)
-        if 400 <= exc.code < 500 and exc.code != 408:
-            raise GhasedakRejectedError(
-                f"قاصدک ارسال پیامک عودت را با HTTP {exc.code} رد کرد؛ پاسخ: {diagnostic}"
-            ) from exc
-        raise RuntimeError(f"خطای HTTP از وب‌سرویس پیامک عودت: {exc.code}") from exc
-    except (URLError, TimeoutError, OSError) as exc:
-        raise RuntimeError("ارتباط با وب‌سرویس پیامک قاصدک برقرار نشد.") from exc
-
-    if not 200 <= http_status < 300:
-        if 400 <= http_status < 500 and http_status != 408:
-            raise GhasedakRejectedError(f"قاصدک ارسال پیامک عودت را با HTTP {http_status} رد کرد.")
-        raise RuntimeError(f"قاصدک پیامک عودت را با HTTP {http_status} پاسخ داد.")
-
-    try:
-        result = json.loads(response_body)
-    except (json.JSONDecodeError, TypeError) as exc:
-        raise RuntimeError("پاسخ JSON وب‌سرویس پیامک عودت معتبر نیست: " + safe_text(response_body)) from exc
-    if not isinstance(result, dict):
-        raise RuntimeError("ساختار پاسخ وب‌سرویس پیامک عودت نامعتبر است.")
-
-    provider_result = str(result.get("result", "")).strip().casefold()
-    try:
-        message_id = int(result.get("messageids"))
-    except (TypeError, ValueError):
-        message_id = None
-    if provider_result != "success" or message_id is None or message_id <= 1000:
-        diagnostic = {
-            "result": result.get("result"),
-            "messageids": result.get("messageids"),
-            "message": result.get("message"),
-        }
-        raise GhasedakRejectedError(
-            "قاصدک ارسال پیامک عودت را تأیید نکرد؛ پاسخ غیرحساس: "
-            + safe_text(json.dumps(diagnostic, ensure_ascii=False, default=str))
-        )
-    return {"message_id": str(message_id)}
 
 # HMB_INTERNAL_SMS_BACKEND_V1
 from .internal_sms_backends import install_internal_sms_wrappers as _hmb_install_internal_sms_wrappers

@@ -21,7 +21,7 @@ class Command(BaseCommand):
             raise CommandError("GHASEDAK_API_KEY در محیط اجرای Django تنظیم نشده است.")
 
         request = Request(
-            "https://api.ghasedaksms.com/v2/sms/send/simple",
+            "https://api.ghasedak.me/v2/sms/send/simple",
             data=urlencode({"message": "", "receptor": ""}).encode("utf-8"),
             headers={
                 "apikey": api_key,

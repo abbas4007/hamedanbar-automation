@@ -2,7 +2,6 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.parse import parse_qs
 import json
-import os
 
 from django.test import SimpleTestCase, override_settings
 
@@ -94,9 +93,12 @@ class ReturnedSmsOutboxServiceTests(SimpleTestCase):
 
 @override_settings(SMS_DELIVERY_MODE="ghasedak")
 class ReturnedSmsBackendTests(SimpleTestCase):
-    @override_settings(GHASEDAK_API_KEY="test-api-key", GHASEDAK_TIMEOUT=10)
-    @patch.dict(os.environ, {"GHASEDAK_SENDER_NUMBER": "1000"})
-    @patch("apps.accounts.sms_backends.urlopen")
+    @override_settings(
+        GHASEDAK_API_KEY="test-api-key",
+        GHASEDAK_SENDER_NUMBER="1000",
+        GHASEDAK_TIMEOUT=10,
+    )
+        @patch("apps.accounts.sms_backends.urlopen")
     def test_sends_short_return_message_with_v2_contract(self, mock_urlopen):
         from apps.accounts.sms_backends import send_ghasedak_returned_sms
 
@@ -119,6 +121,9 @@ class ReturnedSmsBackendTests(SimpleTestCase):
         self.assertIn("OR-1405-000051", message)
         self.assertIn("لغو11", message)
         self.assertEqual(payload["receptor"], ["09121112233"])
+        self.assertEqual(request.full_url, "https://api.ghasedak.me/v2/sms/send/simple")
+        self.assertEqual(payload["linenumber"], ["1000"])
+        self.assertNotIn("sender", payload)
         self.assertEqual(request.headers.get("Apikey"), "test-api-key")
         mock_urlopen.assert_called_once()
 

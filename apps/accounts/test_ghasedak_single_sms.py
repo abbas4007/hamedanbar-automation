@@ -82,6 +82,18 @@ class GhasedakSingleSmsBackendTests(SimpleTestCase):
         with self.assertRaisesRegex(RuntimeError, "قاصدک ارسال پیامک را تأیید نکرد"):
             send_ghasedak_single_sms(mobile="09123456789", code="123456")
 
+
+    @patch("apps.accounts.sms_backends.urlopen")
+    def test_accepts_nested_v2_success_even_when_message_id_is_below_1000(self, urlopen_mock):
+        urlopen_mock.return_value = self._mock_response({
+            "result": {"code": 200, "message": "success"},
+            "items": [987],
+        })
+
+        result = send_ghasedak_single_sms(mobile="09123456789", code="123456")
+
+        self.assertEqual(result["items"], [987])
+
     @override_settings(GHASEDAK_API_KEY="")
     def test_missing_api_key_fails_closed(self):
         with self.assertRaises(ImproperlyConfigured):
