@@ -87,17 +87,17 @@ def _pdf_assets() -> tuple[str, str]:
     return font_uri, logo_uri
 
 
-def _data_uri_only_fetcher(url: str):
-    """Allow embedded data resources only; never let a document fetch remote URLs."""
-    from weasyprint.urls import default_url_fetcher
+def _data_uri_only_fetcher():
+    """Create a WeasyPrint fetcher that can read embedded data URIs only."""
+    from weasyprint.urls import URLFetcher
 
-    if url.startswith("data:"):
-        return default_url_fetcher(url)
-    return {
-        "string": b"",
-        "mime_type": "application/octet-stream",
-        "redirected_url": url,
-    }
+    # Restrict resources to inline data. In particular, never allow file/http(s)
+    # or redirects to expose private files or trigger server-side requests.
+    return URLFetcher(
+        allowed_protocols=("data",),
+        allow_redirects=False,
+        fail_on_errors=True,
+    )
 
 
 def render_online_request_pdf(request, online_request, *, back_to_secretariat=False):
@@ -119,7 +119,7 @@ def render_online_request_pdf(request, online_request, *, back_to_secretariat=Fa
         pdf_bytes = HTML(
             string=html,
             base_url="data:/",
-            url_fetcher=_data_uri_only_fetcher,
+            url_fetcher=_data_uri_only_fetcher(),
             media_type="print",
         ).write_pdf()
     except Exception:
