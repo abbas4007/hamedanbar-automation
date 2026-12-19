@@ -40,12 +40,12 @@ class GhasedakSingleSmsBackendTests(SimpleTestCase):
         request = urlopen_mock.call_args.args[0]
         self.assertEqual(
             request.full_url,
-            "https://api.ghasedak.me/v2/sms/send/simple",
+            "https://api.parsasms.com/v2/sms/send/simple",
         )
         self.assertEqual(request.get_method(), "POST")
         payload = parse_qs(request.data.decode("utf-8"))
         self.assertEqual(payload["receptor"], ["09123456789"])
-        self.assertEqual(payload["linenumber"], ["30001234"])
+        self.assertEqual(payload["sender"], ["30001234"])
         self.assertIn("123456", payload["message"][0])
         headers = {key.casefold(): value for key, value in request.header_items()}
         self.assertEqual(headers["apikey"], "test-api-key")
@@ -69,7 +69,7 @@ class GhasedakSingleSmsBackendTests(SimpleTestCase):
         request = urlopen_mock.call_args.args[0]
         payload = parse_qs(request.data.decode("utf-8"))
         self.assertEqual(payload["receptor"], ["09123456789"])
-        self.assertNotIn("linenumber", payload)
+        self.assertNotIn("sender", payload)
 
     @patch("apps.accounts.sms_backends.urlopen")
     def test_provider_rejection_is_not_reported_as_success(self, urlopen_mock):
