@@ -576,9 +576,8 @@ class OnlineRequestWorkflowTests(TestCase):
         # بررسی متن واقعی ساخته‌شده توسط SMS Backend
         request = mock_urlopen.call_args.args[0]
         payload = parse_qs(request.data.decode("utf-8"))
-        self.assertEqual(request.full_url, "https://api.ghasedak.me/v2/sms/send/simple")
-        self.assertEqual(payload["linenumber"], ["1000"])
-        self.assertNotIn("sender", payload)
+        self.assertEqual(request.full_url, "https://api.parsasms.com/v2/sms/send/simple")
+        self.assertEqual(payload["sender"], ["1000"])
         message = payload["message"][0]
 
         self.assertTrue(
