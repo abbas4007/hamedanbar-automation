@@ -20,7 +20,7 @@ class PWAInstallExperienceTests(SimpleTestCase):
         self.assertIn('data-install-help-steps', html)
         self.assertIn('data-history-back', html)
         self.assertIn('data-history-forward', html)
-        self.assertIn('install-experience.js?v=2', html)
+        self.assertIn('install-experience.js?v=3', html)
 
     def test_all_primary_layouts_include_the_shared_install_experience(self):
         from pathlib import Path
