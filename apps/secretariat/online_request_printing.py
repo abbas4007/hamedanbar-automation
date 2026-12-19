@@ -7,6 +7,7 @@ import unicodedata
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from django.contrib.staticfiles import finders
 from django.core.exceptions import SuspiciousFileOperation
@@ -88,13 +89,20 @@ def _pdf_assets() -> tuple[str, str]:
 
 
 def _data_uri_only_fetcher():
-    """Create a WeasyPrint fetcher that can read embedded data URIs only."""
+    """Create a fetcher that accepts embedded data URIs and rejects all others."""
     from weasyprint.urls import URLFetcher
 
-    # Restrict resources to inline data. In particular, never allow file/http(s)
-    # or redirects to expose private files or trigger server-side requests.
-    return URLFetcher(
-        allowed_protocols=("data",),
+    class DataUriOnlyFetcher(URLFetcher):
+        def fetch(self, url, headers=None):
+            # WeasyPrint 68+ validates its own protocol names using the
+            # "scheme://" form, while data: URIs have no "//". Enforce the
+            # scheme here, then let its built-in DataHandler decode the URI.
+            if urlsplit(url).scheme.lower() != "data":
+                raise ValueError("Only embedded data: resources are allowed.")
+            return super().fetch(url, headers)
+
+    # No redirect handler is installed and fetch() rejects file/http(s) URLs.
+    return DataUriOnlyFetcher(
         allow_redirects=False,
         fail_on_errors=True,
     )
