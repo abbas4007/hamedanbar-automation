@@ -272,7 +272,8 @@ class OnlineRequestWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["Content-Type"], "application/pdf")
         self.assertIn("attachment;", response["Content-Disposition"])
-        self.assertTrue(response.content.startswith(b"%PDF-"))
+        pdf_content = b"".join(response.streaming_content)
+        self.assertTrue(pdf_content.startswith(b"%PDF-"))
         self.assertEqual(response["Cache-Control"], "private, no-store, max-age=0")
 
     def test_secretariat_can_download_a_signed_pdf(self):
@@ -286,7 +287,8 @@ class OnlineRequestWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["Content-Type"], "application/pdf")
         self.assertIn("attachment;", response["Content-Disposition"])
-        self.assertTrue(response.content.startswith(b"%PDF-"))
+        pdf_content = b"".join(response.streaming_content)
+        self.assertTrue(pdf_content.startswith(b"%PDF-"))
         self.assertEqual(response["Cache-Control"], "private, no-store, max-age=0")
 
     def test_member_request_print_uses_shared_branded_template_and_direct_print(self):
