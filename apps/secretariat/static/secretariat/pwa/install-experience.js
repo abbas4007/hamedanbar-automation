@@ -1,7 +1,7 @@
 (() => {
   "use strict";
-  if (window.__HMB_INSTALL_EXPERIENCE_V6__) return;
-  window.__HMB_INSTALL_EXPERIENCE_V6__ = true;
+  if (window.__HMB_INSTALL_EXPERIENCE_V7__) return;
+  window.__HMB_INSTALL_EXPERIENCE_V7__ = true;
 
   const panel = document.querySelector("[data-hmb-install-dialog]");
   const installButton = panel?.querySelector("[data-install-action]");
@@ -9,7 +9,7 @@
   const helpList = panel?.querySelector("[data-install-help-steps]");
   const helpNote = panel?.querySelector("[data-install-note]");
   const reopen = document.querySelector("[data-install-reopen]");
-  const shownKey = "hmb-install-onboarding-shown-v6";
+  const shownKey = "hmb-install-onboarding-shown-v7";
   const installedKey = "hmb-install-installed-v6";
   const quietPeriod = 30 * 24 * 60 * 60 * 1000;
 
@@ -21,6 +21,7 @@
   const chrome = /Chrome|CriOS|Chromium/i.test(ua);
   let deferredPrompt = null;
   let isOpen = false;
+  let lastFocusedElement = null;
 
   function installed() {
     // Do not infer installation from display-mode: mobile browsers/WebViews
@@ -97,7 +98,10 @@
   function open(force) {
     if (!panel || installed() || (!force && shownRecently())) return;
     render();
+    lastFocusedElement = document.activeElement;
     panel.hidden = false;
+    panel.style.display = "grid";
+    panel.setAttribute("aria-hidden", "false");
     isOpen = true;
     document.body.classList.add("hmb-install-open");
     rememberShown();
@@ -107,13 +111,27 @@
   function close() {
     if (!panel) return;
     panel.hidden = true;
+    panel.style.display = "none";
+    panel.setAttribute("aria-hidden", "true");
     isOpen = false;
     document.body.classList.remove("hmb-install-open");
     rememberShown();
+    if (lastFocusedElement && lastFocusedElement !== document.body &&
+        !panel.contains(lastFocusedElement) && lastFocusedElement.isConnected) {
+      lastFocusedElement.focus({ preventScroll: true });
+    }
   }
 
-  panel?.querySelectorAll("[data-install-dismiss]").forEach((b) => b.addEventListener("click", close));
-  panel?.addEventListener("click", (event) => { if (event.target === panel) close(); });
+  // Delegate dismissal so clicks on the close icon/SVG are handled too.
+  panel?.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest("[data-install-dismiss]")) {
+      event.preventDefault();
+      close();
+      return;
+    }
+    if (event.target === panel) close();
+  });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && isOpen) close();
   });
@@ -162,6 +180,8 @@
 
     if (installed() || shownRecently()) {
       panel.hidden = true;
+      panel.style.display = "none";
+      panel.setAttribute("aria-hidden", "true");
       render();
       if (reopen) reopen.hidden = installed();
       return;

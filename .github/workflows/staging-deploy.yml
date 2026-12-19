@@ -310,23 +310,23 @@ jobs:
             echo "Lawyer login HTML does not contain the PWA onboarding panel."
             false
           }
-          grep -Fq 'z-index:2147483000' <<< "$LOGIN_HTML" || {
-            echo "Lawyer login HTML does not contain the visible fixed overlay style."
+          grep -Fq 'data-install-dismiss' <<< "$LOGIN_HTML" || {
+            echo "Lawyer login HTML does not contain the install-dialog close controls."
             false
           }
           grep -Fq 'install-experience.js' <<< "$LOGIN_HTML" || {
             echo "Lawyer login HTML does not reference the onboarding JavaScript."
             false
           }
-          grep -Fq 'install-experience.js?v=6' <<< "$LOGIN_HTML" || {
+          grep -Fq 'install-experience.js?v=7' <<< "$LOGIN_HTML" || {
             echo "Lawyer login HTML is not referencing the expected onboarding asset version."
             false
           }
 
           INSTALL_JS="$(curl --fail --silent --show-error \
             --retry 5 --retry-delay 2 --retry-connrefused --max-time 30 \
-            "https://eblagh.hamedanbar.ir/static/secretariat/pwa/install-experience.js?v=6")"
-          grep -Fq '__HMB_INSTALL_EXPERIENCE_V6__' <<< "$INSTALL_JS" || {
+            "https://eblagh.hamedanbar.ir/static/secretariat/pwa/install-experience.js?v=7")"
+          grep -Fq '__HMB_INSTALL_EXPERIENCE_V7__' <<< "$INSTALL_JS" || {
             echo "The deployed onboarding JavaScript is not version 6."
             false
           }
@@ -334,7 +334,14 @@ jobs:
             echo "The deployed onboarding JavaScript is missing its initial-open routine."
             false
           }
-          echo "PWA onboarding HTML and JavaScript are present on the deployed site."
+          INSTALL_CSS="$(curl --fail --silent --show-error \
+            --retry 5 --retry-delay 2 --retry-connrefused --max-time 30 \
+            "https://eblagh.hamedanbar.ir/static/secretariat/pwa/install-experience.css?v=7")"
+          grep -Fq '.hmb-install-dialog[hidden]' <<< "$INSTALL_CSS" || {
+            echo "The deployed onboarding CSS is missing its hidden-state rule."
+            false
+          }
+          echo "PWA onboarding HTML, CSS and JavaScript are present on the deployed site."
 
           DEPLOY_SUCCEEDED=1
           trap - ERR

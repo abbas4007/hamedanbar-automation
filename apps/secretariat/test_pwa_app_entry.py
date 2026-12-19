@@ -17,7 +17,8 @@ class PWAInstallExperienceTests(SimpleTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "data-hmb-install-dialog")
         self.assertContains(response, '<div class="hmb-install-dialog"')
-        self.assertContains(response, "z-index:2147483000")
+        self.assertContains(response, 'aria-hidden="true"')
+        self.assertContains(response, "data-install-dismiss")
         self.assertContains(response, "display:grid")
     def test_shared_install_partial_renders_branded_dialog_and_navigation(self):
         from django.template.loader import render_to_string
@@ -32,7 +33,8 @@ class PWAInstallExperienceTests(SimpleTestCase):
         self.assertIn('data-install-help-steps', html)
         self.assertIn('data-history-back', html)
         self.assertIn('data-history-forward', html)
-        self.assertIn('install-experience.js?v=6', html)
+        self.assertIn('install-experience.js?v=7', html)
+        self.assertIn('aria-hidden="true"', html)
 
     def test_all_primary_layouts_include_the_shared_install_experience(self):
         from pathlib import Path
@@ -49,7 +51,7 @@ class PWAInstallExperienceTests(SimpleTestCase):
             source = (Path(settings.BASE_DIR) / relative_path).read_text(encoding="utf-8")
             self.assertIn('{% include "partials/pwa_install_experience.html" %}', source, relative_path)
             self.assertIn('/pwa/manifest.webmanifest', source, relative_path)
-            self.assertIn("install-experience.css' %}?v=6", source, relative_path)
+            self.assertIn("install-experience.css' %}?v=7", source, relative_path)
 
     def test_install_script_has_first_visit_fallback_and_registers_root_worker(self):
         from pathlib import Path
@@ -61,8 +63,8 @@ class PWAInstallExperienceTests(SimpleTestCase):
         ).read_text(encoding="utf-8")
 
         self.assertIn('window.addEventListener("beforeinstallprompt"', source)
-        self.assertIn('window.__HMB_INSTALL_EXPERIENCE_V6__ = true;', source)
-        self.assertNotIn('window.__HMB_INSTALL_EXPERIENCE_V5__ = true;', source)
+        self.assertIn('window.__HMB_INSTALL_EXPERIENCE_V7__ = true;', source)
+        self.assertNotIn('window.__HMB_INSTALL_EXPERIENCE_V6__ = true;', source)
         self.assertNotIn('(display-mode: standalone)', source)
         self.assertNotIn('panel.open =', source)
         self.assertNotIn('window.__HMB_INSTALL_EXPERIENCE_V3__ = true;', source)
@@ -70,5 +72,8 @@ class PWAInstallExperienceTests(SimpleTestCase):
         self.assertIn('window.addEventListener("load"', source)
         self.assertIn('navigator.serviceWorker.register("/service-worker.js"', source)
         self.assertIn('function guide()', source)
-        self.assertIn('hmb-install-onboarding-shown-v6', source)
+        self.assertIn('hmb-install-onboarding-shown-v7', source)
         self.assertIn('panel.hidden = false', source)
+        self.assertIn('panel.style.display = "grid"', source)
+        self.assertIn('panel.style.display = "none"', source)
+        self.assertIn('target?.closest("[data-install-dismiss]")', source)
