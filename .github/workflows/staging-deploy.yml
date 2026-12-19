@@ -298,7 +298,7 @@ jobs:
             echo "Lawyer login HTML does not reference the onboarding JavaScript."
             false
           }
-          grep -Fq '?v=6' <<< "$LOGIN_HTML" || {
+          grep -Fq 'install-experience.js?v=6' <<< "$LOGIN_HTML" || {
             echo "Lawyer login HTML is not referencing the expected onboarding asset version."
             false
           }
