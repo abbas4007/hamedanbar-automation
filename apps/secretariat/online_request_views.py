@@ -10,6 +10,7 @@ from django.db import IntegrityError
 from django.db.models import Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from .models import OnlineRequest, OnlineRequestAttachment
@@ -24,6 +25,10 @@ from .online_request_services import (
 from .views import _require_active_staff
 from .online_request_filtering import filter_submission_date_range
 from .rich_text import sanitize_rich_html
+from .online_request_printing import (
+    get_online_request_signature_data_uri,
+    render_online_request_pdf,
+)
 
 SIGNATURE_ATTACHMENT_NAME = "امضای وکیل.png"
 
@@ -246,26 +251,32 @@ def request_detail(request, pk):
 
 
 @login_required
-def request_print(request, pk) :
-    """Print view for authorized Secretariat staff; signature remains private."""
-    online_request = get_object_or_404(_visible_requests(request.user), pk = pk)
-    signature = online_request.attachments.filter(original_name = SIGNATURE_ATTACHMENT_NAME).first()
-    signature_data_uri = ""
-    if signature :
-        try :
-            with signature.file.open("rb") as source :
-                encoded = base64.b64encode(source.read()).decode("ascii")
-            signature_data_uri = f"data:image/png;base64,{encoded}"
-        except (OSError, ValueError) :
-            raise Http404("فایل امضای این درخواست پیدا نشد.")
+def request_print(request, pk):
+    """Print view for staff authorized to see the request."""
+    online_request = get_object_or_404(
+        _visible_requests(request.user).prefetch_related("attachments"),
+        pk=pk,
+    )
     response = render(request, "online_requests/print.html", {
-        "online_request" : online_request,
+        "online_request": online_request,
         "back_to_secretariat": True,
-        "signature_data_uri" : signature_data_uri,
-        "clean_body" : sanitize_rich_html(online_request.body_html),
+        "signature_data_uri": get_online_request_signature_data_uri(online_request),
+        "clean_body": sanitize_rich_html(online_request.body_html),
+        "pdf_download_url": reverse("secretariat:online_request_pdf", args=[online_request.pk]),
+        "pdf_mode": False,
     })
     response["Cache-Control"] = "private, no-store"
     return response
+
+
+@login_required
+def request_pdf(request, pk):
+    """Download a signed PDF for staff authorized to see the request."""
+    online_request = get_object_or_404(
+        _visible_requests(request.user).prefetch_related("attachments"),
+        pk=pk,
+    )
+    return render_online_request_pdf(request, online_request, back_to_secretariat=True)
 
 
 @login_required

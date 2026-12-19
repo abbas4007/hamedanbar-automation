@@ -92,6 +92,11 @@ path(
     name="online_request_print",
 ),
 path(
+    "online-requests/<int:pk>/pdf/",
+    online_request_views.request_pdf,
+    name="online_request_pdf",
+),
+path(
     "online-requests/<int:pk>/route/",
     online_request_views.route_request,
     name="online_request_route",

@@ -1,6 +1,8 @@
 from __future__ import annotations
 from .services import update_letter_content
 from tempfile import TemporaryDirectory
+from io import BytesIO
+from PIL import Image, ImageDraw
 from .sms_outbox_models import OnlineRequestTrackingSMSOutbox
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
@@ -33,6 +35,20 @@ from .online_request_services import (
     submit_online_request,
 )
 from .rich_text import rich_html_has_text, sanitize_rich_html
+
+
+def _signature_upload(name="امضای وکیل.png"):
+    """Build a real PNG signature fixture accepted by the upload validator."""
+    buffer = BytesIO()
+    image = Image.new("RGBA", (600, 220), (255, 255, 255, 0))
+    draw = ImageDraw.Draw(image)
+    draw.line(
+        [(30, 170), (120, 80), (210, 145), (310, 55), (430, 135), (560, 45)],
+        fill=(24, 40, 63, 255),
+        width=9,
+    )
+    image.save(buffer, format="PNG")
+    return SimpleUploadedFile(name, buffer.getvalue(), content_type="image/png")
 
 
 def _minimal_valid_pdf():
@@ -219,6 +235,59 @@ class OnlineRequestWorkflowTests(TestCase):
             body_html="<p class='ql-align-right'>متن <strong>آزمایشی</strong></p>",
             files=files or [],
         )
+
+    def test_member_print_embeds_the_registered_signature(self):
+        online_request = self.create_request(files=[_signature_upload()])
+        self.client.force_login(self.member_user)
+
+        response = self.client.get(
+            reverse("accounts:lawyer_online_request_print", args=[online_request.pk])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "data:image/png;base64,")
+        self.assertContains(response, "امضای ثبت‌شده متقاضی")
+
+    def test_member_print_supports_legacy_signature_attachment_names(self):
+        online_request = self.create_request(
+            files=[_signature_upload("__lawyer_signature__legacy.png")]
+        )
+        self.client.force_login(self.member_user)
+
+        response = self.client.get(
+            reverse("accounts:lawyer_online_request_print", args=[online_request.pk])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "data:image/png;base64,")
+
+    def test_member_can_download_a_signed_pdf(self):
+        online_request = self.create_request(files=[_signature_upload()])
+        self.client.force_login(self.member_user)
+
+        response = self.client.get(
+            reverse("accounts:lawyer_online_request_pdf", args=[online_request.pk])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertIn("attachment;", response["Content-Disposition"])
+        self.assertTrue(response.content.startswith(b"%PDF-"))
+        self.assertEqual(response["Cache-Control"], "private, no-store, max-age=0")
+
+    def test_secretariat_can_download_a_signed_pdf(self):
+        online_request = self.create_request(files=[_signature_upload()])
+        self.client.force_login(self.staff_user)
+
+        response = self.client.get(
+            reverse("secretariat:online_request_pdf", args=[online_request.pk])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertIn("attachment;", response["Content-Disposition"])
+        self.assertTrue(response.content.startswith(b"%PDF-"))
+        self.assertEqual(response["Cache-Control"], "private, no-store, max-age=0")
 
     def test_member_request_print_uses_shared_branded_template_and_direct_print(self):
         online_request = self.create_request()

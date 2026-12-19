@@ -1,3 +1,6 @@
 # WSGI production server. Python 3.12 is supported.
+# WeasyPrint provides device-independent, downloadable signed PDFs.
+Brotli==1.1.0
+weasyprint==70.0
 gunicorn==27.0.1
 pywebpush==2.5.0

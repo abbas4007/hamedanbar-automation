@@ -14,6 +14,7 @@ from django.db import transaction
 from django.db.models import Prefetch, Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -24,6 +25,10 @@ from apps.secretariat.online_request_services import (
     submit_online_request,
 )
 from apps.secretariat.rich_text import sanitize_rich_html
+from apps.secretariat.online_request_printing import (
+    get_online_request_signature_data_uri,
+    render_online_request_pdf,
+)
 
 from apps.members.membership_policy import ensure_active_membership_for_submission
 
@@ -162,26 +167,32 @@ def request_print(request, pk):
     profile = _member_profile(request.user)
     online_request = get_object_or_404(
         OnlineRequest.objects.select_related("association", "member_profile__user")
+        .prefetch_related("attachments")
         .filter(member_profile=profile),
         pk=pk,
     )
-    signature = online_request.attachments.filter(original_name=SIGNATURE_ATTACHMENT_NAME).first()
-    signature_data_uri = ""
-    if signature:
-        try:
-            with signature.file.open("rb") as source:
-                encoded = base64.b64encode(source.read()).decode("ascii")
-            signature_data_uri = f"data:image/png;base64,{encoded}"
-        except (OSError, ValueError):
-            raise Http404("فایل امضای این درخواست پیدا نشد.")
     response = render(request, "online_requests/print.html", {
         "profile": profile,
         "online_request": online_request,
-        "signature_data_uri": signature_data_uri,
+        "signature_data_uri": get_online_request_signature_data_uri(online_request),
         "clean_body": sanitize_rich_html(online_request.body_html),
+        "pdf_download_url": reverse("accounts:lawyer_online_request_pdf", args=[online_request.pk]),
+        "pdf_mode": False,
     })
     response["Cache-Control"] = "private, no-store"
     return response
+
+
+@login_required(login_url="accounts:lawyer_login")
+def request_pdf(request, pk):
+    profile = _member_profile(request.user)
+    online_request = get_object_or_404(
+        OnlineRequest.objects.select_related("association", "member_profile__user")
+        .prefetch_related("attachments")
+        .filter(member_profile=profile),
+        pk=pk,
+    )
+    return render_online_request_pdf(request, online_request)
 
 
 @login_required(login_url="accounts:lawyer_login")

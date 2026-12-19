@@ -99,6 +99,11 @@ urlpatterns = [
         online_request_views.request_print,
         name = "lawyer_online_request_print",
     ),
+    path(
+        "lawyer/requests/<int:pk>/pdf/",
+        online_request_views.request_pdf,
+        name = "lawyer_online_request_pdf",
+    ),
     path("lawyer/requests/<int:pk>/correction/", online_request_correction_views.submit_correction,
          name = "lawyer_online_request_correction"),
     path(
