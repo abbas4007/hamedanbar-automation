@@ -88,11 +88,11 @@ class PWAInstallExperienceTests(SimpleTestCase):
         self.assertIn('navigator.serviceWorker.register("/service-worker.js"', source)
         self.assertIn('function guide()', source)
         self.assertNotIn('hmb-install-onboarding-shown-v8', source)
-        onboarding = source.split('function openOnboardingWhenReady()', 1)[1].split('\\n  openOnboardingWhenReady();', 1)[0]
+        onboarding = source.split('function openOnboardingWhenReady()', 1)[1].split('openOnboardingWhenReady();', 1)[0]
         self.assertIn('panel.hidden = true', onboarding)
         self.assertIn('panel.style.display = "none"', onboarding)
         self.assertNotIn('open(', onboarding)
-        before_install_prompt = source.split('window.addEventListener("beforeinstallprompt"', 1)[1].split('\\n  });', 1)[0]
+        before_install_prompt = source.split('window.addEventListener("beforeinstallprompt"', 1)[1].split('window.addEventListener("appinstalled"', 1)[0]
         self.assertNotIn('open(', before_install_prompt)
         self.assertIn('panel.hidden = false', source)
         self.assertIn('panel.style.display = "grid"', source)
