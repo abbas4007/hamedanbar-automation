@@ -209,7 +209,7 @@
     {% block extra_css %}{% endblock %}
     <link rel="stylesheet" href="{% static 'secretariat/css/design-system.css' %}?v=hmb-design-v1">
     <link rel="stylesheet" href="{% static 'secretariat/css/local-fonts.css' %}">
-<link rel="stylesheet" href="{% static 'secretariat/pwa/install-experience.css' %}?v=2"><style>.legal-emblem{width:86px;height:86px;display:grid;place-items:center;margin:0 auto 22px;border:1px solid #e3c58eb8;border-radius:50%;background:radial-gradient(circle,#d8b46f2e,#ffffff09 68%);box-shadow:0 0 0 9px #ffffff09,0 12px 38px #0003}.legal-emblem svg{width:52px;height:52px;stroke:#e3c58e;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.hero-badge{border-color:#e3c58e8c;background:#0d1f346b}</style></head>
+<link rel="stylesheet" href="{% static 'secretariat/pwa/install-experience.css' %}?v=3"><style>.legal-emblem{width:86px;height:86px;display:grid;place-items:center;margin:0 auto 22px;border:1px solid #e3c58eb8;border-radius:50%;background:radial-gradient(circle,#d8b46f2e,#ffffff09 68%);box-shadow:0 0 0 9px #ffffff09,0 12px 38px #0003}.legal-emblem svg{width:52px;height:52px;stroke:#e3c58e;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.hero-badge{border-color:#e3c58e8c;background:#0d1f346b}</style></head>
 <body class="auth-shell">
 <div class="container-fluid p-0">
     <div class="row g-0 auth-row">
@@ -285,5 +285,5 @@
 <script src="{% static 'secretariat/vendor/bootstrap/js/bootstrap.bundle.min.js' %}"></script>
 {% block extra_js %}{% endblock %}
 {% include "partials/pwa_install_experience.html" %}
-<nav class="hmb-history-nav" data-hmb-history-nav aria-label="پیمایش صفحات"><button type="button" data-history-back aria-label="بازگشت به صفحه قبل" title="بازگشت"><svg viewBox="0 0 24 24"><path d="M15 18 9 12l6-6M9 12h11"/></svg><span>بازگشت</span></button><a href="/" class="hmb-history-home" aria-label="صفحه اصلی سامانه" title="صفحه اصلی"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1V10Z"/></svg></a><button type="button" data-history-forward aria-label="رفتن به صفحه بعد" title="جلو"><span>جلو</span><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6m6 6H4"/></svg></button><button type="button" class="hmb-history-install" data-install-reopen hidden aria-label="راهنمای نصب سامانه" title="نصب سامانه"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M5 17v3h14v-3"/></svg></button></nav><script src="{% static 'secretariat/pwa/install-experience.js' %}?v=1" defer></script></body>
+</body>
 </html>
