@@ -117,7 +117,7 @@ jobs:
             -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
             -o ConnectTimeout=15 \
             -o ServerAliveInterval=30 \
-            "$STAGING_USER@$STAGING_HOST" "bash -s -- '$TARGET_SHA'" <<'REMOTE'
+            "$STAGING_USER@$STAGING_HOST" "bash -s -- '$TARGET_SHA'" <<'REMOTE' | tee "$RUNNER_TEMP/staging-deploy.log"
           set -Eeuo pipefail
 
           APP_DIR="/opt/hmdbareblagh"
@@ -244,13 +244,13 @@ jobs:
 
           echo "Applying database migrations."
           MIGRATIONS_STARTED=1
-          dc run --rm --no-deps web python manage.py migrate --noinput
+          dc run --rm --no-deps -T web python manage.py migrate --noinput </dev/null
 
           echo "Running Django system checks."
-          dc run --rm --no-deps web python manage.py check
+          dc run --rm --no-deps -T web python manage.py check </dev/null
 
           echo "Collecting static files."
-          dc run --rm --no-deps web python manage.py collectstatic --noinput
+          dc run --rm --no-deps -T web python manage.py collectstatic --noinput </dev/null
 
           echo "Switching the web service to the new image."
           WEB_SWITCH_ATTEMPTED=1
@@ -356,3 +356,8 @@ jobs:
           echo "Database backup completed before migration."
           echo "No Docker volumes or old images were pruned."
           REMOTE
+
+          if ! grep -Fxq "STAGING_DEPLOY_SUCCESS" "$RUNNER_TEMP/staging-deploy.log"; then
+            echo "Remote deployment ended without its explicit success marker."
+            exit 1
+          fi
