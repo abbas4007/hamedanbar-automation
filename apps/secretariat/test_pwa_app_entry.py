@@ -48,7 +48,9 @@ class PWAInstallExperienceTests(SimpleTestCase):
         ).read_text(encoding="utf-8")
 
         self.assertIn('window.addEventListener("beforeinstallprompt"', source)
-        self.assertIn('window.setTimeout(() => open(false), 900);', source)
+        self.assertIn('window.setTimeout(() => open(false), 350);', source)
         self.assertIn('navigator.serviceWorker.register("/service-worker.js"', source)
         self.assertIn('hmb-install-onboarding-shown-v2', source)
-        self.assertIn('function manualGuide()', source)
+        self.assertIn('function guide()', source)
+        self.assertIn('hmb-install-onboarding-shown-v3', source)
+        self.assertIn('panel.hidden = false', source)
