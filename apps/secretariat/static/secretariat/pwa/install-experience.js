@@ -1,7 +1,8 @@
 (() => {
   "use strict";
-  if (window.__HMB_INSTALL_EXPERIENCE_V7__) return;
-  window.__HMB_INSTALL_EXPERIENCE_V7__ = true;
+  if (window.__HMB_INSTALL_EXPERIENCE_V8__) return;
+  window.__HMB_INSTALL_EXPERIENCE_V8__ = true;
+  const HMB_INSTALL_MANUAL_ONLY_V8 = true;
 
   const panel = document.querySelector("[data-hmb-install-dialog]");
   const installButton = panel?.querySelector("[data-install-action]");
@@ -9,9 +10,7 @@
   const helpList = panel?.querySelector("[data-install-help-steps]");
   const helpNote = panel?.querySelector("[data-install-note]");
   const reopen = document.querySelector("[data-install-reopen]");
-  const shownKey = "hmb-install-onboarding-shown-v7";
   const installedKey = "hmb-install-installed-v6";
-  const quietPeriod = 30 * 24 * 60 * 60 * 1000;
 
   const ua = navigator.userAgent || "";
   const ios = /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -32,17 +31,6 @@
       return false;
     }
   }
-  function shownRecently() {
-    try {
-      const t = Number(localStorage.getItem(shownKey) || 0);
-      return t > 0 && Date.now() - t < quietPeriod;
-    } catch (_) { return false; }
-  }
-
-  function rememberShown() {
-    try { localStorage.setItem(shownKey, String(Date.now())); } catch (_) {}
-  }
-
   function guide() {
     if (ios) return {
       title: "افزودن به صفحه اصلی در آیفون",
@@ -95,8 +83,8 @@
     if (reopen) reopen.hidden = installed();
   }
 
-  function open(force) {
-    if (!panel || installed() || (!force && shownRecently())) return;
+  function open() {
+    if (!panel || installed()) return;
     render();
     lastFocusedElement = document.activeElement;
     panel.hidden = false;
@@ -104,7 +92,6 @@
     panel.setAttribute("aria-hidden", "false");
     isOpen = true;
     document.body.classList.add("hmb-install-open");
-    rememberShown();
     panel.querySelector("[data-install-dismiss]")?.focus({ preventScroll: true });
   }
 
@@ -115,33 +102,35 @@
     panel.setAttribute("aria-hidden", "true");
     isOpen = false;
     document.body.classList.remove("hmb-install-open");
-    rememberShown();
     if (lastFocusedElement && lastFocusedElement !== document.body &&
         !panel.contains(lastFocusedElement) && lastFocusedElement.isConnected) {
       lastFocusedElement.focus({ preventScroll: true });
     }
   }
 
-  // Delegate dismissal so clicks on the close icon/SVG are handled too.
-  panel?.addEventListener("click", (event) => {
+  // Capture dismiss clicks at document level, before any overlay can intercept them.
+  document.addEventListener("click", (event) => {
     const target = event.target instanceof Element ? event.target : null;
-    if (target?.closest("[data-install-dismiss]")) {
+    const dismiss = target?.closest("[data-install-dismiss]");
+    if (dismiss && panel?.contains(dismiss)) {
       event.preventDefault();
+      event.stopPropagation();
       close();
-      return;
     }
+  }, true);
+  panel?.addEventListener("click", (event) => {
     if (event.target === panel) close();
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && isOpen) close();
   });
-  reopen?.addEventListener("click", () => open(true));
+  reopen?.addEventListener("click", () => open());
 
   window.addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault();
     deferredPrompt = event;
     render();
-    if (!isOpen && !shownRecently()) open(false);
+    // Never interrupt the user's work; installation is opened on demand.
   });
 
   window.addEventListener("appinstalled", () => {
@@ -177,30 +166,17 @@
 
   function openOnboardingWhenReady() {
     if (!panel) return;
-
-    if (installed() || shownRecently()) {
-      panel.hidden = true;
-      panel.style.display = "none";
-      panel.setAttribute("aria-hidden", "true");
-      render();
-      if (reopen) reopen.hidden = installed();
-      return;
-    }
-
-    open(false);
-    if (reopen) reopen.hidden = false;
+    // Keep the install guide closed on every page load. It is available
+    // through the small install icon in the bottom navigation when requested.
+    panel.hidden = true;
+    panel.style.display = "none";
+    panel.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("hmb-install-open");
+    render();
+    if (reopen) reopen.hidden = installed();
   }
 
-  // The shared panel is present before this deferred script executes.
-  // Open immediately and retry once after load for mobile WebViews/restoration.
   openOnboardingWhenReady();
-  if (document.readyState !== "complete") {
-    window.addEventListener("load", () => {
-      if (!isOpen && panel?.hidden && !installed() && !shownRecently()) {
-        open(false);
-      }
-    }, { once: true });
-  }
 
   const nav = document.querySelector("[data-hmb-history-nav]");
   if (nav) {

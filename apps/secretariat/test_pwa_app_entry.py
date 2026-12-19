@@ -33,7 +33,7 @@ class PWAInstallExperienceTests(SimpleTestCase):
         self.assertIn('data-install-help-steps', html)
         self.assertIn('data-history-back', html)
         self.assertIn('data-history-forward', html)
-        self.assertIn('install-experience.js?v=7', html)
+        self.assertIn('install-experience.js?v=8', html)
         self.assertIn('aria-hidden="true"', html)
 
     def test_all_primary_layouts_include_the_shared_install_experience(self):
@@ -51,7 +51,7 @@ class PWAInstallExperienceTests(SimpleTestCase):
             source = (Path(settings.BASE_DIR) / relative_path).read_text(encoding="utf-8")
             self.assertIn('{% include "partials/pwa_install_experience.html" %}', source, relative_path)
             self.assertIn('/pwa/manifest.webmanifest', source, relative_path)
-            self.assertIn("install-experience.css' %}?v=7", source, relative_path)
+            self.assertIn("install-experience.css' %}?v=8", source, relative_path)
 
     def test_install_dialog_styles_keep_hidden_state_and_close_control_reliable(self):
         from pathlib import Path
@@ -76,16 +76,18 @@ class PWAInstallExperienceTests(SimpleTestCase):
         ).read_text(encoding="utf-8")
 
         self.assertIn('window.addEventListener("beforeinstallprompt"', source)
-        self.assertIn('window.__HMB_INSTALL_EXPERIENCE_V7__ = true;', source)
-        self.assertNotIn('window.__HMB_INSTALL_EXPERIENCE_V6__ = true;', source)
+        self.assertIn('window.__HMB_INSTALL_EXPERIENCE_V8__ = true;', source)
+        self.assertNotIn('window.__HMB_INSTALL_EXPERIENCE_V7__ = true;', source)
         self.assertNotIn('(display-mode: standalone)', source)
         self.assertNotIn('panel.open =', source)
         self.assertNotIn('window.__HMB_INSTALL_EXPERIENCE_V3__ = true;', source)
         self.assertIn('openOnboardingWhenReady();', source)
-        self.assertIn('window.addEventListener("load"', source)
+        self.assertIn('const HMB_INSTALL_MANUAL_ONLY_V8 = true;', source)
+        self.assertIn('event.stopPropagation();', source)
+        self.assertNotIn('open(false)', source)
         self.assertIn('navigator.serviceWorker.register("/service-worker.js"', source)
         self.assertIn('function guide()', source)
-        self.assertIn('hmb-install-onboarding-shown-v7', source)
+        self.assertIn('hmb-install-onboarding-shown-v8', source)
         self.assertIn('panel.hidden = false', source)
         self.assertIn('panel.style.display = "grid"', source)
         self.assertIn('panel.style.display = "none"', source)

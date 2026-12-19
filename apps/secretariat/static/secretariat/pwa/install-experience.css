@@ -41,3 +41,12 @@
 @media(max-width:520px){.hmb-install-dialog{padding:12px}.hmb-install-card{width:min(100%,420px);max-height:calc(100dvh - 24px);padding:27px 17px 17px;border-radius:22px}.hmb-install-card h2{font-size:1.1rem}.hmb-install-description{font-size:.75rem}.hmb-install-benefits>div{padding:7px 9px}.hmb-history-nav{bottom:calc(9px + env(safe-area-inset-bottom));gap:2px;padding:5px}.hmb-history-nav button,.hmb-history-nav a{min-width:39px;min-height:40px;padding:0 8px;font-size:.68rem}.hmb-history-nav svg{width:17px;height:17px}}
 @media(prefers-reduced-motion:reduce){.hmb-install-card{animation:none}.hmb-install-actions button{transition:none}}
 @media(forced-colors:active){.hmb-history-nav,.hmb-install-card,.hmb-install-close{border:1px solid CanvasText}.hmb-history-nav button:focus-visible,.hmb-history-nav a:focus-visible{outline:2px solid Highlight}}
+
+/* HMB_INSTALL_MANUAL_ONLY_V8: polished compact, non-blocking install guide */
+.hmb-install-card{width:min(100%,410px);padding:32px 22px 18px;border-radius:27px;background:radial-gradient(ellipse at 50% 0,rgba(219,188,128,.18),transparent 42%),linear-gradient(160deg,#fff 0%,#f7f8fa 100%);box-shadow:0 24px 68px rgba(2,12,25,.34)}
+.hmb-install-card:before{content:"";position:absolute;inset:0 0 auto;height:5px;border-radius:27px 27px 0 0;background:linear-gradient(90deg,#9b743e 0%,#e6cc98 50%,#9b743e 100%)}
+.hmb-install-card h2{font-size:1.18rem;letter-spacing:-.02em}
+.hmb-install-description{max-width:330px}
+.hmb-install-benefits>div{border-color:#e8e4db;background:#fff}
+.hmb-install-actions{margin-top:5px}
+@media(max-width:520px){.hmb-install-card{width:min(100%,400px);padding:29px 16px 16px}.hmb-install-card h2{font-size:1.08rem}}

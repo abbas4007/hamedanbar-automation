@@ -318,16 +318,20 @@ jobs:
             echo "Lawyer login HTML does not reference the onboarding JavaScript."
             false
           }
-          grep -Fq 'install-experience.js?v=7' <<< "$LOGIN_HTML" || {
+          grep -Fq 'install-experience.js?v=8' <<< "$LOGIN_HTML" || {
             echo "Lawyer login HTML is not referencing the expected onboarding asset version."
             false
           }
 
           INSTALL_JS="$(curl --fail --silent --show-error \
             --retry 5 --retry-delay 2 --retry-connrefused --max-time 30 \
-            "https://eblagh.hamedanbar.ir/static/secretariat/pwa/install-experience.js?v=7")"
-          grep -Fq '__HMB_INSTALL_EXPERIENCE_V7__' <<< "$INSTALL_JS" || {
+            "https://eblagh.hamedanbar.ir/static/secretariat/pwa/install-experience.js?v=8")"
+          grep -Fq '__HMB_INSTALL_EXPERIENCE_V8__' <<< "$INSTALL_JS" || {
             echo "The deployed onboarding JavaScript is not version 6."
+            false
+          }
+          grep -Fq 'HMB_INSTALL_MANUAL_ONLY_V8' <<< "$INSTALL_JS" || {
+            echo "The install guide is not configured for manual-only opening."
             false
           }
           grep -Fq 'openOnboardingWhenReady();' <<< "$INSTALL_JS" || {
@@ -336,7 +340,7 @@ jobs:
           }
           INSTALL_CSS="$(curl --fail --silent --show-error \
             --retry 5 --retry-delay 2 --retry-connrefused --max-time 30 \
-            "https://eblagh.hamedanbar.ir/static/secretariat/pwa/install-experience.css?v=7")"
+            "https://eblagh.hamedanbar.ir/static/secretariat/pwa/install-experience.css?v=8")"
           grep -Fq '.hmb-install-dialog[hidden]' <<< "$INSTALL_CSS" || {
             echo "The deployed onboarding CSS is missing its hidden-state rule."
             false
