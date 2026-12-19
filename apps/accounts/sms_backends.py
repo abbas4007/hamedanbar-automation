@@ -4,7 +4,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
-class GhasedakRejectedError(Exception):
+class GhasedakRejectedError(RuntimeError):
     """The SMS provider explicitly rejected the SMS request."""
 
 def send_otp_sms(*, mobile, code):
@@ -287,7 +287,7 @@ def _send_ghasedak_legacy_single_sms(*, mobile, message, sensitive_values=()):
 
     if not accepted:
         raise GhasedakRejectedError(
-            "قاصدک درخواست ارسال پیامک را نپذیرفت؛ پاسخ غیرحساس: "
+            "قاصدک ارسال پیامک را تأیید نکرد؛ پاسخ غیرحساس: "
             + diagnostic_text
         )
     if message_id is None:
