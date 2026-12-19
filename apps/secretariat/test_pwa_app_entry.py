@@ -19,6 +19,8 @@ class PWAInstallExperienceTests(SimpleTestCase):
         self.assertIn('data-hmb-install-dialog', html)
         self.assertIn('<details', html)
         self.assertIn('aria-modal="true"', html)
+        self.assertIn('Add to Home screen', html)
+        self.assertIn('در آیفون، صفحه را در Safari باز کنید', html)
         self.assertIn('data-install-help-steps', html)
         self.assertIn('data-history-back', html)
         self.assertIn('data-history-forward', html)
