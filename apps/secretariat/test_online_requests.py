@@ -539,7 +539,6 @@ class OnlineRequestWorkflowTests(TestCase):
         )
     @patch("apps.accounts.sms_backends.urlopen")
     def test_trainee_tracking_sms_uses_trainee_salutation(self, mock_urlopen):
-        import os
         from urllib.parse import parse_qs
         from django.test import override_settings
 
@@ -557,12 +556,12 @@ class OnlineRequestWorkflowTests(TestCase):
             b'{"result":"success","messageids":"987654","message":"OK"}'
         )
         # جلوگیری از ارسال پیامک واقعی
-        with override_settings(SMS_DELIVERY_MODE="ghasedak", GHASEDAK_API_KEY="test-api-key"):
-            with patch.dict(
-                os.environ,
-                {"GHASEDAK_SENDER_NUMBER": "1000"},
-            ):
-                result = send_online_request_tracking_sms.run(outbox.pk)
+        with override_settings(
+            SMS_DELIVERY_MODE="ghasedak",
+            GHASEDAK_API_KEY="test-api-key",
+            GHASEDAK_SENDER_NUMBER="1000",
+        ):
+            result = send_online_request_tracking_sms.run(outbox.pk)
 
         outbox.refresh_from_db()
 
@@ -577,6 +576,9 @@ class OnlineRequestWorkflowTests(TestCase):
         # بررسی متن واقعی ساخته‌شده توسط SMS Backend
         request = mock_urlopen.call_args.args[0]
         payload = parse_qs(request.data.decode("utf-8"))
+        self.assertEqual(request.full_url, "https://api.ghasedak.me/v2/sms/send/simple")
+        self.assertEqual(payload["linenumber"], ["1000"])
+        self.assertNotIn("sender", payload)
         message = payload["message"][0]
 
         self.assertTrue(
