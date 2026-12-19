@@ -98,7 +98,7 @@ class ReturnedSmsBackendTests(SimpleTestCase):
         GHASEDAK_SENDER_NUMBER="1000",
         GHASEDAK_TIMEOUT=10,
     )
-        @patch("apps.accounts.sms_backends.urlopen")
+    @patch("apps.accounts.sms_backends.urlopen")
     def test_sends_short_return_message_with_v2_contract(self, mock_urlopen):
         from apps.accounts.sms_backends import send_ghasedak_returned_sms
 
