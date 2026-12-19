@@ -220,6 +220,45 @@ class OnlineRequestWorkflowTests(TestCase):
             files=files or [],
         )
 
+    def test_member_request_print_uses_shared_branded_template_and_direct_print(self):
+        online_request = self.create_request()
+        self.client.force_login(self.member_user)
+
+        response = self.client.get(
+            reverse("accounts:lawyer_online_request_print", args=[online_request.pk])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "online_requests/print.html")
+        self.assertContains(response, "members/images/hamadan-bar-logo.png")
+        self.assertContains(response, 'onclick="window.print()"')
+        self.assertContains(
+            response,
+            reverse("accounts:lawyer_online_request_detail", args=[online_request.pk]),
+        )
+        self.assertNotContains(response, "printLetterAfterFontsReady")
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+
+    def test_secretariat_request_print_uses_same_branded_template(self):
+        online_request = self.create_request()
+        self.client.force_login(self.staff_user)
+
+        response = self.client.get(
+            reverse("secretariat:online_request_print", args=[online_request.pk])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "online_requests/print.html")
+        self.assertContains(response, "members/images/hamadan-bar-logo.png")
+        self.assertContains(response, 'onclick="window.print()"')
+        self.assertContains(
+            response,
+            reverse("secretariat:online_request_detail", args=[online_request.pk]),
+        )
+        self.assertNotContains(response, "printLetterAfterFontsReady")
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+
+
     def test_member_can_submit_request_and_get_reference_code(self):
         online_request = self.create_request()
         self.assertRegex(online_request.reference_code, r"^HMB-\d{4}-\d{6,}$")

@@ -258,8 +258,9 @@ def request_print(request, pk) :
             signature_data_uri = f"data:image/png;base64,{encoded}"
         except (OSError, ValueError) :
             raise Http404("فایل امضای این درخواست پیدا نشد.")
-    response = render(request, "secretariat/online_request_print.html", {
+    response = render(request, "online_requests/print.html", {
         "online_request" : online_request,
+        "back_to_secretariat": True,
         "signature_data_uri" : signature_data_uri,
         "clean_body" : sanitize_rich_html(online_request.body_html),
     })
