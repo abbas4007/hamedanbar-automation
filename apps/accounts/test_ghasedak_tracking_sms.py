@@ -37,11 +37,10 @@ class GhasedakTrackingSmsTests(SimpleTestCase):
 
         self.assertEqual(result, {"message_id": "2387931"})
         request = urlopen_mock.call_args.args[0]
-        self.assertEqual(request.full_url, "https://api.ghasedak.me/v2/sms/send/simple")
+        self.assertEqual(request.full_url, "https://api.parsasms.com/v2/sms/send/simple")
         payload = parse_qs(request.data.decode("utf-8"))
         self.assertEqual(payload["receptor"], ["09123456789"])
-        self.assertEqual(payload["linenumber"], ["30001234"])
-        self.assertNotIn("sender", payload)
+        self.assertEqual(payload["sender"], ["30001234"])
         self.assertIn("کد پیگیری: OR-1405-000001", payload["message"][0])
         headers = {key.casefold(): value for key, value in request.header_items()}
         self.assertEqual(headers["apikey"], "test-api-key")
