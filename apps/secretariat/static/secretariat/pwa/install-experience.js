@@ -1,7 +1,7 @@
 (() => {
   "use strict";
-  if (window.__HMB_INSTALL_EXPERIENCE_V5__) return;
-  window.__HMB_INSTALL_EXPERIENCE_V5__ = true;
+  if (window.__HMB_INSTALL_EXPERIENCE_V6__) return;
+  window.__HMB_INSTALL_EXPERIENCE_V6__ = true;
 
   const panel = document.querySelector("[data-hmb-install-dialog]");
   const installButton = panel?.querySelector("[data-install-action]");
@@ -9,8 +9,8 @@
   const helpList = panel?.querySelector("[data-install-help-steps]");
   const helpNote = panel?.querySelector("[data-install-note]");
   const reopen = document.querySelector("[data-install-reopen]");
-  const shownKey = "hmb-install-onboarding-shown-v5";
-  const installedKey = "hmb-install-installed-v5";
+  const shownKey = "hmb-install-onboarding-shown-v6";
+  const installedKey = "hmb-install-installed-v6";
   const quietPeriod = 30 * 24 * 60 * 60 * 1000;
 
   const ua = navigator.userAgent || "";
@@ -23,16 +23,14 @@
   let isOpen = false;
 
   function installed() {
+    // Do not infer installation from display-mode: mobile browsers/WebViews
+    // can report standalone-like modes even when the site is not installed.
     try {
-      return window.matchMedia("(display-mode: standalone)").matches ||
-        window.matchMedia("(display-mode: fullscreen)").matches ||
-        navigator.standalone === true ||
-        localStorage.getItem(installedKey) === "1";
+      return localStorage.getItem(installedKey) === "1";
     } catch (_) {
-      return navigator.standalone === true;
+      return false;
     }
   }
-
   function shownRecently() {
     try {
       const t = Number(localStorage.getItem(shownKey) || 0);
@@ -100,7 +98,6 @@
     if (!panel || installed() || (!force && shownRecently())) return;
     render();
     panel.hidden = false;
-    if ("open" in panel) panel.open = true;
     isOpen = true;
     document.body.classList.add("hmb-install-open");
     rememberShown();
@@ -110,7 +107,6 @@
   function close() {
     if (!panel) return;
     panel.hidden = true;
-    if ("open" in panel) panel.open = false;
     isOpen = false;
     document.body.classList.remove("hmb-install-open");
     rememberShown();
@@ -166,7 +162,6 @@
 
     if (installed() || shownRecently()) {
       panel.hidden = true;
-      if ("open" in panel) panel.open = false;
       render();
       if (reopen) reopen.hidden = installed();
       return;

@@ -1,6 +1,6 @@
 {% load static %}
-<details class="hmb-install-dialog" data-hmb-install-dialog role="dialog" aria-modal="true" aria-labelledby="hmb-install-title" open style="position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;box-sizing:border-box;width:100%;height:100%;margin:0;padding:18px;border:0;background:rgba(4,17,32,.78);overflow:auto;">
-  <summary class="hmb-install-close" data-install-dismiss aria-label="بستن" style="position:fixed;top:14px;inset-inline-end:14px;z-index:2147483001;list-style:none;width:38px;height:38px;display:grid;place-items:center;border:1px solid #e6e8eb;border-radius:50%;background:#fff;color:#657286;font-size:26px;cursor:pointer;">×</summary>
+<div class="hmb-install-dialog" data-hmb-install-dialog role="dialog" aria-modal="true" aria-labelledby="hmb-install-title" style="position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;box-sizing:border-box;width:100%;height:100%;margin:0;padding:18px;border:0;background:rgba(4,17,32,.82);overflow:auto;">
+  <button type="button" class="hmb-install-close" data-install-dismiss aria-label="بستن" style="position:absolute;top:12px;inset-inline-end:13px;width:38px;height:38px;display:grid;place-items:center;border:1px solid #e6e8eb;border-radius:50%;background:#fff;color:#657286;font-size:26px;cursor:pointer;">×</button>
   <div class="hmb-install-card" role="document" style="position:relative;box-sizing:border-box;width:min(92vw,460px);max-height:calc(100dvh - 36px);overflow:auto;padding:29px 22px 19px;border:1px solid #c7a66b;border-radius:24px;background:linear-gradient(160deg,#fff,#f8f7f3);color:#172b43;text-align:center;box-shadow:0 28px 90px #03101f57;">
     <div class="hmb-install-crest" aria-hidden="true">
       <svg viewBox="0 0 64 64"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M32 8v40M19 17h26M32 8l-4 5h8l-4-5ZM19 17 9 34h20L19 17ZM45 17 35 34h20L45 17ZM9 34c1 7 19 7 20 0M35 34c1 7 19 7 20 0M25 52h14M32 48v4"/></g></svg>
@@ -28,11 +28,11 @@
     </div>
     <div class="hmb-install-footnote">◆ درگاه رسمی خدمات الکترونیکی کانون وکلای دادگستری استان همدان</div>
   </div>
-</details>
+</div>
 <nav class="hmb-history-nav" data-hmb-history-nav aria-label="پیمایش صفحات">
   <button type="button" data-history-back aria-label="بازگشت به صفحه قبل" title="بازگشت"><svg viewBox="0 0 24 24"><path d="M15 18 9 12l6-6M9 12h11"/></svg><span>بازگشت</span></button>
   <a href="/" class="hmb-history-home" aria-label="صفحه اصلی سامانه" title="صفحه اصلی"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1V10Z"/></svg></a>
   <button type="button" data-history-forward aria-label="رفتن به صفحه بعد" title="جلو"><span>جلو</span><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6m6 6H4"/></svg></button>
   <button type="button" class="hmb-history-install" data-install-reopen hidden aria-label="راهنمای نصب سامانه" title="نصب سامانه"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M5 17v3h14v-3"/></svg></button>
 </nav>
-<script src="{% static 'secretariat/pwa/install-experience.js' %}?v=5" defer></script>
+<script src="{% static 'secretariat/pwa/install-experience.js' %}?v=6" defer></script>
