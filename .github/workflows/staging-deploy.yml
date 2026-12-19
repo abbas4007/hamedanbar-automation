@@ -209,6 +209,8 @@ jobs:
                 echo "The previous web container was left running."
               fi
               # Keep the asynchronous notification pipeline running on the rolled-back image too.
+              # Rebuild the worker and scheduler from the previous checkout before restarting them.
+              dc --profile background build celery-worker celery-beat
               dc --profile background up -d --no-deps celery-worker celery-beat
             fi
 
@@ -238,7 +240,7 @@ jobs:
           CODE_UPDATED=1
 
           echo "Building the tested application image."
-          dc build web
+          dc --profile background build web celery-worker celery-beat
 
           echo "Applying database migrations."
           MIGRATIONS_STARTED=1
