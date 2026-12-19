@@ -121,9 +121,8 @@ class ReturnedSmsBackendTests(SimpleTestCase):
         self.assertIn("OR-1405-000051", message)
         self.assertIn("لغو11", message)
         self.assertEqual(payload["receptor"], ["09121112233"])
-        self.assertEqual(request.full_url, "https://api.ghasedak.me/v2/sms/send/simple")
-        self.assertEqual(payload["linenumber"], ["1000"])
-        self.assertNotIn("sender", payload)
+        self.assertEqual(request.full_url, "https://api.parsasms.com/v2/sms/send/simple")
+        self.assertEqual(payload["sender"], ["1000"])
         self.assertEqual(request.headers.get("Apikey"), "test-api-key")
         mock_urlopen.assert_called_once()
 
