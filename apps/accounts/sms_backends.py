@@ -163,7 +163,7 @@ def _ghasedak_message_id(response):
 
 # HMB_GHASEDAK_LEGACY_SIMPLE_SMS
 def _send_ghasedak_legacy_single_sms(*, mobile, message, sensitive_values=()):
-    """Send a plain-text SMS through the legacy Ghasedak endpoint used before staging."""
+    """Send a plain-text SMS through the ParsaSMS simple-send API."""
     api_key = str(getattr(settings, "GHASEDAK_API_KEY", "") or "").strip()
     if not api_key or api_key.startswith("REPLACE_WITH"):
         raise ImproperlyConfigured("GHASEDAK_API_KEY تنظیم نشده است.")
@@ -172,16 +172,17 @@ def _send_ghasedak_legacy_single_sms(*, mobile, message, sensitive_values=()):
         getattr(settings, "GHASEDAK_SENDER_NUMBER", "") or ""
     ).strip()
     timeout = float(getattr(settings, "GHASEDAK_TIMEOUT", 15))
-    endpoint = "https://api.ghasedak.me/v2/sms/send/simple"
+    endpoint = "https://api.parsasms.com/v2/sms/send/simple"
 
-    # Preserve the previously used request contract. If no sender is supplied,
-    # leave it out so the account's default/highest-priority line can be selected.
+    # ParsaSMS requires an explicit sender number for the simple-send API.
+    if not sender_number:
+        raise ImproperlyConfigured("GHASEDAK_SENDER_NUMBER (sender) تنظیم نشده است.")
+
     form_data = {
         "message": str(message),
         "receptor": str(mobile),
+        "sender": sender_number,
     }
-    if sender_number:
-        form_data["linenumber"] = sender_number
 
     request = Request(
         endpoint,
@@ -300,7 +301,7 @@ def _send_ghasedak_legacy_single_sms(*, mobile, message, sensitive_values=()):
 
 
 def send_ghasedak_single_sms(*, mobile, code):
-    """Send the member-login OTP using the legacy Ghasedak single-SMS contract."""
+    """Send the member-login OTP using the configured ParsaSMS single-SMS transport."""
     message = (
         f"کد ورود شما به سامانه ابلاغ کانون وکلای دادگستری همدان: {code}\n"
         "این کد تا ۲ دقیقه معتبر است. آن را در اختیار دیگران قرار ندهید.\n"
@@ -314,7 +315,7 @@ def send_ghasedak_single_sms(*, mobile, code):
 
 
 def send_ghasedak_staff_password_reset_sms(*, mobile, code):
-    """Send a staff password-reset code using the legacy Ghasedak contract."""
+    """Send a staff password-reset code using the configured ParsaSMS transport."""
     message = (
         f"کد بازیابی رمز عبور کارکنان سامانه ابلاغ کانون وکلای دادگستری همدان: {code}\n"
         "این کد تا ۵ دقیقه معتبر است. آن را در اختیار دیگران قرار ندهید.\n"
