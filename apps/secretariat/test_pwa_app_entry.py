@@ -53,6 +53,19 @@ class PWAInstallExperienceTests(SimpleTestCase):
             self.assertIn('/pwa/manifest.webmanifest', source, relative_path)
             self.assertIn("install-experience.css' %}?v=7", source, relative_path)
 
+    def test_install_dialog_styles_keep_hidden_state_and_close_control_reliable(self):
+        from pathlib import Path
+        from django.conf import settings
+
+        source = (
+            Path(settings.BASE_DIR)
+            / "apps/secretariat/static/secretariat/pwa/install-experience.css"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn(".hmb-install-dialog[hidden]{display:none!important}", source)
+        self.assertIn(".hmb-install-close", source)
+
+
     def test_install_script_has_first_visit_fallback_and_registers_root_worker(self):
         from pathlib import Path
         from django.conf import settings
