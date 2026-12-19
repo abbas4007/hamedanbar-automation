@@ -53,6 +53,8 @@ class PWAInstallExperienceTests(SimpleTestCase):
         ).read_text(encoding="utf-8")
 
         self.assertIn('window.addEventListener("beforeinstallprompt"', source)
+        self.assertIn('window.__HMB_INSTALL_EXPERIENCE_V4__ = true;', source)
+        self.assertNotIn('window.__HMB_INSTALL_EXPERIENCE_V3__ = true;', source)
         self.assertIn('openOnboardingWhenReady();', source)
         self.assertIn('panel.open = true;', source)
         self.assertIn('panel.open = false;', source)

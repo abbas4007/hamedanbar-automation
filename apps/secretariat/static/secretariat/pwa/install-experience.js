@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   if (window.__HMB_INSTALL_EXPERIENCE_V4__) return;
-  window.__HMB_INSTALL_EXPERIENCE_V3__ = true;
+  window.__HMB_INSTALL_EXPERIENCE_V4__ = true;
 
   const panel = document.querySelector("[data-hmb-install-dialog]");
   const installButton = panel?.querySelector("[data-install-action]");
